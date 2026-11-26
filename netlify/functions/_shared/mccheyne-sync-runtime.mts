@@ -4,7 +4,7 @@ import { createSyncStore, CONTROL_COLLECTION, STATE_COLLECTION } from './mccheyn
 import { createReadOnlySyncStore } from './mccheyne-read-only-store.mjs';
 import { randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
-import { APPROVED_FOLDER_YEARS, approvedLocation, assertSingleTarget, parseGuide, runSync, SyncError, type RecordState, type SingleTarget } from './mccheyne-sync-core.mjs';
+import { APPROVED_FOLDER_YEARS, assertSingleTarget, parseGuide, runSync, sourceIdentity, SyncError, type RecordState, type SingleTarget } from './mccheyne-sync-core.mjs';
 
 export function syncMode(): 'off' | 'dry_run' | 'publish' {
   const mode = getEnv('MCCHEYNE_SYNC_MODE');
@@ -68,7 +68,7 @@ export async function approveSource(id: string, sourceHash: string, date: string
     if (await store.conflict(guide)) throw new SyncError('EXISTING_POST_REQUIRES_LINK');
     if (!await reader.unchanged(snapshot.meta)) throw new SyncError('SOURCE_CHANGED');
     const previous = await store.load(id);
-    await store.save({ ...previous, id, name: snapshot.meta.name, version: snapshot.meta.version, folderId: approvedLocation(snapshot.meta).folderId, sourceHash,
+    await store.save({ ...previous, id, name: snapshot.meta.name, version: snapshot.meta.version, ...sourceIdentity(snapshot.meta), sourceHash,
       approvedHash: sourceHash, approvedDate: guide.date, approvedBy: uid, approvedSiteVersion: siteVersion, status: 'ready', code: 'APPROVED', attempts: 0, nextAttemptAt: 0, updatedAt: Date.now() }, lease);
     return { code: 'APPROVED' };
   } finally { await store.release(lease); }

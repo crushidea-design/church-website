@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { APPROVED_FOLDER, APPROVED_FOLDER_YEARS, SOURCE_FOLDER, DOC_MIME, SyncError, extractSnapshot, parseGuide, runSync, type FileMeta, type RecordState, type SourceReader, type SyncStore } from '../netlify/functions/_shared/mccheyne-sync-core.mts';
+import { APPROVED_FOLDER, APPROVED_FOLDER_YEARS, SOURCE_FOLDER, DOC_MIME, DOCX_MIME, SyncError, extractSnapshot, parseGuide, runSync, type FileMeta, type RecordState, type SourceReader, type SyncStore } from '../netlify/functions/_shared/mccheyne-sync-core.mts';
 import { createDriveReader } from '../netlify/functions/_shared/mccheyne-drive.mts';
 
 const meta = (id = 'document_12345', version = '1'): FileMeta => ({ id, name: 'guide', version, parents: [APPROVED_FOLDER], mimeType: DOC_MIME, modifiedTime: '2026-10-27T00:00:00Z' });
@@ -119,14 +119,68 @@ describe('batch processing and approval boundaries', () => {
     expect(x.store.publish).toHaveBeenCalledTimes(44);
     expect(x.reader.snapshot).toHaveBeenCalledTimes(45);
   });
-  it('continues after a deleted cursor and does not depend on listing order or duplicate entries', async () => {
+  it('publishes a new document below the stored cursor in the same run, oldest guide first', async () => {
+    const x = setup(['11월 26일 역대상 22장 오늘', '11월 28일 역대상 24장 미래', '11월 24일 역대상 20장 누락']);
+    x.files[0].name = 'guide_1126_1Chr22';
+    x.files[1].name = 'guide_1128_1Chr24';
+    x.files[2].name = 'guide_1124_1Chr20';
+    x.control.cursor = 'document_10000z';
+    expect(x.files[0].id < x.control.cursor && x.files[1].id > x.control.cursor).toBe(true);
+    expect(await x.run()).toMatchObject({ scanned: 3, success: 3, pending: 0, code: 'COMPLETE' });
+    expect(vi.mocked(x.store.publish).mock.calls.map(c => c[0].date)).toEqual(['2026-11-24', '2026-11-26', '2026-11-28']);
+    expect(x.control.cursor).toBe('document_10000z');
+  });
+  it('does not count unchanged successes and holds against the new-work limit', async () => {
+    const x = setup(Array(46).fill('12월 3일 역대하 2장 제목'));
+    for (const [i, file] of x.files.slice(0, 24).entries()) {
+      x.states.set(file.id, { id: file.id, version: file.version, folderId: APPROVED_FOLDER,
+        name: file.name, updatedAt: 0, status: i % 2 ? 'success' : 'held', code: i % 2 ? 'PUBLISHED' : 'INVALID_HEADING' });
+    }
+    expect(await x.run()).toMatchObject({ scanned: 20, success: 20, pending: 2, code: 'MORE_PENDING' });
+    expect(await x.run()).toMatchObject({ scanned: 2, success: 2, held: 12, skipped: 32, pending: 0, code: 'COMPLETE' });
+    expect(x.reader.snapshot).toHaveBeenCalledTimes(22);
+  });
+  it('ignores a deleted legacy cursor and deduplicates unordered batch listings', async () => {
     const x = setup(Array(22).fill('12월 3일 역대하 2장 제목'));
+    const snapshot = vi.mocked(x.reader.snapshot);
+    snapshot.mockImplementation(async id => extractSnapshot(x.files.find(f => f.id === id)!, native(id)));
     await x.run();
-    const deleted = x.control.cursor;
-    x.files.splice(x.files.findIndex(f => f.id === deleted), 1);
+    x.control.cursor = x.files[19].id;
+    x.files.splice(19, 1);
     x.files.reverse(); x.files.push(x.files[0]);
     expect((await x.run()).success).toBe(2);
     expect(x.store.publish).toHaveBeenCalledTimes(22);
+  });
+  it('reconsiders formerly unsupported DOCX without a Drive edit, then preserves the new hold', async () => {
+    const x = setup();
+    const [file] = x.files;
+    file.mimeType = DOCX_MIME;
+    file.md5Checksum = '0123456789abcdef0123456789abcdef';
+    x.states.set(file.id, { id: file.id, version: file.version, folderId: APPROVED_FOLDER,
+      name: file.name, updatedAt: 0, status: 'held', code: 'UNSUPPORTED_FILE' });
+    vi.mocked(x.reader.snapshot).mockRejectedValueOnce(new SyncError('UNSUPPORTED_STRUCTURE'));
+    expect(await x.run()).toMatchObject({ scanned: 1, held: 1, success: 0 });
+    expect(await x.run()).toMatchObject({ scanned: 0, held: 1, success: 0 });
+    expect(x.reader.snapshot).toHaveBeenCalledOnce();
+    expect(x.store.publish).not.toHaveBeenCalled();
+  });
+  it('rechecks published Word approval if modifiedTime or checksum changes without a version bump', async () => {
+    for (const field of ['md5Checksum', 'modifiedTime'] as const) {
+      const x = setup();
+      const [file] = x.files;
+      file.mimeType = DOCX_MIME;
+      file.md5Checksum = '0123456789abcdef0123456789abcdef';
+      const text = '12월 3일 역대하 2장 제목\n\n검수 본문';
+      vi.mocked(x.reader.snapshot).mockImplementation(async () => ({
+        meta: { ...file }, text, sourceHash: [file.version, file.modifiedTime, file.md5Checksum].join(':'),
+      }));
+      expect(await x.run()).toMatchObject({ scanned: 1, success: 1 });
+      expect(await x.run()).toMatchObject({ scanned: 0, skipped: 1 });
+      file[field] = field === 'md5Checksum' ? '1123456789abcdef0123456789abcdef' : '2026-10-28T00:00:00Z';
+      expect(await x.run()).toMatchObject({ scanned: 1, held: 1, success: 0 });
+      expect(x.states.get(file.id)?.code).toBe('REAPPROVAL_REQUIRED');
+      expect(x.store.publish).toHaveBeenCalledOnce();
+    }
   });
   it('blocks new work when stopped, and checks again between documents', async () => {
     const x = setup(Array(3).fill('12월 3일 역대하 2장 제목'));
@@ -138,14 +192,13 @@ describe('batch processing and approval boundaries', () => {
     expect(await x.run()).toMatchObject({ code: 'STOPPED', scanned: 1, success: 1, pending: 2 });
     expect(x.reader.snapshot).toHaveBeenCalledTimes(1); expect(publish).toHaveBeenCalledTimes(1);
   });
-  it('advances the cursor before a global failure so the same item cannot monopolize future runs', async () => {
+  it('reconsiders all eligible work once a global Drive failure clears', async () => {
     const x = setup(Array(2).fill('12월 3일 역대하 2장 제목'));
     vi.mocked(x.reader.snapshot).mockRejectedValueOnce(new SyncError('DRIVE_AUTH_REQUIRED', false, true));
     expect((await x.run()).code).toBe('DRIVE_AUTH_REQUIRED');
-    expect(x.control.cursor).toBe(x.files[0].id);
-    expect((await x.run()).success).toBe(1);
-    expect((await x.run()).success).toBe(1);
-    expect(vi.mocked(x.reader.snapshot).mock.calls.map(c => c[0])).toEqual([x.files[0].id, x.files[1].id, x.files[0].id]);
+    expect(x.control.cursor).toBeUndefined();
+    expect((await x.run()).success).toBe(2);
+    expect(vi.mocked(x.reader.snapshot).mock.calls.map(c => c[0])).toEqual([x.files[0].id, x.files[0].id, x.files[1].id]);
   });
   it('applies fixed folder years and holds explicitly conflicting document years', async () => {
     const x = setup(['12월 1일 역대하 1장 루트', '12월 2일 역대하 2장 둘째', '2028년 12월 3일 역대하 3장 충돌']);
