@@ -12,16 +12,17 @@ export const APPROVED_FOLDER_YEARS: Readonly<Record<string, number>> = Object.fr
   '1DkgpaDyIjtZ9Qc_GkQYMwhq4xIKakju_': 2028,
 });
 export const DOC_MIME = 'application/vnd.google-apps.document';
+export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 export class SyncError extends Error {
   constructor(public code: string, public transient = false, public global = false) { super(code); this.name = 'SyncError'; }
 }
 export const safeError = (error: unknown) => error instanceof SyncError ? error : new SyncError('INTERNAL_ERROR');
-export type FileMeta = { id: string; name: string; mimeType: string; parents: string[]; version: string; modifiedTime: string; trashed?: boolean };
+export type FileMeta = { id: string; name: string; mimeType: string; parents: string[]; version: string; modifiedTime: string; md5Checksum?: string; trashed?: boolean };
 export type Snapshot = { meta: FileMeta; sourceHash: string; text: string };
 export type Guide = { date: string; passage: string; title: string; content: string; source_id: string; status: 'published' };
 export type RecordState = {
-  id: string; name: string; version: string; folderId?: string; sourceHash?: string; status: 'held' | 'ready' | 'success' | 'failed' | 'dry_run';
+  id: string; name: string; version: string; folderId?: string; observedModifiedTime?: string; observedMd5Checksum?: string; sourceHash?: string; status: 'held' | 'ready' | 'success' | 'failed' | 'dry_run';
   code: string; updatedAt: number; approvedHash?: string; approvedDate?: string; approvedBy?: string;
   publishedHash?: string; postId?: string; attempts?: number; nextAttemptAt?: number; approvedSiteVersion?: string;
 };
@@ -35,8 +36,9 @@ export function assertApprovedFile(meta: FileMeta) {
   approvedLocation(meta);
   if (typeof meta.id !== 'string' || !/^[A-Za-z0-9_-]{10,200}$/.test(meta.id) ||
     (Object.hasOwn(meta, 'trashed') && meta.trashed !== false)) throw new SyncError('OUTSIDE_APPROVED_FOLDER');
-  if (meta.mimeType !== DOC_MIME) throw new SyncError('UNSUPPORTED_FILE');
-  if (typeof meta.version !== 'string' || !meta.version || typeof meta.modifiedTime !== 'string' || !Number.isFinite(Date.parse(meta.modifiedTime))) throw new SyncError('MISSING_VERSION');
+  if (meta.mimeType !== DOC_MIME && meta.mimeType !== DOCX_MIME) throw new SyncError('UNSUPPORTED_FILE');
+  if (typeof meta.version !== 'string' || !meta.version || typeof meta.modifiedTime !== 'string' || !Number.isFinite(Date.parse(meta.modifiedTime)) ||
+    (meta.mimeType === DOCX_MIME && (typeof meta.md5Checksum !== 'string' || !/^[0-9a-f]{32}$/i.test(meta.md5Checksum)))) throw new SyncError('MISSING_VERSION');
 }
 
 // Read only body paragraphs. Never descend into footnotes, headers, comments or suggestions.
@@ -98,6 +100,7 @@ export interface SyncStore {
   acquire(durationMs: number): Promise<string | null>;
   release(lease: string): Promise<void>;
   load(id: string): Promise<RecordState | undefined>;
+  loadMany?(ids: string[]): Promise<Map<string, RecordState>>;
   save(state: RecordState, lease: string): Promise<void>;
   publish(guide: Guide, state: RecordState, lease: string): Promise<string>;
   conflict(guide: Guide): Promise<boolean>;
@@ -110,6 +113,41 @@ export function assertSingleTarget(target: SingleTarget) {
     typeof target.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(target.date) ||
     !Number.isFinite(Date.parse(target.date)) || new Date(target.date).toISOString().slice(0, 10) !== target.date) throw new SyncError('INVALID_SINGLE_TARGET');
 }
+export function sourceIdentity(meta: FileMeta) {
+  const folderId = Array.isArray(meta.parents) && meta.parents.length === 1 ? meta.parents[0] : undefined;
+  return {
+    folderId,
+    observedModifiedTime: meta.mimeType === DOCX_MIME ? meta.modifiedTime : undefined,
+    observedMd5Checksum: meta.mimeType === DOCX_MIME ? meta.md5Checksum?.toLowerCase() : undefined,
+  };
+}
+
+function isSameSource(state: RecordState | undefined, meta: FileMeta): boolean {
+  const identity = sourceIdentity(meta);
+  return !!state && state.version === meta.version && state.folderId === identity.folderId &&
+    (meta.mimeType !== DOCX_MIME || (state.code !== 'UNSUPPORTED_FILE' &&
+      state.observedModifiedTime === identity.observedModifiedTime && state.observedMd5Checksum === identity.observedMd5Checksum));
+}
+
+function priorityDate(meta: FileMeta, state?: RecordState) {
+  if (state?.approvedDate && isSameSource(state, meta)) return state.approvedDate;
+  // Filename is only a scheduling hint: parseGuide always validates the actual heading.
+  const md = /^guide[_-](\d{2})(\d{2})(?:[_-]|\.)/i.exec(meta.name);
+  const year = APPROVED_FOLDER_YEARS[sourceIdentity(meta).folderId ?? ''];
+  if (!md || !year) return '';
+  const date = `${year}-${md[1]}-${md[2]}`;
+  const parsed = new Date(date);
+  return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date ? date : '';
+}
+
+function unchangedOutcome(meta: FileMeta, state: RecordState | undefined, mode: 'publish' | 'dry_run', now: number) {
+  if (!state || !isSameSource(state, meta)) return undefined;
+  if (state.status === 'success' || (mode === 'dry_run' && state.status === 'dry_run')) return 'skipped';
+  if (state.status === 'held') return 'held';
+  if (state.status === 'failed' && ((state.attempts ?? 0) >= 3 || (state.nextAttemptAt ?? 0) > now)) return 'failed';
+  return undefined;
+}
+
 export type RunResult = { mode: 'dry_run' | 'publish'; scanned: number; success: number; skipped: number; held: number; failed: number; pending: number; code: string; finishedAt: number; cursor?: string };
 export async function runSync(reader: SourceReader, store: SyncStore, mode: 'dry_run' | 'publish', options: { budgetMs?: number; now?: () => number; sleep?: (ms: number) => Promise<void>; cursor?: string; target?: SingleTarget } = {}): Promise<RunResult> {
   const target = options.target ? { ...options.target } : undefined;
@@ -129,39 +167,79 @@ export async function runSync(reader: SourceReader, store: SyncStore, mode: 'dry
     const control = await store.control();
     if (control.stopped) throw new SyncError('STOPPED', false, true);
     const listed = await reader.list();
-    // Stable round-robin order survives renamed/deleted cursor documents. Persist before
-    // starting work so a crashing or failing first document cannot monopolize every run.
-    const sorted = [...new Map(listed.map(file => [file.id, file])).values()].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    const cursor = mode === 'dry_run' ? options.cursor ?? control.cursor : control.cursor;
-    const next = cursor ? sorted.findIndex(file => file.id > cursor) : 0;
-    const start = next < 0 ? 0 : next;
-    // Finish the current sweep at the end; the following run starts a new sweep.
-    const files = target ? listed.filter(file => file.id === target.id) : sorted.slice(start);
+    const files = target ? listed.filter(file => file.id === target.id) : [...new Map(listed.map(file => [file.id, file])).values()];
     if (target && files.length !== 1) throw new SyncError(files.length ? 'AMBIGUOUS_SINGLE_TARGET' : 'SINGLE_TARGET_NOT_FOUND');
-    for (let index = 0; index < files.length; index++) {
-      result.pending = files.length - index;
-      if (now() >= deadline || result.scanned >= MAX_DOCUMENTS_PER_RUN) { result.code = 'MORE_PENDING'; break; }
-      const meta = files[index];
-      // Atomic stop check + fencing + cursor advance, before any document body read.
-      await store.beginItem(meta.id, lease, !target);
-      if (!target) result.cursor = meta.id;
-      result.scanned++;
-      result.pending--;
-      let state = await store.load(meta.id);
+
+    // Production always considers the entire current listing. A legacy stored cursor
+    // is no longer a filter. Dry-run paging alone uses its explicit in-memory token.
+    const candidates = [];
+    const finished = [];
+    for (let offset = 0; offset < files.length; offset += 100) {
+      if (now() >= deadline) {
+        result.pending = candidates.length + files.length - offset;
+        result.code = 'MORE_PENDING';
+        return result;
+      }
+      const batch = files.slice(offset, offset + 100);
+      const states = store.loadMany && batch.length > 1 ? await store.loadMany(batch.map(meta => meta.id)) :
+        new Map(await Promise.all(batch.map(async meta => [meta.id, await store.load(meta.id)] as const)));
+      for (const meta of batch) {
+        const state = states.get(meta.id);
+        const outcome = target ? undefined : unchangedOutcome(meta, state, mode, now());
+        const item = { meta, state, outcome, date: priorityDate(meta, state) };
+        (outcome ? finished : candidates).push(item);
+      }
+    }
+    // A stateless administrator dry run needs stable ID paging. In publishing
+    // mode prefer older dated work; do not use a filename as approval evidence.
+    candidates.sort((a, b) => (
+      mode === 'publish' ? (a.date || '9999').localeCompare(b.date || '9999') : 0
+    ) || (a.meta.id < b.meta.id ? -1 : a.meta.id > b.meta.id ? 1 : 0));
+    const trialCursor = !target && mode === 'dry_run' ? options.cursor : undefined;
+    const work = trialCursor
+      ? candidates.filter(item => item.meta.id > trialCursor)
+      : candidates;
+    result.pending = work.length;
+    let attempted = 0;
+    for (const item of [...work, ...finished]) {
+      const { meta, outcome } = item;
+      if (now() >= deadline || (!outcome && attempted >= MAX_DOCUMENTS_PER_RUN)) {
+        if (result.pending > 0) result.code = 'MORE_PENDING';
+        break;
+      }
+      if (!outcome) {
+        // Keep lease and stop fencing; only a dry-run pager needs a cursor.
+        await store.beginItem(meta.id, lease, !target && mode === 'dry_run');
+        if (!target && mode === 'dry_run') result.cursor = meta.id;
+        attempted++;
+        result.scanned++;
+        result.pending--;
+      }
+      let state: RecordState | undefined = item.state;
+      if (state && !isSameSource(state, meta)) state = { ...state, attempts: 0, nextAttemptAt: 0 };
       let snapshot: Snapshot | undefined;
       let attemptedPublish = false;
       try {
+        // A terminal row consumes no content slot. Preserve observation of site
+        // edits/deletes for mapped posts, and recheck before any publish attempt.
+        if (outcome) {
+          if ((outcome === 'skipped' && state?.status === 'success') || state?.postId || state?.publishedHash) {
+            const site = await store.siteState(meta.id);
+            if (site.version && state?.approvedSiteVersion !== site.version) throw new SyncError(site.code!);
+          }
+          result[outcome]++;
+          continue;
+        }
         assertApprovedFile(meta);
         const site = await store.siteState(meta.id);
         if (site.version && state?.approvedSiteVersion !== site.version) throw new SyncError(site.code!);
         if (target && state?.status === 'success' && state.approvedDate !== target.date) throw new SyncError('SINGLE_TARGET_DATE_MISMATCH');
-        if (state?.version === meta.version && state.folderId === approvedLocation(meta).folderId && (state.status === 'success' || (mode === 'dry_run' && state.status === 'dry_run'))) { result.skipped++; continue; }
-        if (state?.version === meta.version && state.folderId === approvedLocation(meta).folderId && state.status === 'held') { result.held++; continue; }
-        if (state?.version === meta.version && state.folderId === approvedLocation(meta).folderId && state.status === 'failed' && ((state.attempts ?? 0) >= 3 || (state.nextAttemptAt ?? 0) > now())) { result.failed++; continue; }
+        const settled = unchangedOutcome(meta, state, mode, now());
+        if (settled) { result[settled]++; continue; }
         snapshot = await reader.snapshot(meta.id);
         if (target && snapshot.meta.id !== target.id) throw new SyncError('SINGLE_TARGET_ID_MISMATCH');
-        if (state?.version !== snapshot.meta.version || state.folderId !== approvedLocation(snapshot.meta).folderId) state = { ...state, id: meta.id, name: meta.name, version: snapshot.meta.version, folderId: approvedLocation(snapshot.meta).folderId, sourceHash: snapshot.sourceHash, status: 'held', code: 'UNAPPROVED', attempts: 0, updatedAt: now() };
-        state ??= { id: meta.id, name: meta.name, version: snapshot.meta.version, folderId: approvedLocation(snapshot.meta).folderId, sourceHash: snapshot.sourceHash, status: 'held', code: 'UNAPPROVED', attempts: 0, updatedAt: now() };
+        if (!isSameSource(state, snapshot.meta)) state = { ...state, id: meta.id, name: meta.name, version: snapshot.meta.version, ...sourceIdentity(snapshot.meta), sourceHash: snapshot.sourceHash, status: 'held', code: 'UNAPPROVED', attempts: 0, updatedAt: now() };
+        state ??= { id: meta.id, name: meta.name, version: snapshot.meta.version, ...sourceIdentity(snapshot.meta), sourceHash: snapshot.sourceHash, status: 'held', code: 'UNAPPROVED', attempts: 0, updatedAt: now() };
         const explicitlyApproved = state.approvedHash === snapshot.sourceHash;
         const guide = parseGuide(snapshot, explicitlyApproved ? state.approvedDate : undefined);
         if (target && guide.date !== target.date) throw new SyncError('SINGLE_TARGET_DATE_MISMATCH');
@@ -196,7 +274,7 @@ export async function runSync(reader: SourceReader, store: SyncStore, mode: 'dry
         const failure = safeError(error);
         if (failure.global || failure.code === 'STALE_RUN') { result.code = failure.code; break; }
         const base = state ?? { id: meta.id, name: meta.name, version: meta.version, updatedAt: now() };
-        await store.save({ ...base, ...(snapshot ? { sourceHash: snapshot.sourceHash, version: snapshot.meta.version } : {}), status: failure.transient ? 'failed' : 'held', code: failure.code, attempts: Math.max((state?.attempts ?? 0) + (attemptedPublish ? 0 : 1), 1), nextAttemptAt: now() + 60_000, updatedAt: now() }, lease);
+        await store.save({ ...base, ...sourceIdentity(snapshot?.meta ?? meta), version: (snapshot?.meta ?? meta).version, ...(snapshot ? { sourceHash: snapshot.sourceHash } : {}), status: failure.transient ? 'failed' : 'held', code: failure.code, attempts: Math.max((state?.attempts ?? 0) + (attemptedPublish ? 0 : 1), 1), nextAttemptAt: now() + 60_000, updatedAt: now() }, lease);
         if (failure.transient) result.failed++; else result.held++;
       }
     }

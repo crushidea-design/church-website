@@ -74,6 +74,11 @@ export function createSyncStore(db: Firestore = getAppDb()): SyncStore {
       });
     },
     async load(id) { return (await ref(id).get()).data() as RecordState | undefined; },
+    async loadMany(ids) {
+      if (!ids.length) return new Map();
+      const documents = await db.getAll(...ids.map(ref));
+      return new Map(documents.filter(doc => doc.exists).map(doc => [doc.id, doc.data() as RecordState]));
+    },
     async save(state, lease) {
       await db.runTransaction(async tx => {
         await fence(tx, lease);
