@@ -6,7 +6,7 @@ const mode = defineString('MCCHEYNE_SYNC_MODE', { default: 'off' });
 const readerAccount = defineString('MCCHEYNE_DRIVE_SERVICE_ACCOUNT', { default: '' });
 const approverPerson = defineString('MCCHEYNE_APPROVER_PERSON', { default: '' });
 // Deliberately no default: deployment requires an explicitly approved runtime identity.
-const runtimeAccount = defineString('MCCHEYNE_SYNC_RUNTIME_ACCOUNT');
+export const runtimeAccount = defineString('MCCHEYNE_SYNC_RUNTIME_ACCOUNT');
 export function applySyncConfiguration() {
   process.env.MCCHEYNE_SYNC_MODE = mode.value();
   process.env.MCCHEYNE_DRIVE_SERVICE_ACCOUNT = readerAccount.value();
