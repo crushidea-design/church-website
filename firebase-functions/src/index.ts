@@ -69,6 +69,11 @@ export const siteApi = onRequest(
   },
 );
 
+export { sundaySchoolMaterialsSync } from './sunday-school-sync.js';
+
 export { scheduledNotifications, wordFruitAggregate, wordFruitFridayWarning, wordFruitAutoDraft } from './scheduled-jobs.js';
 
 export { mccheyneApprovedSync } from './mccheyne-sync.js';
+
+export { familyWorshipApprovedSync } from './family-worship-sync.js';
+export { weeklyMaterialMissingAlert } from './weekly-material-alert.js';
