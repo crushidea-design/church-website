@@ -76,3 +76,4 @@ export { scheduledNotifications, wordFruitAggregate, wordFruitFridayWarning, wor
 export { mccheyneApprovedSync } from './mccheyne-sync.js';
 
 export { familyWorshipApprovedSync } from './family-worship-sync.js';
+export { weeklyMaterialMissingAlert } from './weekly-material-alert.js';
