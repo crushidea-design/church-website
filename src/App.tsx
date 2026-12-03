@@ -20,6 +20,7 @@ const CreatePost = React.lazy(() => import('./pages/CreatePost'));
 const EditPost = React.lazy(() => import('./pages/EditPost'));
 const AdminUsers = React.lazy(() => import('./pages/AdminUsers'));
 const AdminContacts = React.lazy(() => import('./pages/AdminContacts'));
+const AdminMccheyneSync = React.lazy(() => import('./pages/AdminMccheyneSync'));
 const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
 const AdminChurchInfo = React.lazy(() => import('./pages/AdminChurchInfo'));
 const AdminNotifications = React.lazy(() => import('./pages/AdminNotifications'));
@@ -31,6 +32,7 @@ const Contact = React.lazy(() => import('./pages/Contact'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
 const PrayerRoom = React.lazy(() => import('./pages/PrayerRoom'));
 const NextGeneration = React.lazy(() => import('./pages/NextGeneration'));
+const NextGenerationSchool = React.lazy(() => import('./pages/NextGenerationSchool'));
 const WordFruitPrintView = React.lazy(() => import('./features/word-fruit/WordFruitPrintView'));
 const WordFruitTreePreview = React.lazy(() => import('./features/word-fruit/WordFruitTreePreview'));
 const Login = React.lazy(() => import('./pages/Login'));
@@ -100,6 +102,7 @@ export default function App() {
                 </Routes>
               ) : (
                 <Routes>
+                  <Route path="/next/school/*" element={<NextGenerationSchool />} />
                   <Route path="/next/*" element={<NextGeneration />} />
                   <Route path="/next-generation/*" element={<RedirectNextGeneration />} />
                   <Route path="/print/word-fruit/:weekId" element={<WordFruitPrintView />} />
@@ -127,6 +130,7 @@ export default function App() {
                     <Route path="admin/research-categories" element={<Navigate to="/admin/site-cms" replace />} />
                     <Route path="admin/church-info" element={<AdminChurchInfo />} />
                     <Route path="admin/activity-logs" element={<Navigate to="/admin/site-cms" replace />} />
+                    <Route path="admin/mccheyne-sync" element={<AdminMccheyneSync />} />
                     <Route path="admin/notifications" element={<AdminNotifications />} />
                     <Route path="admin/next-generation" element={<AdminNextGenerationCms />} />
                     <Route path="raah" element={<AdminPastoralNotes />} />
