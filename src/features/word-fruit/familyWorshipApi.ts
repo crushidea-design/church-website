@@ -116,7 +116,7 @@ export async function setFamilyWorshipLog(input: {
       childUids: input.childUids,
       childNames: input.childNames || [],
       ...(input.note ? { note: input.note } : {}),
-      isPublic: !!input.isPublic,
+      ...(input.isPublic === undefined ? {} : { isPublic: input.isPublic }),
       ...(input.photoUrl ? { photoUrl: input.photoUrl } : {}),
       ...(input.photoPath ? { photoPath: input.photoPath } : {}),
       ...(input.photoName ? { photoName: input.photoName } : {}),
@@ -130,16 +130,17 @@ export async function setFamilyWorshipLog(input: {
 
 export function subscribeMyFamilyWorshipLogs(
   parentUid: string,
-  cb: (rows: FamilyWorshipLog[]) => void,
+  cb: (rows: FamilyWorshipLog[], fromCache: boolean) => void,
   onError?: (err: unknown) => void,
 ) {
   const q = query(collection(db, FAMILY_WORSHIP_COLLECTION), where('parentUid', '==', parentUid));
   return onSnapshot(
     q,
+    { includeMetadataChanges: true },
     (snap) => {
       const items = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<FamilyWorshipLog, 'id'>) }));
       items.sort((a, b) => b.weekKey.localeCompare(a.weekKey));
-      cb(items);
+      cb(items, snap.metadata.fromCache);
     },
     (err) => onError?.(err),
   );

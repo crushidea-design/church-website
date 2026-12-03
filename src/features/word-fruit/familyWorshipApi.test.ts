@@ -1,11 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { setDoc } from 'firebase/firestore';
 import {
   canDeleteFamilyWorshipLog,
+  setFamilyWorshipLog,
   getFamilyWorshipFamilyLabel,
   validateFamilyWorshipPhoto,
 } from './familyWorshipApi';
 
+vi.mock('firebase/firestore', async (importOriginal) => ({
+  ...await importOriginal<typeof import('firebase/firestore')>(),
+  setDoc: vi.fn(),
+}));
+
 describe('family worship sharing helpers', () => {
+  it('merges notes without overwriting the existing visibility', async () => {
+    await setFamilyWorshipLog({ weekKey: '2027-01-03', parentUid: 'parent', childUids: [], note: '감사' });
+    const [, fields, options] = vi.mocked(setDoc).mock.lastCall!;
+    expect(fields).not.toHaveProperty('isPublic');
+    expect(options).toEqual({ merge: true });
+  });
+
+  it.each([false, true])('writes an explicit visibility choice of %s', async (isPublic) => {
+    await setFamilyWorshipLog({ weekKey: '2027-01-03', parentUid: 'parent', childUids: [], isPublic });
+    expect(vi.mocked(setDoc).mock.lastCall?.[1]).toMatchObject({ isPublic });
+  });
+
   it('accepts jpg and png worship photos only', () => {
     expect(validateFamilyWorshipPhoto(new File(['x'], 'worship.jpg', { type: 'image/jpeg' }))).toBeNull();
     expect(validateFamilyWorshipPhoto(new File(['x'], 'worship.png', { type: 'image/png' }))).toBeNull();

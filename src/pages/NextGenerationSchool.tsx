@@ -6,7 +6,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { FileText, HeartHandshake, HelpCircle, Loader2, Route } from 'lucide-react';
 import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGenerationAuth';
 import { NextGenerationCmsProvider, useNextGenerationCms } from '../lib/nextGenerationCms';
-import { getActiveSundayKey, getCurrentSundayKey, NEXT_GENERATION_PATH } from '../lib/nextGenerationResources';
+import { getActiveSundayKey, NEXT_GENERATION_PATH } from '../lib/nextGenerationResources';
 import { supportsNextGenerationTopic } from '../lib/nextGenerationTopics';
 import NextGenerationQA from './NextGenerationQA';
 import NextGenerationHighlightBand, { HighlightEntry } from '../components/NextGenerationHighlightBand';
@@ -77,9 +77,8 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
     [cmsTabs]
   );
 
-  const currentSundayKey = useMemo(() => getCurrentSundayKey(), []);
-  // 여정은 가장 최근 주일부터 다음 토요일까지. 교역자는 ?date= 로 다른 주를 볼 수 있다.
-  const journeySundayKey = useMemo(
+  // 문답 여정과 가정예배는 말씀을 선포한 주일부터 다음 토요일까지 같은 주차를 쓴다. 교역자는 ?date= 로 다른 주를 볼 수 있다.
+  const sundayKey = useMemo(
     () => (isPastor ? sundayKeyFromDateParam(new URLSearchParams(location.search).get('date')) : null) || getActiveSundayKey(),
     [isPastor, location.search],
   );
@@ -91,9 +90,9 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
         id: 'journey',
         icon: <Route size={18} />,
         label: '이번 주 문답 여정',
-        summary: '배움·가정예배·실천·암송으로 한 주를 이어요',
+        summary: '아이별로 예배드린 날과 실천을 확인해요',
         tourTarget: 'journey',
-        content: <JourneyPanel sundayKey={journeySundayKey} />,
+        content: <JourneyPanel sundayKey={sundayKey} />,
       },
       {
         id: 'qa',
@@ -106,10 +105,14 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
       {
         id: 'family-worship',
         icon: <HeartHandshake size={18} />,
-        label: '이번주 가정예배',
-        summary: '가정예배 기록과 나눔을 남겨요',
+        label: '가정 이야기 (선택)',
+        summary: '예배 때 나눈 이야기나 사진을 남겨요',
         tourTarget: 'family-worship',
-        content: <FamilyWorshipSharePanel weekKey={currentSundayKey} className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]" />,
+        content: (
+          <section id="family-worship-record" aria-label="우리 가정 이야기 (선택)" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24">
+            <FamilyWorshipSharePanel schoolMode weekKey={sundayKey} className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]" />
+          </section>
+        ),
       },
     ];
     return (

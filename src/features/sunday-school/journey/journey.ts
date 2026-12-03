@@ -224,7 +224,7 @@ export function formatCountsLine(counts: JourneyCounts | undefined): string {
 }
 
 export function formatWorshipSummary(count: number): string {
-  return count > 0 ? `이번 주 가정예배 ${count}번 드렸어요` : '이번 주 가정예배는 아직이에요';
+  return count > 0 ? `이번 주에 ${count}일 체크했어요` : '아직 체크한 날이 없어요';
 }
 
 export function formatPracticeSummary(count: number): string {
