@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Loader2, Lock } from 'lucide-react';
-import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
+import { ArrowUpRight, Loader2, Lock } from 'lucide-react';
+import { FAMILY_WORSHIP_RESOURCE_ID, NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import type { WeeklyMaterialGroup } from './weeklyMaterials';
 
@@ -15,13 +15,18 @@ export default function ThisWeekMaterials({
   groups,
   loading,
   guestNotice,
+  canRecordWorship,
 }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   loading: boolean;
   guestNotice?: string | null;
+  canRecordWorship: boolean;
 }) {
   const location = useLocation();
   const listPath = `${location.pathname}${location.search}`;
+  const recordSearch = new URLSearchParams(location.search);
+  recordSearch.set('highlight', 'family-worship');
+  recordSearch.delete('scrollTop');
   const total = groups.reduce((sum, group) => sum + group.posts.length, 0);
 
   return (
@@ -53,10 +58,23 @@ export default function ThisWeekMaterials({
                         >
                           <span className="line-clamp-2">{post.title}</span>
                           {post.isPublished === false && <UnpublishedBadge />}
+                          {group.tabId === FAMILY_WORSHIP_RESOURCE_ID && (
+                            <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-sm font-bold text-emerald-700 underline underline-offset-4">
+                              예배지 열기 <ArrowUpRight size={15} aria-hidden="true" />
+                            </span>
+                          )}
                         </Link>
                       </li>
                     ))}
                   </ul>
+                  {group.tabId === FAMILY_WORSHIP_RESOURCE_ID && canRecordWorship && (
+                    <Link
+                      to={{ pathname: location.pathname, search: recordSearch.toString(), hash: '#family-worship-record' }}
+                      className="mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-emerald-200 px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
+                    >
+                      가정 이야기 남기기 (선택)
+                    </Link>
+                  )}
                 </div>
               ))}
           </div>

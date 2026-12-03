@@ -41,7 +41,7 @@ const STATE_STYLES: Record<JourneyStepState, string> = {
 
 const STEP_HINTS: Record<string, string> = {
   learn: '주일 공과 시간에 함께 배워요. 교사가 출석을 확인하면 채워져요.',
-  worship: '가정예배지로 가정예배를 드린 날을 눌러 주세요. 여러 날 드려도 좋아요.',
+  worship: '부모님이 아이와 함께 예배드린 날을 아래에 표시해요.',
   practice: '약속한 실천을 한 날을 눌러 주세요. 여러 날 해도 좋아요.',
   memory: '다음 주일에 교사가 함께 확인해요.',
 };
@@ -198,7 +198,7 @@ export default function JourneyChildCard({
       </ol>
 
       <section className="mt-4">
-        <h4 className="text-sm font-black text-emerald-950">가정예배</h4>
+        <h4 className="text-sm font-black text-emerald-950">함께 예배드린 날</h4>
         <p className="mt-0.5 text-xs font-bold text-slate-500">{formatWorshipSummary(worshipDates.length)}</p>
         <div className="mt-2">
           <StampRow
@@ -211,7 +211,7 @@ export default function JourneyChildCard({
             onToggle={(date) => toggle('worship', date)}
           />
         </div>
-        {!canWorship && <p className="mt-1 text-xs text-slate-500">가정예배는 부모님이 체크해요.</p>}
+        {!canWorship && <p className="mt-1 text-xs text-slate-500">날짜는 부모님 계정에서 체크할 수 있어요.</p>}
       </section>
 
       <section className="mt-4">
