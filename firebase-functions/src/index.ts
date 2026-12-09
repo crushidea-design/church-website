@@ -72,3 +72,5 @@ export const siteApi = onRequest(
 export { scheduledNotifications, wordFruitAggregate, wordFruitFridayWarning, wordFruitAutoDraft } from './scheduled-jobs.js';
 
 export { mccheyneApprovedSync } from './mccheyne-sync.js';
+
+export { raahCareDueReminder } from './raah-care-reminder.js';

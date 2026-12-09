@@ -3,6 +3,7 @@
 // keeps loading, empty and error apart: a failed load never reads as "nothing to do".
 // Only neutral titles, member names, dates and counts are shown; no encrypted detail.
 import React from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { User } from 'firebase/auth';
 import { RefreshCw } from 'lucide-react';
 import { shell } from './adminShell';
@@ -67,18 +68,34 @@ export function HomeCarePanels({
 function MyCareTasksPanel({ user, onOpenMember }: { user: User; onOpenMember: (memberId: string) => void }) {
   const { result, retry } = useHomeLoad(() => listMyActiveCareTasks(user));
   const todayIso = getTodayIso();
-  const grouped = result.state === 'ready' ? groupHomeCareTasks(result.data, todayIso) : null;
+  const [params, setParams] = useSearchParams();
+  const todayOnly = params.get('view') === 'care-due';
+  const heading = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => {
+    if (todayOnly) heading.current?.focus();
+  }, [todayOnly]);
+  const label = todayOnly ? '오늘 확인할 후속 돌봄' : '내가 맡은 후속 돌봄';
+  const grouped = result.state === 'ready' ? groupHomeCareTasks(
+    todayOnly ? result.data.filter((task) => task.dueOn === todayIso) : result.data,
+    todayIso,
+    todayOnly ? Infinity : undefined,
+  ) : null;
   return (
-    <section className={shell.panel + ' p-4'} aria-label="내가 맡은 후속 돌봄">
-      <h2 className="text-base font-semibold">내가 맡은 후속 돌봄</h2>
+    <section className={shell.panel + ' p-4'} aria-label={label}>
+      <h2 ref={heading} tabIndex={-1} className="text-base font-semibold">{label}</h2>
+      {todayOnly && <button type="button" className={shell.ghostButton} onClick={() => {
+        const next = new URLSearchParams(params);
+        next.delete('view');
+        setParams(next, { replace: true });
+      }}>내 돌봄 전체 보기</button>}
       {result.state === 'loading' && <p className="mt-3 text-sm text-[#607080]" role="status">불러오는 중…</p>}
       {result.state === 'error' && <PanelError message="후속 돌봄을 불러오지 못했습니다." onRetry={retry} />}
-      {grouped && grouped.total === 0 && <p className="mt-3 text-sm text-[#607080]">맡은 후속 돌봄이 없습니다.</p>}
+      {grouped && grouped.total === 0 && <p className="mt-3 text-sm text-[#607080]">{todayOnly ? '오늘 확인할 돌봄이 없습니다.' : '맡은 후속 돌봄이 없습니다.'}</p>}
       {grouped && grouped.total > 0 && (
         <div className="mt-3 space-y-3">
           {grouped.groups.map((group) => (
             <div key={group.id}>
-              <h3 className="text-xs font-semibold text-[#607080]">{group.label}</h3>
+              {!todayOnly && <h3 className="text-xs font-semibold text-[#607080]">{group.label}</h3>}
               <ul className="mt-1 space-y-1.5">
                 {group.tasks.map((task) => (
                   <CareTaskRow key={task.id} task={task} onOpen={() => onOpenMember(task.memberId)} />

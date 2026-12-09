@@ -56,6 +56,13 @@ async function findActiveGrant(uid: string): Promise<AccessRow | null | 'unavail
 const isGrantUsable = (row: AccessRow, now: number) =>
   row.active && !row.revoked_at && (!row.expires_at || Date.parse(row.expires_at) > now);
 
+/** Server-only check for the single configured reminder recipient. */
+export async function hasActiveRaahPastorGrant(uid: string) {
+  const grant = await findActiveGrant(uid);
+  if (grant === 'unavailable') throw Error('RAAH_GRANT_UNAVAILABLE');
+  return grant !== null && grant.access_role === 'pastor' && isGrantUsable(grant, Date.now());
+}
+
 /**
  * RAAH access = Firebase identity + homepage admin role (legacy check) and,
  * when RAAH_ACCESS_ENFORCED=true, an active grant in raah_workspace_access.
