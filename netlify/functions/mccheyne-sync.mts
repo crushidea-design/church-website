@@ -12,7 +12,7 @@ export default async (req: Request) => {
     let access;
     try { access = await requireAdmin(req); } catch { return respond({ code: 'AUTH_REQUIRED' }, 401); }
     if ('response' in access) { access.response.headers.set('Cache-Control', 'no-store'); return access.response; }
-    if (req.method === 'GET') return respond(await syncStatus());
+    if (req.method === 'GET') return respond(await syncStatus(new URL(req.url).searchParams.get('view') === 'summary'));
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== 'object') return respond({ code: 'INVALID_REQUEST' }, 400);
     if (body.action === 'stop') return respond(await stopSync(access.decoded.uid));

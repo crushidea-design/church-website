@@ -30,17 +30,17 @@ export async function stopSync(uid: string) {
   await createSyncStore().stop(uid);
   return { code: 'STOPPED' };
 }
-export async function syncStatus() {
+export async function syncStatus(summaryOnly = false) {
   const db = getAppDb();
   const [rows, control] = await Promise.all([
-    db.collection(STATE_COLLECTION).orderBy('updatedAt', 'desc').limit(200).get(),
+    summaryOnly ? null : db.collection(STATE_COLLECTION).orderBy('updatedAt', 'desc').limit(200).get(),
     db.collection(CONTROL_COLLECTION).doc('current').get(),
   ]);
   // Explicit projection: never send stored authorization internals to the client.
   const stopped = control.data()?.stopped === true;
   return { mode: stopped ? 'off' : syncMode(), stopped, folderYears: APPROVED_FOLDER_YEARS, lastRun: control.data()?.lastRun ?? null,
     busy: Boolean(control.data()?.lease && control.data()!.expiresAt > Date.now()),
-    records: rows.docs.map(d => { const s = d.data() as RecordState; return { id: d.id, name: s.name, status: s.status, code: s.code, date: s.approvedDate ?? null, postId: s.postId ?? null, updatedAt: s.updatedAt }; }),
+    records: (rows?.docs ?? []).map(d => { const s = d.data() as RecordState; return { id: d.id, name: s.name, status: s.status, code: s.code, date: s.approvedDate ?? null, postId: s.postId ?? null, updatedAt: s.updatedAt }; }),
   };
 }
 export async function previewSource(id: string, date?: string) {
