@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ mode: 'dry_run', createStore: vi.fn(), createReader: vi.fn() }));
-vi.mock('../netlify/functions/_shared/firebase-admin.mjs', () => ({ initializeFirebaseAdmin: () => true, getEnv: () => mocks.mode, getAppDb: vi.fn() }));
+const mocks = vi.hoisted(() => ({ mode: 'dry_run', createStore: vi.fn(), createReader: vi.fn(), getAppDb: vi.fn() }));
+vi.mock('../netlify/functions/_shared/firebase-admin.mjs', () => ({ initializeFirebaseAdmin: () => true, getEnv: () => mocks.mode, getAppDb: mocks.getAppDb }));
 vi.mock('../netlify/functions/_shared/mccheyne-sync-store.mjs', () => ({ createSyncStore: mocks.createStore, CONTROL_COLLECTION: '_mccheyne_sync_control', STATE_COLLECTION: '_mccheyne_sync_sources' }));
 vi.mock('../netlify/functions/_shared/mccheyne-drive.mjs', () => ({ createDriveReader: mocks.createReader }));
 import { APPROVED_FOLDER, DOC_MIME, type RecordState } from '../netlify/functions/_shared/mccheyne-sync-core.mts';
-import { approveSource, executeSync, stopSync } from '../netlify/functions/_shared/mccheyne-sync-runtime.mts';
+import { approveSource, executeSync, stopSync, syncStatus } from '../netlify/functions/_shared/mccheyne-sync-runtime.mts';
 import { createReadOnlySyncStore } from '../netlify/functions/_shared/mccheyne-read-only-store.mts';
 const meta = { id: 'document_12345', name: 'fixture', parents: [APPROVED_FOLDER], mimeType: DOC_MIME, version: '1', modifiedTime: '2026-10-27T00:00:00Z' };
 beforeEach(() => { vi.clearAllMocks(); mocks.mode = 'dry_run'; });
@@ -61,4 +61,14 @@ describe('write-free runtime trial', () => {
     expect('cursor' in single ? single.cursor : undefined).toBeUndefined();
     expect(store.save).not.toHaveBeenCalled(); expect(store.beginItem).not.toHaveBeenCalled();
   });
+});
+
+it('reads only the control document for the administrator dashboard summary', async () => {
+  const lastRun = { success: 2, failed: 1, held: 0, pending: 0 };
+  const get = vi.fn().mockResolvedValue({ data: () => ({ lastRun }) });
+  const collection = vi.fn(() => ({ doc: () => ({ get }) }));
+  mocks.getAppDb.mockReturnValue({ collection });
+
+  await expect(syncStatus(true)).resolves.toMatchObject({ lastRun, records: [] });
+  expect(collection.mock.calls).toEqual([['_mccheyne_sync_control']]);
 });
