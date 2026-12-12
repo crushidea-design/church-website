@@ -8,11 +8,10 @@ import { DEFAULT_SCHOOL_CURRICULUM } from '../../src/features/sunday-school/seed
 import { SCHOOL_CURRICULUM_COLLECTION } from '../../src/features/sunday-school/types.ts';
 import { REVIEW_FOLDER } from './family-worship-guide.js';
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
-import { directChild, FOLDER, PDF, SCHOOL_FOLDER } from './sunday-school-materials.js';
+import { directChild, FOLDER, PDF, SCHOOL_FOLDER, SCHOOL_CHECK, type SchoolIssue } from './sunday-school-materials.js';
 import { schoolDrive } from './sunday-school-publisher.js';
-import { checkTarget, missingFamilyMaterials, missingSchoolMaterials } from './weekly-material-check.js';
+import { materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials, type MaterialTarget as Target, type Notice } from './weekly-material-check.js';
 
-type Target = NonNullable<ReturnType<typeof checkTarget>>;
 const dayMs = 86400000;
 
 async function publishedTabs(db: Firestore, { week, kind }: Target) {
@@ -46,10 +45,8 @@ async function schoolHoliday(db: Firestore, week: string) {
   return (await curriculum.orderBy('date').limit(1).select('date').get()).empty;
 }
 
-async function missing(db: Firestore, target: Target) {
+async function missing(target: Target, posted: Set<string>) {
   const { kind, week } = target;
-  if (kind === 'school' && await schoolHoliday(db, week)) return [];
-  const posted = await publishedTabs(db, target);
   if (kind === 'family' && posted.has('family_worship')) return [];
   if (kind === 'school' && !missingSchoolMaterials(posted, []).length) return [];
   const drive = schoolDrive(googleReadRequest());
@@ -67,44 +64,65 @@ async function missing(db: Firestore, target: Target) {
   return missingSchoolMaterials(posted, files.map((file) => file.name));
 }
 
-async function notify(db: Firestore, target: Target, items: string[]) {
-  const receipt = db.collection('_weekly_material_alerts').doc(target.kind + '-' + target.week);
-  if ((await receipt.get()).exists) return;
+async function notify(db: Firestore, target: Target, notices: Notice[]) {
+  const receipts = db.collection('_weekly_material_alerts');
+  const messages = new Map(notices.map(({ id, message }) => [id, message]));
+  const refs = [...messages.keys()].map((id) => receipts.doc(id));
+  if ((await db.getAll(...refs)).every((doc) => doc.exists)) return;
   const tokens = await getActiveTokensForUserIds([MCCHEYNE_AUTHOR_UID]);
   if (!tokens.length) throw Error('PASTOR_PUSH_NOT_REGISTERED');
   // Claim before contacting FCM. An uncertain delivery must not be blindly repeated.
   const claimed = await db.runTransaction(async (tx) => {
-    if ((await tx.get(receipt)).exists) return false;
-    tx.create(receipt, { status: 'sending', startedAt: FieldValue.serverTimestamp() });
-    return true;
+    const pending = (await tx.getAll(...refs)).filter((doc) => !doc.exists);
+    for (const doc of pending) tx.create(doc.ref, { status: 'sending', startedAt: FieldValue.serverTimestamp() });
+    return pending;
   });
-  if (!claimed) return;
+  if (!claimed.length) return;
+  async function finish(status: 'sent' | 'needs_review') {
+    const batch = db.batch();
+    for (const doc of claimed) batch.update(doc.ref, {
+      status, ...(status === 'sent' ? { sentAt: FieldValue.serverTimestamp() } : {}),
+    });
+    await batch.commit();
+  }
   try {
     const message = buildNotificationMessage({
       title: target.week + ' 주일 자료 점검',
-      body: '확인해 주세요 · ' + items.join(', '),
+      body: claimed.map((doc) => messages.get(doc.id)).join('\n'),
       targetUrl: 'https://builttogether.church/next/school',
     });
     const sent = await sendMulticastInChunks(message, tokens);
     if (sent.failureCount || !sent.successCount) throw Error('DELIVERY_INCOMPLETE');
-    await receipt.update({ status: 'sent', sentAt: FieldValue.serverTimestamp() });
+    await finish('sent');
   } catch {
-    await receipt.update({ status: 'needs_review' });
+    await finish('needs_review');
     throw Error('MATERIAL_PUSH_NEEDS_REVIEW');
   }
 }
 
 export const weeklyMaterialMissingAlert = onSchedule({
-  schedule: '0 10 * * 1,5', timeZone: 'Asia/Seoul', region: 'asia-northeast1',
+  schedule: '0 10 * * *', timeZone: 'Asia/Seoul', region: 'asia-northeast1',
   serviceAccount: runtimeAccount, timeoutSeconds: 180, maxInstances: 1, concurrency: 1,
   retryCount: 2, minBackoffSeconds: 60, maxRetrySeconds: 600,
 }, async (event) => {
-  const target = checkTarget(event.scheduleTime);
-  if (!target) return;
   applySyncConfiguration();
   if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
   const db = getAppDb();
-  const items = await missing(db, target);
-  if (items.length) await notify(db, target, items);
-  console.info('Weekly material check', target.kind, target.week, items.length);
+  const snapshot = (await db.doc(SCHOOL_CHECK).get()).data() as { checkedAt: string; issues: SchoolIssue[] } | undefined;
+  const checks = materialChecks(event.scheduleTime, snapshot);
+  let failed = false;
+  for (const { target, regular, issues } of checks) {
+    try {
+      if (target.kind === 'school' && await schoolHoliday(db, target.week)) continue;
+      const posted = await publishedTabs(db, target);
+      const items = regular ? await missing(target, posted) : [];
+      const notices = materialNotices(target, items, issues, posted);
+      if (notices.length) await notify(db, target, notices);
+      console.info('Weekly material check', target.kind, target.week, notices.length);
+    } catch (error) {
+      failed = true;
+      console.error('Material check failed', target.kind, target.week, error instanceof Error ? error.name : 'Error');
+    }
+  }
+  if (failed) throw Error('MATERIAL_CHECK_INCOMPLETE');
 });
