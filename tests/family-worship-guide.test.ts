@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hymnLink, parseGuideHeading, sundayFromName } from '../firebase-functions/src/family-worship-guide';
+import { currentGuideForWeek, hymnLink, parseGuideHeading, sundayFromName } from '../firebase-functions/src/family-worship-guide';
 
 function pageWithTitle(title: string, header = '한우리 가정예배지_2026년 11월 다섯째주') {
   const item = (str: string, x: number, y: number) => ({ str, transform: [12, 0, 0, 12, x, y], width: 80 });
@@ -31,6 +31,16 @@ describe('가정예배 게시 형식', () => {
     expect(sundayFromName('home-worship-2026-12-06.pdf')).toBe('2026-12-06');
     expect(() => sundayFromName('2026년 12월 7일.pdf')).toThrow('INVALID_SUNDAY');
     expect(() => sundayFromName('교안.pdf')).toThrow('MISSING_WEEK');
+  });
+  it('rechecks the approved guide after upload and rejects a duplicate or replacement for the same Sunday', () => {
+    const week = '2027-01-03';
+    const original = { id: 'original', name: week + '.pdf' };
+    const other = { id: 'other', name: '2027년 1월 3일 - 두 번째.pdf' };
+    const unrelated = [{ id: 'later', name: '2027-01-10.pdf' }, { id: 'invalid', name: '교안.pdf' }];
+    expect(currentGuideForWeek([...unrelated, original], week, original.id)).toBe(original);
+    expect(() => currentGuideForWeek([original, other], week, original.id)).toThrow('MULTIPLE_PDFS_FOR_WEEK');
+    expect(() => currentGuideForWeek([other], week, original.id)).toThrow('SOURCE_CHANGED');
+    expect(() => currentGuideForWeek(unrelated, week, original.id)).toThrow('SOURCE_CHANGED');
   });
   it('accepts one YouTube video in the Drive description', () => {
     const link = 'https://www.youtube.com/watch?v=abcdefghijk';

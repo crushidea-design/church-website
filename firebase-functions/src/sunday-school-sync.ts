@@ -38,11 +38,12 @@ export const sundaySchoolMaterialsSync = onSchedule(
       });
       // A successful rerun replaces earlier holds, including when the list is now empty.
       await db.doc(SCHOOL_CHECK).set({ checkedAt: new Date().toISOString(), issues });
+      const issue = issues.find(item => item.code === 'PROCESSING_FAILED') ?? issues[0];
       await recordAutomationStatus('schoolMaterials', {
         status: result.failed ? 'error' : result.held || result.pending ? 'pending' : 'ok',
         success: result.published, skipped: result.skipped, held: result.held, failed: result.failed, pending: result.pending,
-        weekKey: issues[0]?.week ?? result.weekKey,
-        reason: result.failed ? 'PROCESSING_FAILED' : issues[0]?.code ?? (result.pending ? 'NOT_RELEASED' : undefined),
+        weekKey: issue?.week ?? result.weekKey,
+        reason: issue?.code ?? (result.pending ? 'NOT_RELEASED' : undefined),
       });
       console.info('Sunday school daily sync', result);
       failed = result.failed > 0;

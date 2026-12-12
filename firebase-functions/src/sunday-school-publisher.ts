@@ -48,8 +48,14 @@ export function schoolDrive(request: ReadRequest) {
     return [...items.values()];
   }
   async function current({ folder, file, tab }: Candidate) {
-    const latest = await meta(folder.id);
+    // A second folder can appear between the initial scan and the final post.
+    const sameDate = folder.name >= FIRST_SCHOOL_WEEK
+      ? (await list(SCHOOL_FOLDER, FOLDER)).filter(f => f.name === folder.name && directChild(f, SCHOOL_FOLDER, FOLDER))
+      : [await meta(folder.id)];
+    if (sameDate.length > 1) throw new MaterialHold('DUPLICATE_DATE_FOLDER');
+    const [latest] = sameDate;
     if (
+      !latest || latest.id !== folder.id ||
       !directChild(latest, SCHOOL_FOLDER, FOLDER) ||
       latest.name !== folder.name ||
       latest.description !== folder.description ||
