@@ -1,3 +1,4 @@
+import { recordAutomationStatus } from './automation-status.js';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { googleReadRequest } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
 import { initializeFirebaseAdmin, getAppDb } from '../../netlify/functions/_shared/firebase-admin.mjs';
@@ -18,24 +19,37 @@ export const sundaySchoolMaterialsSync = onSchedule(
     retryCount: 0,
   },
   async () => {
-    applySyncConfiguration();
-    if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
-    const source = schoolDrive(googleReadRequest());
-    const root = await source.meta(SCHOOL_FOLDER);
-    if (root.trashed !== false || root.mimeType !== FOLDER) throw Error('SCHOOL_FOLDER_UNAVAILABLE');
-    const db = getAppDb();
-    const issues: SchoolIssue[] = [];
-    const result = await syncSchoolMaterials({
-      ...schoolPublisher(db, source),
-      list: source.list,
-      diagnostic: (week, code, tab) => {
-        issues.push({ week, code, tab: tab ?? null });
-        console.warn('Sunday school material', week, code, tab || '');
-      },
-    });
-    // A successful rerun replaces earlier holds, including when the list is now empty.
-    await db.doc(SCHOOL_CHECK).set({ checkedAt: new Date().toISOString(), issues });
-    console.info('Sunday school daily sync', result);
-    if (result.failed) throw Error('SUNDAY_SCHOOL_SYNC_INCOMPLETE');
+    let failed: boolean;
+    try {
+      applySyncConfiguration();
+      if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
+      const source = schoolDrive(googleReadRequest());
+      const root = await source.meta(SCHOOL_FOLDER);
+      if (root.trashed !== false || root.mimeType !== FOLDER) throw Error('SCHOOL_FOLDER_UNAVAILABLE');
+      const db = getAppDb();
+      const issues: SchoolIssue[] = [];
+      const result = await syncSchoolMaterials({
+        ...schoolPublisher(db, source),
+        list: source.list,
+        diagnostic: (week, code, tab) => {
+          issues.push({ week, code, tab: tab ?? null });
+          console.warn('Sunday school material', week, code, tab || '');
+        },
+      });
+      // A successful rerun replaces earlier holds, including when the list is now empty.
+      await db.doc(SCHOOL_CHECK).set({ checkedAt: new Date().toISOString(), issues });
+      await recordAutomationStatus('schoolMaterials', {
+        status: result.failed ? 'error' : result.held || result.pending ? 'pending' : 'ok',
+        success: result.published, skipped: result.skipped, held: result.held, failed: result.failed, pending: result.pending,
+        weekKey: issues[0]?.week ?? result.weekKey,
+        reason: result.failed ? 'PROCESSING_FAILED' : issues[0]?.code ?? (result.pending ? 'NOT_RELEASED' : undefined),
+      });
+      console.info('Sunday school daily sync', result);
+      failed = result.failed > 0;
+    } catch (error) {
+      await recordAutomationStatus('schoolMaterials', { status: 'error', failed: 1, reason: 'CHECK_FAILED' });
+      throw error;
+    }
+    if (failed) throw Error('SUNDAY_SCHOOL_SYNC_INCOMPLETE');
   },
 );

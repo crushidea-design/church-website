@@ -1,3 +1,5 @@
+import { normalizeHymnUrl } from './hymn-url.js';
+
 export const REVIEW_FOLDER = '1PjlikLn1b_D0ChYhCDOmcavUGrqIr2f4';
 export const PDF_LIMIT = 20 * 1024 * 1024;
 
@@ -16,32 +18,9 @@ export function sundayFromName(name: string) {
 }
 
 export function hymnLink(description: string) {
-  let url: URL;
-  try {
-    url = new URL(description.trim());
-  } catch {
-    throw new GuideHold('INVALID_HYMN_LINK');
-  }
-  const host = url.hostname.toLowerCase();
-  const video =
-    host === 'youtu.be'
-      ? url.pathname.slice(1)
-      : ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com'].includes(host)
-        ? url.pathname === '/watch'
-          ? url.searchParams.get('v')
-          : /^\/(?:live|shorts|embed)\/([\w-]+)$/.exec(url.pathname)?.[1]
-        : '';
-  if (
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.port ||
-    !video ||
-    !/^[\w-]{11}$/.test(video) ||
-    /\s/.test(description.trim())
-  )
-    throw new GuideHold('INVALID_HYMN_LINK');
-  return 'https://www.youtube.com/watch?v=' + video;
+  const link = normalizeHymnUrl(description);
+  if (!link) throw new GuideHold('INVALID_HYMN_LINK');
+  return link;
 }
 
 type Fragment = { str: string; transform: number[]; width: number };

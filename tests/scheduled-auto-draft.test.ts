@@ -5,6 +5,7 @@ vi.mock('../netlify/functions/_shared/firebase-admin.mjs', () => ({
   jsonResponse: (data: unknown, status = 200) => Response.json(data, { status }),
 }));
 vi.mock('@google/genai', () => ({ GoogleGenAI: class { models = { generateContent: mocks.generate }; } }));
+import { runJob as runWarning } from '../netlify/functions/word-fruit-friday-warning.mjs';
 import { runJob } from '../netlify/functions/word-fruit-auto-draft.mjs';
 
 beforeEach(() => {
@@ -27,7 +28,7 @@ describe('scheduled auto draft final write', () => {
     mocks.db.mockReturnValue({
       collection: (name: string) => {
         if (name === 'next_generation_word_fruits') return { doc: () => fruitRef };
-        if (name === 'posts') return query([{ id: 'post-test', data: () => ({ title: '강의', content: '테스트 강의 내용입니다. '.repeat(5) }) }]);
+        if (name === 'posts') return query([{ id: 'post-test', data: () => ({ isPublished: true, title: '강의', content: '테스트 강의 내용입니다. '.repeat(5) }) }]);
         if (name === 'next_generation_members') return query([]);
         throw new Error('Unexpected collection');
       },
@@ -42,5 +43,25 @@ describe('scheduled auto draft final write', () => {
       expect(result.reason).toBe('HUMAN_EDITED'); expect(set).not.toHaveBeenCalled();
       expect(mocks.notify).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('scheduled manuscript publication boundary', () => {
+  it.each([{ isPublished: false }, {}, { isPublished: true, isArchived: true }])('ignores %o before loading long text or contacting AI', async flags => {
+    const query = (docs: unknown[]) => ({ where: () => query(docs), get: async () => ({ docs }) });
+    const collections: string[] = [];
+    mocks.db.mockReturnValue({
+      collection(name: string) {
+        collections.push(name);
+        if (name === 'next_generation_word_fruits') return { doc: () => ({ get: async () => ({ exists: false }) }) };
+        if (name === 'posts') return query([{ id: 'private', data: () => ({ ...flags, isLongContent: true }) }]);
+        if (name === 'next_generation_members') return query([]);
+        throw new Error('Unexpected read');
+      },
+    });
+    expect((await (await runJob()).json()).reason).toBe('NO_MANUSCRIPT');
+    expect((await (await runWarning()).json()).status).toBe('MANUSCRIPT_MISSING_NOTIFIED');
+    expect(collections).not.toContain('post_contents');
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
 });

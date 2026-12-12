@@ -1,3 +1,5 @@
+import { FIRST_SCHOOL_WEEK, familyApprovalFloor, familyEligible, koreaDay } from './sunday-school-policy.js';
+import { recordAutomationStatus } from './automation-status.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
@@ -100,9 +102,11 @@ async function readPdf(request: ReadRequest, file: File) {
 async function checkWeek(tx: Transaction, db: Firestore, week: string, title: string) {
   // Older manually posted guides may carry only a subcategory or a title/date.
   const posts = db.collection('posts');
+  const fields = ['category', 'title', 'nextGenerationWeekKey', 'createdAt', 'isPublished', 'isArchived'];
+  const found = new Set<string>();
   for (const field of ['subCategory', 'nextGenerationTabSlug']) {
     const docs = await tx.get(
-      posts.where(field, '==', resource).select('category', 'title', 'nextGenerationWeekKey', 'createdAt'),
+      posts.where(field, '==', resource).select(...fields),
     );
     for (const doc of docs.docs) {
       const post = doc.data();
@@ -113,18 +117,26 @@ async function checkWeek(tx: Transaction, db: Firestore, week: string, title: st
         post.category === 'next_generation' &&
         (post.nextGenerationWeekKey === week || (post.title === title && year === week.slice(0, 4)))
       ) {
-        throw new GuideHold('EXISTING_WEEK');
+        if (week < FIRST_SCHOOL_WEEK) throw new GuideHold('EXISTING_WEEK');
+        if (post.isPublished !== true || post.isArchived === true) throw new GuideHold('UNPUBLISHED_CONFLICT');
+        found.add(doc.id);
+        if (post.nextGenerationWeekKey !== week || found.size > 1) throw new GuideHold('EXISTING_WEEK');
       }
     }
   }
+  return found.size === 1;
 }
 
 async function publish(request: ReadRequest, db: Firestore, file: File, week: string) {
   const fingerprint = signature(file);
   const receipt = db.collection('_family_worship_sources').doc(file.id);
   if ((await receipt.get()).get('published')) return 'skipped';
+  const expectedTitle = week.split('-').slice(1).map(Number);
+  if (week >= FIRST_SCHOOL_WEEK && await db.runTransaction(tx =>
+    checkWeek(tx, db, week, expectedTitle[0] + '월 ' + expectedTitle[1] + '일 주간 가정예배교안')))
+    return 'skipped';
   const video = hymnLink(file.description || '');
-  if (!(await verifyApprovedMove(request, file, REVIEW_FOLDER))) throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
+  if (!(await verifyApprovedMove(request, { id: file.id, modifiedTime: familyApprovalFloor(week, file.modifiedTime) }, REVIEW_FOLDER))) throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
   const assertCurrent = async () => {
     const current: File = await request(drive + '/' + file.id + '?fields=' + fields);
     if (signature(current) !== fingerprint) throw new GuideHold('SOURCE_CHANGED');
@@ -135,7 +147,7 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
   const token = await db.runTransaction(async (tx) => {
     const previous = (await tx.get(receipt)).data();
     if (previous?.published) return null;
-    await checkWeek(tx, db, week, guide.title);
+    if (await checkWeek(tx, db, week, guide.title)) return null;
     if (previous?.fingerprint === fingerprint && previous.uploadToken) return previous.uploadToken as string;
     const uploadToken = randomUUID();
     tx.set(receipt, { fingerprint, week, uploadToken });
@@ -170,7 +182,7 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
     const previous = (await tx.get(receipt)).data();
     if (previous?.published) return 'skipped';
     if (previous?.uploadToken !== token || previous.fingerprint !== fingerprint) throw new GuideHold('SOURCE_CHANGED');
-    await checkWeek(tx, db, week, guide.title);
+    if (await checkWeek(tx, db, week, guide.title)) return 'skipped';
     const author = (await tx.get(db.collection('users').doc(MCCHEYNE_AUTHOR_UID))).data();
     if (author?.email !== MCCHEYNE_AUTHOR_EMAIL || author.role !== 'admin' || !author.displayName)
       throw Error('AUTHOR_NOT_CONFIGURED');
@@ -227,48 +239,73 @@ export const familyWorshipApprovedSync = onSchedule(
     retryCount: 0,
   },
   async () => {
-    applySyncConfiguration();
-    if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
-    const request = googleReadRequest();
-    const db = getAppDb();
-    const files = await listPdfs(request);
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
-    const weeks = new Map<string, File[]>();
-    const counts = { listed: files.length, published: 0, skipped: 0, future: 0, held: 0, failed: 0 };
-    function report(error: unknown) {
-      if (error instanceof GuideHold) {
-        counts.held++;
-        console.warn('Family worship guide held', error.message);
-      } else {
-        counts.failed++;
-        console.error('Family worship guide processing failed');
-      }
-    }
-    for (const file of files) {
-      try {
-        const week = sundayFromName(file.name);
-        if (week > today) {
-          counts.future++;
-          continue;
+    let failed: boolean;
+    try {
+      applySyncConfiguration();
+      if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
+      const request = googleReadRequest();
+      const db = getAppDb();
+      const files = await listPdfs(request);
+      const today = koreaDay();
+      const activeWeeks = new Set<string>();
+      const weeks = new Map<string, File[]>();
+      const counts = { listed: files.length, published: 0, skipped: 0, future: 0, held: 0, failed: 0 };
+      let reason: string | undefined;
+      let problemWeek: string | undefined;
+      function report(error: unknown, week?: string) {
+        if (!reason || !(error instanceof GuideHold)) {
+          reason = error instanceof GuideHold ? error.message : 'PROCESSING_FAILED';
+          problemWeek = week;
         }
-        const group = weeks.get(week) || [];
-        group.push(file);
-        weeks.set(week, group);
-      } catch (error) {
-        report(error);
+        if (error instanceof GuideHold) {
+          counts.held++;
+          console.warn('Family worship guide held', error.message);
+        } else {
+          counts.failed++;
+          console.error('Family worship guide processing failed');
+        }
       }
-    }
-    for (const [week, group] of [...weeks].sort(([a], [b]) => a.localeCompare(b))) {
-      try {
-        if (group.length !== 1) throw new GuideHold('MULTIPLE_PDFS_FOR_WEEK');
-        const status = await publish(request, db, group[0], week);
-        if (status === 'published') counts.published++;
-        else counts.skipped++;
-      } catch (error) {
-        report(error);
+      for (const file of files) {
+        try {
+          const week = sundayFromName(file.name);
+          if (!familyEligible(week, today)) {
+            activeWeeks.add(week);
+            counts.future++;
+            continue;
+          }
+          const group = weeks.get(week) || [];
+          group.push(file);
+          weeks.set(week, group);
+        } catch (error) {
+          report(error);
+        }
       }
+      for (const [week, group] of [...weeks].sort(([a], [b]) => a.localeCompare(b))) {
+        try {
+          if (group.length !== 1) throw new GuideHold('MULTIPLE_PDFS_FOR_WEEK');
+          const status = await publish(request, db, group[0], week);
+          if (status === 'published') {
+            activeWeeks.add(week);
+            counts.published++;
+          }
+          else counts.skipped++;
+        } catch (error) {
+          report(error, week);
+        }
+      }
+      const targets = activeWeeks.size ? activeWeeks : new Set(weeks.keys());
+      await recordAutomationStatus('familyWorship', {
+        status: counts.failed ? 'error' : counts.held || counts.future ? 'pending' : 'ok',
+        success: counts.published, skipped: counts.skipped, held: counts.held, failed: counts.failed, pending: counts.future,
+        weekKey: problemWeek ?? (targets.size === 1 ? [...targets][0] : undefined),
+        reason: reason ?? (counts.future ? 'NOT_RELEASED' : undefined),
+      });
+      console.info('Family worship daily sync', counts);
+      failed = counts.failed > 0;
+    } catch (error) {
+      await recordAutomationStatus('familyWorship', { status: 'error', failed: 1, reason: 'CHECK_FAILED' });
+      throw error;
     }
-    console.info('Family worship daily sync', counts);
-    if (counts.failed) throw Error('FAMILY_WORSHIP_SYNC_INCOMPLETE');
+    if (failed) throw Error('FAMILY_WORSHIP_SYNC_INCOMPLETE');
   },
 );

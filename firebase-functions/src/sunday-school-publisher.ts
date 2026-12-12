@@ -1,7 +1,8 @@
+import { FIRST_SCHOOL_WEEK, readSchoolPlan, schoolReleased } from './sunday-school-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type QuerySnapshot } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
-import type { ReadRequest } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
+import { verifyApprovedMove, type ReadRequest } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
 import { MCCHEYNE_AUTHOR_UID, MCCHEYNE_AUTHOR_EMAIL } from '../../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { generateSortOrder } from '../../src/lib/sortUtils.ts';
 import {
@@ -18,7 +19,7 @@ import {
 
 const bucketName = 'gen-lang-client-0036445484.firebasestorage.app';
 const drive = 'https://www.googleapis.com/drive/v3/files';
-const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,size';
+const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,modifiedTime,size';
 const maxPdfBytes = 20 * 1024 * 1024;
 
 export function schoolDrive(request: ReadRequest) {
@@ -51,10 +52,11 @@ export function schoolDrive(request: ReadRequest) {
     if (
       !directChild(latest, SCHOOL_FOLDER, FOLDER) ||
       latest.name !== folder.name ||
-      latest.description !== folder.description
+      latest.description !== folder.description ||
+      (folder.name >= FIRST_SCHOOL_WEEK && latest.modifiedTime !== folder.modifiedTime)
     )
       throw new MaterialHold('SOURCE_CHANGED');
-    const group = (await list(folder.id, PDF)).filter((f) => tabFromName(f.name) === tab);
+    const group = (await list(folder.id, PDF)).filter((f) => tabFromName(f.name, folder.name) === tab);
     if (
       group.length !== 1 ||
       !directChild(group[0], folder.id, PDF) ||
@@ -92,7 +94,13 @@ export function schoolDrive(request: ReadRequest) {
       throw new MaterialHold('INVALID_PDF');
     return bytes;
   }
-  return { meta, list, current, download };
+  // Approve each final PDF by moving it into its Sunday folder. A change to
+  // either the description or the PDF requires a fresh move by the approver.
+  async function approved({ file, folder }: Candidate) {
+    const after = Math.max(Date.parse(file.modifiedTime ?? ''), Date.parse(folder.modifiedTime ?? ''));
+    return Number.isFinite(after) && verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id);
+  }
+  return { meta, list, current, download, approved };
 }
 
 type SchoolDrive = ReturnType<typeof schoolDrive>;
@@ -135,8 +143,15 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
     const fields = ['category', 'nextGenerationTabSlug', 'subCategory', 'nextGenerationWeekKey'];
     const sameTab = (r: FirebaseFirestore.DocumentData) =>
       r.category === 'next_generation' && (r.nextGenerationTabSlug || r.subCategory) === tab;
+    if (week.date >= FIRST_SCHOOL_WEEK) fields.push('isPublished', 'isArchived');
     const explicit = await tx.get(posts.where('nextGenerationWeekKey', '==', week.date).select(...fields));
-    if (explicit.docs.some((row) => sameTab(row.data()))) return true;
+    const matches = explicit.docs.filter((row) => sameTab(row.data()));
+    if (week.date >= FIRST_SCHOOL_WEEK) {
+      if (matches.length > 1) throw new MaterialHold('EXISTING_WEEK');
+      if (matches.some(row => row.get('isPublished') !== true || row.get('isArchived') === true))
+        throw new MaterialHold('UNPUBLISHED_CONFLICT');
+    }
+    if (matches.length) return true;
     // The legacy UI assigns a creation timestamp to its upcoming Sunday in Korea.
     const midnight = Date.parse(week.date + 'T00:00:00+09:00');
     const day = 86400000;
@@ -146,12 +161,21 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
         .where('createdAt', '<', new Date(midnight + day))
         .select(...fields),
     );
-    return legacy.docs.some((row) => !row.get('nextGenerationWeekKey') && sameTab(row.data()));
+    const collision = legacy.docs.some((row) => !row.get('nextGenerationWeekKey') && sameTab(row.data()));
+    if (week.date >= FIRST_SCHOOL_WEEK && collision) throw new MaterialHold('EXISTING_WEEK');
+    return collision;
   }
-  async function publish(candidate: Candidate): Promise<'published' | 'skipped'> {
+  async function publish(candidate: Candidate): Promise<'published' | 'skipped' | 'pending'> {
     const { week, folder, tab, file } = candidate;
     const slot = week.date + '-' + tab;
     const receipt = db.collection('_sunday_school_materials').doc(slot);
+    const school = week.date >= FIRST_SCHOOL_WEEK;
+    const flag = db.doc('settings/next_generation_flags');
+    if (school) {
+      if ((await receipt.get()).get('finished')) return 'skipped';
+      if (!(await source.approved(candidate))) throw new MaterialHold('APPROVAL_EVIDENCE_REQUIRED');
+      if (!schoolReleased(week.date, (await flag.get()).get('sunday_school_2027') === true)) return 'pending';
+    }
     const hash = createHash('sha256')
       .update(JSON.stringify([folder.id, week, file.id, file.name, file.version, file.md5Checksum]))
       .digest('hex');
@@ -183,7 +207,13 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
         return 'skipped';
       }
       if (state?.hash !== hash || state.token !== reserve) throw new MaterialHold('SOURCE_CHANGED');
-      if (parseWeek(folder, topicCatalog(await tx.get(catalog))).topicId !== week.topicId)
+      const plan = school ? await readSchoolPlan(db, week.date, tx) : undefined;
+      if (plan) {
+        if (!schoolReleased(week.date, (await tx.get(flag)).get('sunday_school_2027') === true))
+          throw new MaterialHold('NOT_RELEASED');
+        if (!plan.tabs.includes(tab) || tabFromName(file.name, week.date) !== tab) throw new MaterialHold('INVALID_CLASS');
+      }
+      if (parseWeek(folder, topicCatalog(await tx.get(catalog)), plan).topicId !== week.topicId)
         throw new MaterialHold('TOPIC_CHANGED');
       const author = (await tx.get(db.collection('users').doc(MCCHEYNE_AUTHOR_UID))).data();
       if (author?.email !== MCCHEYNE_AUTHOR_EMAIL || author.role !== 'admin' || !author.displayName)
@@ -241,5 +271,5 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
       return 'published';
     });
   }
-  return { publish, topics: async () => topicCatalog(await catalog.get()) };
+  return { publish, plan: (date: string) => readSchoolPlan(db, date), topics: async () => topicCatalog(await catalog.get()) };
 }

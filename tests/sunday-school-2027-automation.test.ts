@@ -1,0 +1,176 @@
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import type { Firestore } from 'firebase-admin/firestore';
+import { DEFAULT_SCHOOL_CURRICULUM, DEFAULT_SCHOOL_TERMS } from '../src/features/sunday-school/seedData';
+import { familyApprovalFloor, familyEligible, koreaDay, planForSunday, schoolReleased } from '../firebase-functions/src/sunday-school-policy';
+import { parseWeek, tabFromName, syncSchoolMaterials, FOLDER, PDF, SCHOOL_FOLDER, type Candidate, type DriveItem } from '../firebase-functions/src/sunday-school-materials';
+import { schoolDrive, schoolPublisher } from '../firebase-functions/src/sunday-school-publisher';
+import { checkTarget, hasPublishedMaterial, materialChecks, materialNotices, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
+import { MCCHEYNE_AUTHOR_EMAIL, MCCHEYNE_AUTHOR_UID } from '../netlify/functions/_shared/mccheyne-site-state.mjs';
+
+const opening = '2027-01-03';
+const week = '2027-01-10';
+const plan = (date: string) => planForSunday(date, DEFAULT_SCHOOL_TERMS, DEFAULT_SCHOOL_CURRICULUM.find(e => e.date === date));
+const folder: DriveItem = {
+  id: 'school_week_2027', parents: [SCHOOL_FOLDER], trashed: false, mimeType: FOLDER, name: week,
+  description: '[하이델베르크 제1주일] 유일한 위로\n제1문',
+};
+const names = ['공통 강해 원고.pdf', '예배를 잇는 가정.pdf', '씨앗반 찬송·동화.pdf', '자람반 공과.pdf', '공과_세움.pdf', '디딤반_공과.pdf'];
+const file = (name: string, i: number): DriveItem => ({
+  name, id: 'school_material_' + i, parents: [folder.id], trashed: false, mimeType: PDF,
+});
+const topics = [{ id: 'heidelberg-ld-01', name: '하이델베르크 제1주일 (1~2문)', departmentSlug: 'elementary', isVisible: false }];
+
+describe('주차별 게시·누락 점검', () => {
+  it('checks each opening and regular week nine days in advance and respects holidays', () => {
+    expect(checkTarget('2026-12-25T01:00:00Z')?.week).toBe(opening);
+    expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe(week);
+    expect(plan(opening).tabs).toEqual(['elementary_script', 'family_column']);
+    expect(plan(week).tabs).toEqual(['elementary_script', 'family_column', 'seed_songs_stories', 'workbook_jaram', 'workbook_seum', 'workbook_didim']);
+    expect(plan('2027-02-07').tabs).toEqual([]);
+    expect(plan('2027-07-04').tabs).toEqual(['family_column']);
+    expect(() => planForSunday(week, DEFAULT_SCHOOL_TERMS)).toThrow('CHECK_FAILED');
+    expect(missingSchoolMaterials(new Set(), names.slice(0, 5), plan(week).tabs, week)).toEqual(['디딤반 공과']);
+  });
+  it('admits only the scheduled Heidelberg topic and an explicit opening label', () => {
+    expect(parseWeek(folder, topics, plan(week)).topicId).toBe('heidelberg-ld-01');
+    expect(() => parseWeek(folder, [{ ...topics[0], id: 'heidelberg-ld-02' }], plan(week))).toThrow('UNKNOWN_TOPIC');
+    expect(() => parseWeek({ ...folder, description: '[개강] 제목\n소개' }, topics, plan(week))).toThrow('UNKNOWN_TOPIC');
+    expect(parseWeek({ ...folder, name: opening, description: '[개강] 첫 주\n소개' }, topics, plan(opening)).topicId).toBe('unassigned');
+  });
+  it('keeps 2026 assignments, isolates groups and refuses ambiguous, legacy and teacher materials', async () => {
+    expect(tabFromName('공과_자람.pdf', '2026-12-27')).toBe('elementary_workbook');
+    const candidates: Candidate[] = [];
+    const all = [...names, '공과.pdf', '공과가이드.pdf', '공과_디딤_자람.pdf', '세움반 공과.pdf'];
+    const result = await syncSchoolMaterials({
+      list: async id => id === SCHOOL_FOLDER ? [folder] : all.map(file),
+      plan: async () => plan(week), topics: async () => topics,
+      publish: async c => { candidates.push(c); return 'published'; }, diagnostic: vi.fn(),
+    });
+    expect(result).toMatchObject({ published: 5, held: 4 });
+    expect(candidates.map(c => c.tab)).toEqual(plan(week).tabs.filter(id => id !== 'workbook_seum'));
+  });
+  it('uses Korean civil midnight and reserves Sunday for the manual family path', () => {
+    expect(koreaDay(new Date('2027-01-02T15:00:00Z'))).toBe(opening);
+    expect(schoolReleased(opening, true, new Date('2027-01-02T14:59:59Z'))).toBe(false);
+    expect(schoolReleased(opening, false, new Date('2027-01-04T01:00:00Z'))).toBe(false);
+    expect(familyEligible('2026-12-27', '2026-12-27')).toBe(true);
+    expect(familyEligible(opening, opening)).toBe(false);
+    expect(familyEligible(opening, '2027-01-04')).toBe(true);
+    expect(familyApprovalFloor(opening, '2026-12-27T01:00:00Z')).toBe('2027-01-02T14:59:59.999Z');
+    expect(familyApprovalFloor(opening, '2027-01-03T05:00:00Z')).toBe('2027-01-03T05:00:00.000Z');
+  });
+  it('checks both published lists on Monday and never lets a prior reminder suppress verification', () => {
+    const checks = materialChecks('2027-01-04T01:00:00Z');
+    expect(checks.map(c => c.target)).toEqual([{ kind: 'family', week: opening }, { kind: 'school', week: opening }]);
+    const before = materialNotices(checks[1].target, ['칼럼'], [], new Set(), plan(opening).tabs);
+    const after = materialNotices(checks[1].target, ['칼럼'], [], new Set(), plan(opening).tabs, true);
+    expect(before[0].id).not.toBe(after[0].id);
+    const published = { isPublished: true, youtubeUrl: 'https://youtu.be/abcdefghijk', nextGenerationWeekKey: opening };
+    const url = 'https://example.org/testing.pdf';
+    expect(hasPublishedMaterial(opening, published, true, url)).toBe(true);
+    expect(hasPublishedMaterial(opening, published, true)).toBe(false);
+    expect(hasPublishedMaterial(opening, { ...published, isArchived: true }, true, url)).toBe(false);
+    expect(hasPublishedMaterial(opening, { ...published, youtubeUrl: 'not-a-video' }, true, url)).toBe(false);
+    expect(hasPublishedMaterial(opening, { ...published, isPublished: false }, true, url)).toBe(false);
+  });
+});
+
+// Each transaction stages writes until its callback succeeds. No Firestore or Drive endpoints are touched.
+function fixture() {
+  type Row = Record<string, unknown>;
+  const rows = new Map<string, Row>();
+  const doc = (path: string) => ({
+    path, id: path.split('/').at(-1)!, get: async () => snap(path),
+  });
+  const snap = (path: string) => ({
+    id: path.split('/').at(-1), data: () => rows.get(path), get: (key: string) => rows.get(path)?.[key],
+  });
+  const collection = (name: string) => {
+    const query = {
+      name, doc: (id: string) => doc(name + '/' + id), select: () => query, where: () => query,
+    };
+    return query;
+  };
+  const db = { doc, collection, runTransaction: async (callback: (tx: unknown) => Promise<unknown>) => {
+    const changes = new Map<string, Row>();
+    const set = (ref: { path: string }, data: Row) => changes.set(ref.path, data);
+    const result = await callback({
+      get: async (ref: { path?: string; name?: string }) => ref.path ? snap(ref.path) : {
+        docs: [...rows.keys()].filter(k => k.startsWith(ref.name + '/')).map(snap),
+      },
+      set, create: (ref: { path: string }, data: Row) => { expect(rows.has(ref.path)).toBe(false); set(ref, data); },
+    });
+    for (const [key, row] of changes) rows.set(key, row);
+    return result;
+  }} as unknown as Firestore;
+  rows.set('settings/next_generation_flags', { sunday_school_2027: true });
+  rows.set('next_generation_topics/' + topics[0].id, topics[0]);
+  rows.set('next_generation_school_terms/2027-1', { ...DEFAULT_SCHOOL_TERMS[0] });
+  rows.set('next_generation_school_curriculum/' + week, { ...DEFAULT_SCHOOL_CURRICULUM.find(e => e.date === week) });
+  rows.set('users/' + MCCHEYNE_AUTHOR_UID, { role: 'admin', displayName: 'test', email: MCCHEYNE_AUTHOR_EMAIL });
+  const source = { approved: vi.fn(async () => true), current: vi.fn(), download: vi.fn(async () => Buffer.from('%PDF-')), list: vi.fn(), meta: vi.fn() };
+  const upload = vi.fn();
+  const publisher = schoolPublisher(db, source, upload);
+  const candidates = names.map((name, i) => ({ folder, file: file(name, i), week: parseWeek(folder, topics, plan(week)), tab: plan(week).tabs[i] }));
+  return { publisher, source, rows, upload, candidates };
+}
+
+describe('게시 직전 보호', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  it('requires the designated approver to move the exact PDF after the last description and file edits', async () => {
+    const personName = 'people/test_approver';
+    vi.stubEnv('MCCHEYNE_APPROVER_PERSON', personName);
+    const candidate = fixture().candidates[3];
+    const action = {
+      timestamp: '2027-01-08T01:00:01Z',
+      actor: { user: { knownUser: { personName } } },
+      target: { driveItem: { name: 'items/' + candidate.file.id } },
+      detail: { move: { addedParents: [{ driveItem: { name: 'items/' + folder.id } }] } },
+    };
+    const drive = schoolDrive(async () => ({ activities: [{ actions: [action] }] }));
+    const reviewed = {
+      ...candidate, file: { ...candidate.file, modifiedTime: '2027-01-08T00:00:00Z' },
+      folder: { ...folder, modifiedTime: '2027-01-08T01:00:00Z' },
+    };
+    expect(await drive.approved(reviewed)).toBe(true);
+    expect(await drive.approved({ ...reviewed, folder: { ...folder, modifiedTime: '2027-01-08T01:00:02Z' } })).toBe(false);
+    expect(await drive.approved({ ...reviewed, file: { ...reviewed.file, modifiedTime: action.timestamp } })).toBe(false);
+    vi.stubEnv('MCCHEYNE_APPROVER_PERSON', 'people/different');
+    expect(await drive.approved(reviewed)).toBe(false);
+  });
+  it('does not upload unapproved, early, disabled or privately reserved material', async () => {
+    const { publisher, source, rows, upload, candidates } = fixture();
+    const target = candidates[3];
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-09T13:00:00Z'));
+    expect(await publisher.publish(target)).toBe('pending');
+    vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    source.approved.mockResolvedValueOnce(false);
+    await expect(publisher.publish(target)).rejects.toThrow('APPROVAL_EVIDENCE_REQUIRED');
+    rows.set('settings/next_generation_flags', { sunday_school_2027: false });
+    expect(await publisher.publish(target)).toBe('pending');
+    rows.set('settings/next_generation_flags', { sunday_school_2027: true });
+    rows.set('posts/private', { category: 'next_generation', isPublished: false, nextGenerationTabSlug: target.tab, nextGenerationWeekKey: week });
+    await expect(publisher.publish(target)).rejects.toThrow('UNPUBLISHED_CONFLICT');
+    expect([...rows.keys()].some(k => k.startsWith('_sunday_school_materials/'))).toBe(false);
+    expect(upload).not.toHaveBeenCalled();
+    expect(source.download).not.toHaveBeenCalled();
+  });
+  it('atomically rechecks the screen switch and does not publish duplicate workbooks on retry', async () => {
+    const { publisher, upload, rows, candidates } = fixture();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    upload.mockImplementationOnce(async () => rows.set('settings/next_generation_flags', { sunday_school_2027: false }));
+    await expect(publisher.publish(candidates[3])).rejects.toThrow('NOT_RELEASED');
+    expect([...rows.keys()].some(k => k.startsWith('posts/'))).toBe(false);
+    rows.set('settings/next_generation_flags', { sunday_school_2027: true });
+    for (const candidate of candidates.slice(3)) {
+      expect(await publisher.publish(candidate)).toBe('published');
+      expect(await publisher.publish(candidate)).toBe('skipped');
+      expect(rows.get('posts/school-' + week + '-' + candidate.tab)).toMatchObject({
+        isPublished: true, nextGenerationWeekKey: week, nextGenerationTabSlug: candidate.tab,
+      });
+    }
+    expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(3);
+  });
+});

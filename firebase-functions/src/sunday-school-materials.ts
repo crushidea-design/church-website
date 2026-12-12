@@ -1,3 +1,5 @@
+import { FIRST_SCHOOL_WEEK, MaterialHold, type SchoolPlan, type Tab } from './sunday-school-policy.js';
+export { MaterialHold, type Tab } from './sunday-school-policy.js';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import type { NextGenerationTopicOption } from '../../src/lib/nextGenerationTopics.ts';
 import { getDepartmentTopics } from '../../src/lib/nextGenerationTopics.ts';
@@ -5,7 +7,7 @@ import { getDepartmentTopics } from '../../src/lib/nextGenerationTopics.ts';
 export const SCHOOL_FOLDER = '1lWNNNRGlMTb_3u8QRpcpY0YZ74Ic73kv';
 export const PDF = 'application/pdf';
 export const FOLDER = 'application/vnd.google-apps.folder';
-export type Tab = 'elementary_script' | 'elementary_workbook' | 'elementary_guide' | 'family_column';
+
 export type DriveItem = {
   id: string;
   mimeType: string;
@@ -16,9 +18,10 @@ export type DriveItem = {
   md5Checksum?: string;
   size?: string;
   version?: string;
+  modifiedTime?: string;
 };
 export type Topic = Pick<NextGenerationTopicOption, 'id' | 'name' | 'departmentSlug' | 'isVisible'>;
-export class MaterialHold extends Error {}
+
 export type Week = { title: string; content: string; topicId: string; date: string };
 export type Candidate = { folder: DriveItem; file: DriveItem; week: Week; tab: Tab };
 export const SCHOOL_CHECK = '_sunday_school_material_checks/latest';
@@ -30,12 +33,24 @@ export function sunday(date: string) {
   return value.getUTCDay() === 0 && value.toISOString().slice(0, 10) === date;
 }
 
-export function tabFromName(name: string): Tab | undefined {
+export function tabFromName(name: string, week = ''): Tab | undefined {
   const normalized = name
     .normalize('NFC')
     .trim()
     .replace(/\.pdf$/i, '')
     .replace(/^\[|^【/, '');
+  if (week >= FIRST_SCHOOL_WEEK) {
+    const words = normalized.replace(/[[\]【】()_-]+/g, ' ').trim();
+    const classes = [...words.matchAll(/(자람|세움|디딤|씨앗)(?:반)?(?=\s|$)/g)];
+    if (classes.length > 1) return undefined;
+    if (classes.length === 1) {
+      if (/^씨앗(?:반)?\s*(?:찬송|동화)(?:\s|·|$)/.test(words)) return 'seed_songs_stories';
+      if (!/^(?:(?:자람|세움|디딤)(?:반)?\s+공과|공과\s+(?:자람|세움|디딤)(?:반)?)(?=\s|$)/.test(words) || words.includes('가이드'))
+        return undefined;
+      return ({ 자람: 'workbook_jaram', 세움: 'workbook_seum', 디딤: 'workbook_didim' } as Record<string, Tab>)[classes[0][1]];
+    }
+    if (/^공통\s*강해(?:\s*원고)?(?=\s|$)/.test(words)) return 'elementary_script';
+  }
   const rules: [RegExp, Tab][] = [
     [/^공과\s*가이드(?=$|[\s_\-\]】(])/, 'elementary_guide'],
     [/^공과(?=$|[\s_\-\]】(])/, 'elementary_workbook'],
@@ -75,7 +90,7 @@ function descriptionText(raw: string) {
     .trim();
 }
 
-export function parseWeek(folder: DriveItem, topics: Topic[]): Week {
+export function parseWeek(folder: DriveItem, topics: Topic[], plan?: SchoolPlan): Week {
   const text = descriptionText(folder.description || '');
   // Only infer a lost line break when the title has an explicit closing quote.
   const flat = !text.includes('\n') && /^(\[[^\]]+\]\s*(?:"[^"]+"|“[^”]+”))\s+(\S.*)$/.exec(text);
@@ -86,6 +101,14 @@ export function parseWeek(folder: DriveItem, topics: Topic[]): Week {
   if (!sunday(folder.name) || !match || title.length > 200 || !content)
     throw new MaterialHold('INVALID_WEEK_DESCRIPTION');
   const label = match[1].trim().normalize('NFC');
+  if (folder.name >= FIRST_SCHOOL_WEEK) {
+    if (!plan || !plan.tabs.length) throw new MaterialHold('INVALID_CLASS');
+    const expected = topics.find(t => t.id === plan.topicId && t.departmentSlug === 'elementary');
+    const isLesson = plan.topicId.startsWith('heidelberg-ld-');
+    if ((isLesson && !expected) || (label !== plan.label && !(isLesson && label === expected?.name)))
+      throw new MaterialHold('UNKNOWN_TOPIC');
+    return { date: folder.name, title, content, topicId: plan.topicId };
+  }
   const topicName = label.replace(/\s+\d+$/, '');
   const visible = getDepartmentTopics(
     topics.map((topic) => ({ ...topic, keywords: [] })),
@@ -119,17 +142,19 @@ function groups<T>(items: T[], key: (item: T) => string | undefined) {
   return result;
 }
 
-export type Outcome = 'published' | 'skipped';
+export type Outcome = 'published' | 'skipped' | 'pending';
 type Dependencies = {
   list(parent: string, mime: string): Promise<DriveItem[]>;
   topics(): Promise<Topic[]>;
+  plan?(date: string): Promise<SchoolPlan>;
   publish(candidate: Candidate): Promise<Outcome>;
   diagnostic(date: string, code: string, tab?: Tab): void;
 };
 
 export async function syncSchoolMaterials(io: Dependencies) {
   const folders = await io.list(SCHOOL_FOLDER, FOLDER);
-  const totals = { folders: folders.length, published: 0, skipped: 0, held: 0, failed: 0 };
+  const totals = { folders: folders.length, published: 0, skipped: 0, pending: 0, held: 0, failed: 0 };
+  const activeWeeks = new Set<string>();
   const weeks = groups(
     folders.filter((f) => directChild(f, SCHOOL_FOLDER, FOLDER) && sunday(f.name)),
     (f) => f.name,
@@ -149,17 +174,25 @@ export async function syncSchoolMaterials(io: Dependencies) {
       if (sameDate.length !== 1) throw new MaterialHold('DUPLICATE_DATE_FOLDER');
       const [folder] = sameDate;
       const files = await io.list(folder.id, PDF);
-      const slots = groups(
-        files.filter((f) => directChild(f, folder.id, PDF)),
-        (f) => tabFromName(f.name),
-      );
+      const candidates = files.filter((f) => directChild(f, folder.id, PDF));
+      const plan = date >= FIRST_SCHOOL_WEEK ? await io.plan?.(date) : undefined;
+      if (date >= FIRST_SCHOOL_WEEK && !plan) throw new MaterialHold('CHECK_FAILED');
+      const slots = groups(candidates, (f) => {
+        const tab = tabFromName(f.name, date);
+        if (plan && (!tab || !plan.tabs.includes(tab))) {
+          report(new MaterialHold('INVALID_CLASS'), date, tab);
+          return undefined;
+        }
+        return tab;
+      });
       if (!slots.size) continue;
-      const week = parseWeek(folder, topics);
+      const week = parseWeek(folder, topics, plan);
       for (const [key, list] of slots) {
         const tab = key as Tab;
         try {
           if (list.length !== 1) throw new MaterialHold('MULTIPLE_FILES_FOR_TAB');
           const outcome = await io.publish({ folder, file: list[0], week, tab });
+          if (outcome !== 'skipped') activeWeeks.add(date);
           totals[outcome]++;
         } catch (error) {
           report(error, date, tab);
@@ -169,5 +202,6 @@ export async function syncSchoolMaterials(io: Dependencies) {
       report(error, date);
     }
   }
-  return totals;
+  const targets = activeWeeks.size ? activeWeeks : new Set(weeks.keys());
+  return { ...totals, weekKey: targets.size === 1 ? [...targets][0] : undefined };
 }
