@@ -21,6 +21,7 @@ const actions: Record<string, string> = {
   DUPLICATE_DATE_FOLDER: '날짜가 같은 폴더를 하나로 정리하세요.',
   INVALID_WEEK_DESCRIPTION: '날짜 폴더 설명의 주제와 제목을 확인하세요.',
   INVALID_HYMN_LINK: '예배지 설명에 적은 찬송 링크를 확인하세요.',
+  MATERIAL_PUSH_NEEDS_REVIEW: '알림이 도착했는지 확인해 주세요. 중복 발송을 막기 위해 같은 알림은 자동으로 다시 보내지 않습니다.',
   MISSING_MATERIAL: '누락 알림에 나온 자료의 준비 상태를 확인하세요.',
   PUBLICATION_UNCONFIRMED: '자료가 실제로 공개됐는지 확인하세요.',
   INVALID_CLASS: '공과 파일에 적힌 반 이름을 확인하세요.',
@@ -67,17 +68,26 @@ function totals(run: AutomationRun, alert: boolean) {
     .map(([key, label]) => label + ' ' + run[key].toLocaleString('ko-KR') + '건').join(' · ');
 }
 
-export function AutomationEntries({ results }: { results: AutomationStatus }) {
+// Each job runs daily in Korea. Allow for the scheduled job's runtime and retry window.
+function missingRunSince(schedule: string, finishedAt: number, now: number) {
+  const day = new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10);
+  const today = Date.parse(day + 'T' + schedule + ':00+09:00');
+  const expected = now < today + 20 * 60_000 ? today - 86_400_000 : today;
+  return finishedAt < expected ? expected : null;
+}
+
+export function AutomationEntries({ results, now = Date.now() }: { results: AutomationStatus; now?: number }) {
   return (
     <ul className="grid divide-y divide-wood-200 border-t border-wood-200 md:grid-cols-3 md:divide-x md:divide-y-0">
       {jobs.map(({ key, label, schedule }) => {
         const run = results[key];
         const alert = key === 'missingAlert';
-        const badge = !run ? '기록 없음' : run.status === 'error' ? '실패'
+        const missing = run && missingRunSince(schedule, run.finishedAt, now);
+        const badge = !run ? '기록 없음' : missing ? '최근 기록 확인 필요' : run.status === 'error' ? '실패'
           : run.status === 'pending' ? (run.reason === 'NOT_RELEASED' ? '공개 대기' : '확인 필요')
           : run.status === 'skipped' ? '대상 없음' : '실행 완료';
         const tone = run?.status === 'error' ? 'bg-red-50 text-red-800'
-          : run?.status === 'pending' && run.reason !== 'NOT_RELEASED' ? 'bg-gold-100 text-gold-800'
+          : missing || (run?.status === 'pending' && run.reason !== 'NOT_RELEASED') ? 'bg-gold-100 text-gold-800'
           : run?.status === 'ok' ? 'bg-forest-100 text-forest-800' : 'bg-wood-100 text-wood-700';
         const action = run && nextAction(run, key);
         return (
@@ -88,7 +98,13 @@ export function AutomationEntries({ results }: { results: AutomationStatus }) {
             </div>
             {run ? (
               <>
+                {missing && (
+                  <p className="mt-2 text-sm font-semibold text-gold-800">
+                    {lastRun.format(missing)} 이후 실행 기록이 없습니다. 새로고침 후 예약 작업과 실행 기록을 확인하세요.
+                  </p>
+                )}
                 <p className="mt-1.5 text-xs text-wood-600">
+                  {missing && '이전 기록 · '}
                   <time dateTime={new Date(run.finishedAt).toISOString()}>{lastRun.format(run.finishedAt)} 실행</time>
                   {run.weekKey && <span> · {run.weekKey} 주일</span>}
                 </p>
@@ -114,6 +130,11 @@ export default function AdminAutomationStatus({ user }: { user: User }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const loading = !results && !failed;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,7 +152,10 @@ export default function AdminAutomationStatus({ user }: { user: User }) {
         ))) {
           throw new Error('Invalid status');
         }
-        if (!controller.signal.aborted) setResults(data);
+        if (!controller.signal.aborted) {
+          setNow(Date.now());
+          setResults(data);
+        }
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
@@ -153,7 +177,7 @@ export default function AdminAutomationStatus({ user }: { user: User }) {
         </div>
       </div>
       <div aria-live="polite">
-        {results ? <AutomationEntries results={results} /> : (
+        {results ? <AutomationEntries results={results} now={now} /> : (
           <p className="border-t border-wood-200 px-5 py-4 text-sm text-wood-700 sm:px-6">
             {failed ? '실행 기록을 불러오지 못했습니다. 잠시 후 다시 조회해 주세요.' : '최근 실행 기록을 확인하고 있습니다.'}
           </p>

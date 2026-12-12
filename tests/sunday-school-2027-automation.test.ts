@@ -156,6 +156,29 @@ describe('게시 직전 보호', () => {
     expect(upload).not.toHaveBeenCalled();
     expect(source.download).not.toHaveBeenCalled();
   });
+  it('holds a duplicate date folder added during upload and reuses the reservation after cleanup', async () => {
+    const { publisher, source, rows, upload, candidates } = fixture();
+    const target = candidates[3];
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    const folders = [folder];
+    const drive = schoolDrive(async raw => {
+      const query = new URL(raw).searchParams.get('q');
+      return { files: query?.includes(SCHOOL_FOLDER) ? folders : [target.file] };
+    });
+    source.current.mockImplementation(drive.current);
+    upload.mockImplementationOnce(async () => folders.push({ ...folder, id: 'duplicate_folder' }));
+    await expect(publisher.publish(target)).rejects.toThrow('DUPLICATE_DATE_FOLDER');
+    expect([...rows.keys()].some(k => k.startsWith('posts/'))).toBe(false);
+    folders.shift();
+    await expect(publisher.publish(target)).rejects.toThrow('SOURCE_CHANGED');
+    folders[0] = folder;
+    expect(await publisher.publish(target)).toBe('published');
+    expect(await publisher.publish(target)).toBe('skipped');
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[1]).toEqual(upload.mock.calls[0]);
+    expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(1);
+  });
   it('atomically rechecks the screen switch and does not publish duplicate workbooks on retry', async () => {
     const { publisher, upload, rows, candidates } = fixture();
     vi.useFakeTimers();

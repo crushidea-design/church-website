@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkTarget, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
+import { checkTarget, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
 
 describe('pastor weekly material checks', () => {
   const issue = { week: '2026-12-20', code: 'INVALID_WEEK_DESCRIPTION', tab: null };
@@ -27,6 +27,22 @@ describe('pastor weekly material checks', () => {
     const posted = new Set(['elementary_script', 'elementary_workbook', 'elementary_guide', 'family_column']);
     expect(materialNotices(target, [], [issue], posted)).toEqual([]);
     expect(materialNotices(target, [], [{ ...issue, tab: 'family_column' }], new Set(['family_column']))).toEqual([]);
+  });
+  it('counts repeated holds by receipt and directs 2027 topic checks to the schedule', () => {
+    const week = '2027-01-10';
+    const invalid = { week, code: 'INVALID_CLASS', tab: null };
+    const notices = materialNotices({ ...target, week }, [], [invalid, invalid, { ...invalid, code: 'UNKNOWN_TOPIC' }], new Set());
+    expect(notices).toHaveLength(2);
+    expect(notices[1].message).toContain('진도표');
+    expect(notices[1].message).not.toContain('공개 여부');
+  });
+  it.each(['sending', 'needs_review'])('keeps a %s push visible on retry without sending it twice', status => {
+    const claim = { exists: true, get: () => status };
+    const sent = { exists: true, get: () => 'sent' };
+    const fresh = { exists: false, get: () => undefined };
+    expect(inspectNoticeReceipts([sent])).toEqual({ pending: [], needsReview: false });
+    expect(inspectNoticeReceipts([claim])).toEqual({ pending: [], needsReview: true });
+    expect(inspectNoticeReceipts([sent, claim, fresh])).toEqual({ pending: [fresh], needsReview: true });
   });
   it('checks nine days ahead on Friday and yesterday on Monday in Seoul', () => {
     expect(checkTarget('2026-12-04T01:00:00Z')).toEqual({ kind: 'school', week: '2026-12-13' });
