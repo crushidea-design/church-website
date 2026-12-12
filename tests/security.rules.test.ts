@@ -410,6 +410,65 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     await assertFails(strangerParent.doc(proxyPath).set(reading({ studentUid: 'proxyKid', updatedBy: 'strangerParent' })));
   });
 
+  it('limits attendance to assigned teachers, the student, linked parents and pastors after roster changes', async () => {
+    const path = 'next_generation_attendance/2027-01-10_memberKid';
+    const client = (id: string) => env.authenticatedContext(id).firestore();
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      const members = {
+        assigned: { department: '교사', groupIds: ['seum'] },
+        unassigned: { department: '교사' }, removed: { department: '교사', groupIds: [] },
+        different: { department: '교사', groupIds: ['didim'] },
+        guardian: { department: '학부모', childIds: ['memberKid'] },
+        otherFamily: { department: '학부모', childIds: ['differentKid'] },
+        memberKid: { department: '학생', groupId: 'seum' },
+        minister: { department: '교사', isNextGenerationAdmin: true },
+      };
+      for (const [id, fields] of Object.entries(members)) {
+        await db.doc('next_generation_members/' + id).set({ role: 'member', ...fields });
+      }
+    });
+    await assertSucceeds(client('assigned').doc(path).set({
+      weekKey: '2027-01-10', sundayDate: '2027-01-10', studentUid: 'memberKid', studentName: '모의 학생',
+      groupId: 'seum', present: true, checkedBy: 'assigned', checkedAt: new Date(),
+    }));
+    const list = (id: string) => client(id).collection('next_generation_attendance')
+      .where('groupId', '==', 'seum').where('weekKey', 'in', ['2027-01-10']).get();
+    await assertSucceeds(list('assigned'));
+    for (const id of ['assigned', 'memberKid', 'guardian', 'minister']) await assertSucceeds(client(id).doc(path).get());
+    for (const id of ['unassigned', 'removed', 'different', 'otherFamily']) {
+      await assertFails(client(id).doc(path).get());
+      await assertFails(list(id));
+    }
+    await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+    await env.withSecurityRulesDisabled(ctx => ctx.firestore().doc('next_generation_members/assigned').update({ groupIds: [] }));
+    await assertFails(client('assigned').doc(path).get({ source: 'server' }));
+    await assertFails(client('assigned').doc(path).update({ present: false, checkedBy: 'assigned' }));
+  }, 15000);
+
+  it('requires current parent or teacher membership for proxy child links and current parent membership for family records', async () => {
+    const childPath = 'next_generation_children/child';
+    const recordPaths = ['attendance', 'school_weekly', 'school_journey', 'bible_reading_year']
+      .map(name => 'next_generation_' + name + '/record');
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      await db.doc(childPath).set({ parentUids: ['parent'], assignedTeacherUids: ['teacher'], groupId: 'seed' });
+      await db.doc('next_generation_members/parent').set({ role: 'member', department: '학부모' });
+      await db.doc('next_generation_members/teacher').set({ role: 'member', department: '교사' });
+      for (const path of recordPaths) await db.doc(path).set({ studentUid: 'child', classId: 'seed', groupId: 'seed' });
+    });
+    const parent = env.authenticatedContext('parent').firestore();
+    const teacher = env.authenticatedContext('teacher').firestore();
+    await assertSucceeds(teacher.doc(childPath).get());
+    for (const path of [childPath, ...recordPaths]) await assertSucceeds(parent.doc(path).get());
+    await env.withSecurityRulesDisabled(async ctx => {
+      await ctx.firestore().doc('next_generation_members/parent').update({ role: 'rejected' });
+      await ctx.firestore().doc('next_generation_members/teacher').update({ role: 'pending' });
+    });
+    await assertFails(teacher.doc(childPath).get({ source: 'server' }));
+    for (const path of [childPath, ...recordPaths]) await assertFails(parent.doc(path).get({ source: 'server' }));
+  });
+
   it('accepts only boolean period2 and publicWorship on attendance', async () => {
     await env.withSecurityRulesDisabled(async context => {
       await context.firestore().doc('next_generation_members/teacher').set({ role: 'member', department: '교사', departments: ['교사'], groupIds: ['seum'] });
