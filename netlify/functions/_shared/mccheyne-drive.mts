@@ -132,28 +132,32 @@ export function createDriveReader(request: ReadRequest = googleReadRequest(), di
       // An observed folder membership is NOT evidence of the content version approved by a human.
       // Require a precise move by the configured approver and no later content edit; otherwise admin snapshot approval.
       const { folderId } = approvedLocation(meta);
-      const approver = process.env.MCCHEYNE_APPROVER_PERSON;
-      if (!approver || !/^people\/[A-Za-z0-9_-]+$/.test(approver)) throw new SyncError('APPROVER_NOT_CONFIGURED', false, true);
-      let token = '';
-      const pages: unknown[] = [];
-      const finish = (complete: boolean) => {
-        const report = evaluateApprovalMoves(pages, { documentId: meta.id, folderId, approver, modifiedTime: meta.modifiedTime, complete });
-        // Diagnostics are optional and must never affect authorization or expose raw responses.
-        try { diagnoseApproval?.({ ...report }); } catch { /* Preserve the evidence decision. */ }
-        return report.approved;
-      };
-      for (let page = 0; page < 5; page++) {
-        const activity = await request('https://driveactivity.googleapis.com/v2/activity:query', {
-          itemName: `items/${meta.id}`, pageSize: 100, consolidationStrategy: { none: {} },
-          filter: 'detail.action_detail_case:MOVE', ...(token ? { pageToken: token } : {}),
-        });
-        pages.push(activity);
-        if (!activity || typeof activity !== 'object' || Array.isArray(activity) ||
-          (Object.hasOwn(activity, 'nextPageToken') && typeof activity.nextPageToken !== 'string')) return finish(false);
-        token = activity.nextPageToken || '';
-        if (!token) return finish(true);
-      }
-      return finish(false); // incomplete evidence never approves
+      return verifyApprovedMove(request, meta, folderId, diagnoseApproval);
     },
   };
+}
+
+export async function verifyApprovedMove(request: ReadRequest, meta: Pick<FileMeta, 'id' | 'modifiedTime'>, folderId: string, diagnoseApproval?: (report: ApprovalDiagnostics) => void) {
+  const approver = process.env.MCCHEYNE_APPROVER_PERSON;
+  if (!approver || !/^people\/[A-Za-z0-9_-]+$/.test(approver)) throw new SyncError('APPROVER_NOT_CONFIGURED', false, true);
+  let token = '';
+  const pages: unknown[] = [];
+  const finish = (complete: boolean) => {
+    const report = evaluateApprovalMoves(pages, { documentId: meta.id, folderId, approver, modifiedTime: meta.modifiedTime, complete });
+    // Diagnostics are optional and must never affect authorization or expose raw responses.
+    try { diagnoseApproval?.({ ...report }); } catch { /* Preserve the evidence decision. */ }
+    return report.approved;
+  };
+  for (let page = 0; page < 5; page++) {
+    const activity = await request('https://driveactivity.googleapis.com/v2/activity:query', {
+      itemName: `items/${meta.id}`, pageSize: 100, consolidationStrategy: { none: {} },
+      filter: 'detail.action_detail_case:MOVE', ...(token ? { pageToken: token } : {}),
+    });
+    pages.push(activity);
+    if (!activity || typeof activity !== 'object' || Array.isArray(activity) ||
+      (Object.hasOwn(activity, 'nextPageToken') && typeof activity.nextPageToken !== 'string')) return finish(false);
+    token = activity.nextPageToken || '';
+    if (!token) return finish(true);
+  }
+  return finish(false); // incomplete evidence never approves
 }

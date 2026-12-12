@@ -24,6 +24,7 @@ const endpoints = [
   ['POST', '/api/notifications/subscribe'], ['POST', '/api/notifications/send'],
   ['GET', '/api/notifications/health'], ['POST', '/api/word-fruit/check'],
   ['POST', '/api/word-fruit/generate-cards'], ['POST', '/api/word-fruit/notify-publish'], ['POST', '/api/mccheyne/publish'], ['POST', '/api/mccheyne/sync'],
+  ['GET', '/api/admin/automation-status'],
 ] as const;
 
 const call = async (method: string, path: string, body: unknown = {}, token?: string) => {
@@ -51,8 +52,8 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe('general API routing and authentication', () => {
-  it('registers exactly the ten allowlisted HTTP handlers', () => {
-    expect(siteModules).toHaveLength(10);
+  it('registers exactly the allowlisted HTTP handlers', () => {
+    expect(siteModules).toHaveLength(endpoints.length);
     expect(siteRoutes.map((r) => r.pattern).sort()).toEqual(endpoints.map(([, path]) => path).sort());
     for (const [, path] of endpoints) expect(matchRoute(siteRoutes, path)).not.toBeNull();
   });
@@ -183,5 +184,50 @@ describe('general API routing and authentication', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.cards).toEqual([{ order: 1 }]);
     expect(sdk.generateContent).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('administrator automation status', () => {
+  const path = '/api/admin/automation-status';
+
+  it('rejects writes, revoked tokens and non-admin accounts before reading status', async () => {
+    expect((await call('POST', path, {}, 'member')).status).toBe(405);
+    expect(sdk.verifyIdToken).not.toHaveBeenCalled();
+    sdk.verifyIdToken.mockRejectedValueOnce(new Error('revoked'));
+    expect((await call('GET', path, {}, 'revoked')).status).toBe(401);
+    const response = await call('GET', path, {}, 'member');
+    expect(response.status).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(sdk.verifyIdToken).toHaveBeenCalledWith('member', true);
+    expect(sdk.collection.mock.calls).toEqual([['users']]);
+  });
+
+  it('returns only the three sanitized summaries, including missing runs, to an administrator', async () => {
+    const getAll = vi.fn().mockResolvedValue([
+      { data: () => ({ status: 'ok', success: 3, finishedAt: 123, files: ['private'], reason: 'private' }) },
+      { data: () => undefined },
+      { data: () => ({ status: 'pending', pending: 1, finishedAt: 999, reason: 'MISSING_MATERIAL', token: 'private' }) },
+    ]);
+    sdk.getFirestore.mockReturnValue({
+      collection: (name: string) => name === 'users'
+        ? { doc: () => ({ get: async () => ({ exists: true, data: () => ({ role: 'admin' }) }) }) }
+        : { doc: (id: string) => name + '/' + id },
+      getAll,
+    });
+    const response = await call('GET', '/siteApi' + path, {}, 'admin');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(getAll).toHaveBeenCalledWith('_material_automation_status/familyWorship',
+      '_material_automation_status/schoolMaterials', '_material_automation_status/missingAlert');
+    expect(response.body).toEqual({
+      familyWorship: { status: 'ok', success: 3, finishedAt: 123 },
+      schoolMaterials: null,
+      missingAlert: { status: 'pending', pending: 1, finishedAt: 999, reason: 'MISSING_MATERIAL' },
+    });
+    getAll.mockRejectedValueOnce(new Error('private'));
+    const offline = await call('GET', path, {}, 'admin');
+    expect(offline.status).toBe(503);
+    expect(offline.headers.get('cache-control')).toBe('no-store');
+    expect(offline.body).toEqual({ code: 'STATUS_UNAVAILABLE' });
   });
 });

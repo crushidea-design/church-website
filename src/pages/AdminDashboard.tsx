@@ -6,6 +6,7 @@ import {
   ArrowLeft, ArrowUpRight, Bell, ChevronDown, ChevronRight, Church, FolderOpen,
   LayoutPanelTop, Mail, NotebookPen, PencilLine, Users, Wrench,
 } from 'lucide-react';
+import AdminAutomationStatus from '../components/AdminAutomationStatus';
 import AdminSyncSummary from '../components/AdminSyncSummary';
 import { db } from '../lib/firebase';
 import { collection, query, orderBy, limit, getDocs, getCountFromServer, setDoc, doc, serverTimestamp, where, updateDoc, startAfter } from 'firebase/firestore';
@@ -212,13 +213,14 @@ function DashboardContent({ user, onBack }: { user: User; onBack: () => void }) 
             </Link>
           </div>
           <nav aria-label="대시보드 바로가기" className="mt-4 flex flex-wrap gap-x-5 border-b border-wood-200 md:hidden">
-            {[['admin-content', '자료 관리'], ['admin-people', '회원·소통'], ['admin-sync', '자동 게시']].map(([id, label]) => (
+            {[['admin-content', '자료 관리'], ['admin-people', '회원·소통'], ['admin-sync', '자동화']].map(([id, label]) => (
               <a key={id} href={`#${id}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-forest-700 underline underline-offset-4">{label}</a>
             ))}
           </nav>
         </header>
 
         <AdminSyncSummary user={user} />
+        <AdminAutomationStatus user={user} />
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <MenuGroup id="admin-content" title="자료 관리" links={contentLinks} />
           <MenuGroup id="admin-people" title="회원·소통" links={peopleLinks} />

@@ -1,3 +1,4 @@
+import { findPublicManuscript } from './_shared/public-manuscript.mjs';
 import { netlifyScheduledHandler } from './_shared/scheduled-job.mjs';
 import { FieldValue } from 'firebase-admin/firestore';
 import type { Config } from '@netlify/functions';
@@ -126,16 +127,8 @@ interface FoundManuscript {
 
 const findElementaryScriptForSunday = async (sundayKey: string): Promise<FoundManuscript | null> => {
   const db = getAppDb();
-  const snap = await db
-    .collection('posts')
-    .where('category', '==', 'next_generation')
-    .where('subCategory', '==', 'elementary_script')
-    .where('nextGenerationWeekKey', '==', sundayKey)
-    .limit(1)
-    .get();
-
-  if (snap.empty) return null;
-  const doc = snap.docs[0];
+  const doc = await findPublicManuscript(sundayKey);
+  if (!doc) return null;
   const data = doc.data() as any;
 
   let content: string = typeof data.content === 'string' ? data.content : '';

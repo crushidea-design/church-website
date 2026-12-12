@@ -1,3 +1,4 @@
+import { findPublicManuscript } from './_shared/public-manuscript.mjs';
 import { netlifyScheduledHandler } from './_shared/scheduled-job.mjs';
 import type { Config } from '@netlify/functions';
 import {
@@ -63,16 +64,7 @@ export const runJob = async () => {
   }
   try {
     const sundayKey = upcomingSundayKstKey();
-    const db = getAppDb();
-    const snap = await db
-      .collection('posts')
-      .where('category', '==', 'next_generation')
-      .where('subCategory', '==', 'elementary_script')
-      .where('nextGenerationWeekKey', '==', sundayKey)
-      .limit(1)
-      .get();
-
-    if (!snap.empty) {
+    if (await findPublicManuscript(sundayKey)) {
       // Manuscript exists — no warning needed
       return jsonResponse({ ok: true, sundayKey, status: 'MANUSCRIPT_FOUND' });
     }
