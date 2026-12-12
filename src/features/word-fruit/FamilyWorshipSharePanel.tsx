@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { BookOpen, CheckCircle2, ImagePlus, Loader2, Trash2, Upload, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { db } from '../../lib/firebase';
 import { getFamilyWorshipResourcePath } from '../../lib/nextGenerationResources';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
@@ -21,6 +21,7 @@ import {
 interface FamilyWorshipSharePanelProps {
   weekKey: string;
   className?: string;
+  schoolMode?: boolean;
 }
 
 const formatCompletedAt = (value: any) => {
@@ -30,13 +31,22 @@ const formatCompletedAt = (value: any) => {
   return '';
 };
 
-export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]' }: FamilyWorshipSharePanelProps) {
-  const { user, member, hasAccess, isPastor } = useNextGenerationAuth();
+export default function FamilyWorshipSharePanel(props: FamilyWorshipSharePanelProps) {
+  const auth = useNextGenerationAuth();
+  return <FamilyWorshipPanel key={JSON.stringify([auth.user?.uid, props.weekKey])} {...props} auth={auth} />;
+}
+
+function FamilyWorshipPanel({
+  weekKey, schoolMode = false, className = 'mt-10 grid gap-6 lg:grid-cols-[0.9fr_1.1fr]', auth,
+}: FamilyWorshipSharePanelProps & { auth: ReturnType<typeof useNextGenerationAuth> }) {
+  const { user, member, hasAccess, isPastor } = auth;
+  const location = useLocation();
   const [logs, setLogs] = useState<FamilyWorshipLog[]>([]);
   const [myLogs, setMyLogs] = useState<FamilyWorshipLog[]>([]);
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
-  const [isPublic, setIsPublic] = useState(true);
+  const [visibilityChoice, setVisibilityChoice] = useState<boolean>();
+  const [ownLogsState, setOwnLogsState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -63,7 +73,10 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
       return bMillis - aMillis;
     });
   }, [logs, myLogs, weekKey]);
-  const myLog = user ? visibleLogs.find((log) => log.parentUid === user.uid) : undefined;
+  const myLog = myLogs.find((log) => log.weekKey === weekKey);
+  const savedVisibility = myLog ? myLog.isPublic === true : true;
+  const isPublic = visibilityChoice ?? savedVisibility;
+  const canSave = ownLogsState === 'ready' && !saving;
 
   useEffect(() => {
     if (!weekKey) return;
@@ -84,9 +97,10 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
       return;
     }
 
-    return subscribeMyFamilyWorshipLogs(user.uid, setMyLogs, () => {
-      setMyLogs([]);
-    });
+    return subscribeMyFamilyWorshipLogs(user.uid, (rows, fromCache) => {
+      setMyLogs(rows);
+      setOwnLogsState(fromCache ? 'loading' : 'ready');
+    }, () => setOwnLogsState('error'));
   }, [user?.uid]);
 
   useEffect(() => {
@@ -137,6 +151,7 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
       return;
     }
 
+    if (!canSave) return;
     setSaving(true);
     setError('');
     setMessage('');
@@ -153,11 +168,13 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
         childUids,
         childNames,
         note: note.trim(),
-        isPublic,
+        // Merging a note or photo must preserve the stored visibility unless the user changes it.
+        isPublic: myLog ? visibilityChoice : isPublic,
         ...uploadedPhoto,
       });
 
-      setMessage(isPublic ? '가정예배 나눔을 올렸습니다.' : '가정예배 기록을 저장했습니다.');
+      setMessage('가정예배 기록을 저장했습니다.');
+      setVisibilityChoice(undefined);
       setNote('');
       setPhoto(null);
     } catch (err: any) {
@@ -188,14 +205,16 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
   return (
     <div className={className}>
       <section className="rounded-xl border border-amber-100 bg-amber-50/60 p-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className={`flex items-start justify-between gap-4 ${schoolMode ? 'flex-wrap' : ''}`}>
           <div>
-            <p className="text-sm font-black text-amber-700">우리 가정 기록하기</p>
-            <h3 className="mt-1 text-2xl font-black tracking-normal text-emerald-950">이번 주 가정예배 드렸어요</h3>
+            {!schoolMode && <p className="text-sm font-black text-amber-700">우리 가정 기록하기</p>}
+            <h3 className="mt-1 text-2xl font-black tracking-normal text-emerald-950">
+              {schoolMode ? '우리 가정 이야기 (선택)' : '이번 주 가정예배 드렸어요'}
+            </h3>
             <p className="mt-2 text-sm leading-6 text-slate-600">{weekKey} 기준으로 저장됩니다.</p>
           </div>
           <Link
-            to={getFamilyWorshipResourcePath()}
+            to={getFamilyWorshipResourcePath(schoolMode ? location.search : undefined)}
             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-black text-emerald-700 shadow-sm transition hover:bg-emerald-50"
           >
             <BookOpen size={14} /> 가정예배 자료실
@@ -207,6 +226,11 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
           )}
         </div>
 
+        {schoolMode && (
+          <p className="mt-3 text-sm leading-6 text-slate-600">
+            예배드린 날은 ‘이번 주 문답 여정’에서 체크해요. 함께 나누고 싶은 말씀이나 사진이 있으면 여기에 남겨 주세요.
+          </p>
+        )}
         {!hasAccess ? (
           <p className="mt-5 rounded-lg bg-white px-4 py-3 text-sm font-bold text-slate-600">
             다음세대 로그인 후 가정예배 기록과 나눔을 남길 수 있습니다.
@@ -214,6 +238,7 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
         ) : (
           <div className="mt-5 space-y-4">
             <textarea
+              aria-label={schoolMode ? '우리 가정 이야기' : '가정예배 기록'}
               value={note}
               onChange={(event) => setNote(event.target.value)}
               maxLength={600}
@@ -225,7 +250,7 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
             <div className="rounded-lg border border-dashed border-amber-200 bg-white p-4">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700">
                 <ImagePlus size={16} />
-                인증샷 선택
+                {schoolMode ? '예배 사진 선택' : '인증샷 선택'}
                 <input type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" className="sr-only" onChange={handlePhotoChange} />
               </label>
               <p className="mt-2 text-xs font-bold text-slate-500">선택 사항입니다. JPG/PNG, 최대 10MB</p>
@@ -242,8 +267,9 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
             <label className="flex items-start gap-3 rounded-lg bg-white px-4 py-3 text-sm font-bold text-slate-700">
               <input
                 type="checkbox"
-                checked={isPublic}
-                onChange={(event) => setIsPublic(event.target.checked)}
+                checked={ownLogsState === 'ready' && isPublic}
+                disabled={!canSave}
+                onChange={(event) => setVisibilityChoice(event.target.checked)}
                 className="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
               />
               <span>
@@ -252,17 +278,22 @@ export default function FamilyWorshipSharePanel({ weekKey, className = 'mt-10 gr
               </span>
             </label>
 
+            {ownLogsState !== 'ready' && (
+              <p role="status" className="text-sm font-bold text-slate-600">
+                {ownLogsState === 'error' ? '공개 설정을 불러오지 못했습니다. 화면을 다시 열어 주세요.' : '기존 공개 설정을 확인하고 있습니다.'}
+              </p>
+            )}
             {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm font-bold text-red-700">{error}</p>}
             {message && <p className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">{message}</p>}
 
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={saving}
+              disabled={!canSave}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-3 text-sm font-black text-white transition hover:bg-amber-600 disabled:bg-slate-300"
             >
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-              {saving ? '저장 중...' : '가정예배 기록 남기기'}
+              {saving ? '저장 중...' : schoolMode ? '가정 이야기 남기기' : '가정예배 기록 남기기'}
             </button>
           </div>
         )}

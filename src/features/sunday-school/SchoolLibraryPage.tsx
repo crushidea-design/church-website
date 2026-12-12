@@ -67,7 +67,7 @@ interface SchoolLibraryPageProps {
 
 export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: SchoolLibraryPageProps) {
   const { role, loading: authLoading } = useAuth();
-  const { user: ngUser, member, isPastor } = useNextGenerationAuth();
+  const { user: ngUser, member, isPastor, hasAccess } = useNextGenerationAuth();
   const { identity } = useSchoolIdentity();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -171,11 +171,15 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
     setCurrentPage(1);
   }, [activeTab?.id, activeTopicId, sortDir]);
 
-  // Hash links from the hero (e.g. #school-library) scroll after the page renders.
+  // Scroll after the linked section has rendered, including repeated visits to the open form.
   useEffect(() => {
     if (!location.hash) return;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
-  }, [location.hash, loading]);
+    const target = document.getElementById(location.hash.slice(1));
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth' });
+  }, [location.hash, location.key, loading]);
 
   const listPath = `${location.pathname}${location.search}`;
   const pastLinks = isRestricted
@@ -220,13 +224,14 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
       <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />
       <ThisWeekMaterials
         groups={weeklyGroups}
+        canRecordWorship={hasAccess}
         loading={loading}
         guestNotice={isGuest ? '로그인하면 더 많은 자료를 확인할 수 있습니다.' : null}
       />
 
       {midSection}
 
-      <section id="school-library" className="bg-white py-10">
+      <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="scroll-mt-44 bg-white py-10 lg:scroll-mt-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {allowedTabs.length === 0 || !activeTab ? (
             <div className="rounded-lg border border-dashed border-sky-200 bg-sky-50 px-6 py-12 text-center">

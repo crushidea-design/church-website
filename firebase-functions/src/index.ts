@@ -77,3 +77,4 @@ export { mccheyneApprovedSync } from './mccheyne-sync.js';
 
 export { familyWorshipApprovedSync } from './family-worship-sync.js';
 export { weeklyMaterialMissingAlert } from './weekly-material-alert.js';
+export { raahCareDueReminder } from './raah-care-reminder.js';

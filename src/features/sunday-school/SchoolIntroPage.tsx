@@ -1,7 +1,7 @@
 // Intro page for the 2027 Sunday school. Replaces the old pillar/gallery
 // intro; copy lives in intro/content.ts. Reuses the original lightbox pattern.
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Leaf, Sparkles, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Clock, Leaf, MapPin, Sparkles, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
 import { useSundaySchoolCatalog } from './api';
 import { useSchoolIdentity } from './identity';
 import {
@@ -37,6 +37,15 @@ export default function SchoolIntroPage() {
   const [lightbox, setLightbox] = useState<IntroGalleryImage[] | null>(null);
   const [index, setIndex] = useState(0);
 
+  // The preview gate can mount this page after the browser's initial fragment scroll.
+  useEffect(() => {
+    const { hash } = window.location;
+    if (hash !== '#school-classes' && hash !== '#school-schedule') return;
+    const heading = document.getElementById(hash.slice(1));
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView();
+  }, []);
+
   useEffect(() => {
     if (!lightbox) return;
     const onKey = (event: KeyboardEvent) => {
@@ -49,6 +58,8 @@ export default function SchoolIntroPage() {
   }, [lightbox]);
 
   const sectionTitle = 'text-2xl font-black tracking-normal text-emerald-950';
+
+  const shortcutClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
 
   return (
     <div>
@@ -66,9 +77,17 @@ export default function SchoolIntroPage() {
               “{identity.motto}” <span className="font-bold text-emerald-700">({identity.verseRef})</span>
             </p>
             <p className="mt-5 max-w-2xl text-lg font-bold leading-8 text-slate-700">{INTRO_HERO.lead}</p>
+            <nav aria-label="주일학교 방문 안내" className="mt-5 flex flex-wrap gap-2">
+              <a href="#school-classes" className={shortcutClass}>
+                <MapPin size={17} aria-hidden="true" /> 우리 아이 반·장소
+              </a>
+              <a href="#school-schedule" className={shortcutClass}>
+                <Clock size={17} aria-hidden="true" /> 주일 시간표
+              </a>
+            </nav>
           </div>
           <div className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
-            <img src={HERO_IMAGE} alt="말씀 안에서 함께 자라는 아이들 그림" className="h-full w-full object-cover" />
+            <img src={HERO_IMAGE} width={1586} height={992} alt="말씀 안에서 함께 자라는 아이들 그림" className="h-full w-full object-cover" />
           </div>
         </div>
       </section>
@@ -140,7 +159,9 @@ export default function SchoolIntroPage() {
 
       <section className="bg-white py-12">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <h2 className={sectionTitle}>반 소개</h2>
+          <h2 id="school-classes" tabIndex={-1} className={`${sectionTitle} scroll-mt-44 lg:scroll-mt-24`}>
+            반 소개
+          </h2>
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {classes.map((item) => (
               <div key={item.id} className="rounded-xl border border-amber-200 bg-amber-50/50 p-5">
@@ -173,7 +194,9 @@ export default function SchoolIntroPage() {
 
       <section className="bg-sky-50/50 py-12">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-          <h2 className={sectionTitle}>주일 시간표</h2>
+          <h2 id="school-schedule" tabIndex={-1} className={`${sectionTitle} scroll-mt-44 lg:scroll-mt-24`}>
+            주일 시간표
+          </h2>
           <ol className="mt-6 divide-y divide-sky-100 overflow-hidden rounded-xl bg-white ring-1 ring-sky-100">
             {INTRO_SCHEDULE.map((row) => (
               <li key={row.time} className="flex items-baseline gap-4 px-5 py-3">

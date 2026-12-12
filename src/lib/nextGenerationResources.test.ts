@@ -99,6 +99,12 @@ describe('next generation resource helpers', () => {
     expect(getCurrentSundayKey()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it('keeps the school class and preview date when opening the library', () => {
+    expect(getFamilyWorshipResourcePath('?class=seed&date=2027-01-03&highlight=family-worship&topic=old&scrollTop=1'))
+      .toBe('/next/school?resource=family_worship&class=seed&date=2027-01-03#school-library');
+    expect(getFamilyWorshipResourcePath('')).toBe('/next/school?resource=family_worship#school-library');
+  });
+
   it('links directly to the family worship resource tab', () => {
     expect(getFamilyWorshipResourcePath()).toBe('/next/elementary?resource=family_worship');
   });

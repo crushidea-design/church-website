@@ -1,15 +1,14 @@
 // "이번 주 문답 여정": the child's and parent's weekly journey on /next/school.
 import React, { useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useNextGenerationAuth } from '../../../lib/nextGenerationAuth';
-import { toLocalDateKey } from '../../../lib/nextGenerationResources';
+import { getFamilyWorshipResourcePath, toLocalDateKey } from '../../../lib/nextGenerationResources';
 import { useSundaySchoolCatalog } from '../api';
 import { getWeekCurriculumInfo } from '../classScreen';
 import JourneyChildCard from './JourneyChildCard';
 import { useJourneyChildren } from './useJourneyChildren';
 
 const FAMILY_COLUMN_LINK = '/next/school?resource=family_column#school-library';
-const FAMILY_WORSHIP_LINK = '/next/school?resource=family_worship#school-library';
 
 const STEPS_INTRO = ['배움: 주일 공과 시간', '가정예배: 가정예배지로 드려요', '실천: 아이가 약속한 것을 해요', '암송: 다음 주일에 확인해요'];
 
@@ -34,6 +33,7 @@ export default function JourneyPanel({ sundayKey }: { sundayKey: string }) {
   const { user, loading, isMember } = useNextGenerationAuth();
   const catalog = useSundaySchoolCatalog();
   const { children, empty } = useJourneyChildren();
+  const location = useLocation();
   const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
   const weekLine = useMemo(() => getWeekCurriculumInfo(catalog.curriculum, sundayKey).line, [catalog.curriculum, sundayKey]);
 
@@ -49,7 +49,7 @@ export default function JourneyPanel({ sundayKey }: { sundayKey: string }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold text-emerald-900">
         <span>{sundayKey} 주일부터 이어지는 한 주</span>
-        <Link to={FAMILY_WORSHIP_LINK} className="underline underline-offset-2 hover:text-emerald-700">
+        <Link to={getFamilyWorshipResourcePath(location.search)} className="underline underline-offset-2 hover:text-emerald-700">
           이번 주 가정예배지 보기
         </Link>
         <Link to={FAMILY_COLUMN_LINK} className="underline underline-offset-2 hover:text-emerald-700">
