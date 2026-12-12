@@ -7,7 +7,7 @@ type SyncSummary = {
   mode: 'off' | 'dry_run' | 'publish';
   stopped: boolean;
   busy: boolean;
-  lastRun?: { success: number; held: number; failed: number; pending: number; finishedAt?: number } | null;
+  lastRun?: { code?: string; mode?: 'publish' | 'dry_run'; success: number; held: number; failed: number; pending: number; finishedAt?: number } | null;
 };
 
 const metrics = [
@@ -44,6 +44,8 @@ export default function AdminSyncSummary({ user }: { user: User }) {
   }, [user, attempt]);
 
   const run = summary?.lastRun;
+  const isTrial = run?.mode === 'dry_run';
+  const runError = run?.code && !['COMPLETE', 'MORE_PENDING', 'STOPPED', 'BUSY'].includes(run.code);
   const mode = summary?.stopped ? '관리자가 중지함' : summary?.busy ? '실행 중'
     : summary?.mode === 'publish' ? '자동 등록 설정' : summary?.mode === 'dry_run' ? '시험 모드' : '자동 등록 꺼짐';
 
@@ -62,11 +64,12 @@ export default function AdminSyncSummary({ user }: { user: User }) {
         <div aria-live="polite" className="border-t border-white/20 pt-4 lg:border-t-0 lg:border-l lg:pl-8 lg:pt-0">
           {run ? (
             <>
-              <p className="text-xs text-forest-100">최근 실행 결과{run.finishedAt ? ` · ${runTime.format(run.finishedAt)} (한국시간)` : ''}</p>
+              <p className="text-xs text-forest-100">{isTrial ? '최근 시험 결과 · 게시하지 않음' : '최근 실행 결과'}{run.finishedAt ? ` · ${runTime.format(run.finishedAt)} (한국시간)` : ''}</p>
+              {runError && <p className="mt-2 text-sm font-semibold text-gold-300">최근 실행 중 오류가 발생했습니다. 실행 내역을 확인해 주세요.</p>}
               <dl className="mt-3 grid grid-cols-4 gap-2">
                 {metrics.map(([key, label]) => (
                   <div key={key}>
-                    <dt className="text-xs text-forest-100">{label}</dt>
+                    <dt className="text-xs text-forest-100">{key === 'success' && isTrial ? '시험 통과' : label}</dt>
                     <dd className={`mt-1 text-2xl font-semibold tabular-nums ${(key === 'held' || key === 'failed') && run[key] > 0 ? 'text-gold-300' : ''}`}>{run[key] ?? '—'}</dd>
                   </div>
                 ))}
