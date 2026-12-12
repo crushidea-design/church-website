@@ -495,7 +495,7 @@ service cloud.firestore {
 
     // 대리(proxy) 자녀: next_generation_children/{id} 문서의 parentUids에 내가 들어 있음.
     function isParentOfNgChild(childUid) {
-      return isAuthenticated() &&
+      return isNextGenerationParent() &&
         exists(/databases/$(database)/documents/next_generation_children/$(childUid)) &&
         'parentUids' in get(/databases/$(database)/documents/next_generation_children/$(childUid)).data &&
         request.auth.uid in get(/databases/$(database)/documents/next_generation_children/$(childUid)).data.parentUids;
@@ -570,8 +570,8 @@ service cloud.firestore {
     match /next_generation_children/{childId} {
       allow read: if isAuthenticated() && (
         isNextGenerationPastor() ||
-        ('parentUids' in resource.data && request.auth.uid in resource.data.parentUids) ||
-        ('assignedTeacherUids' in resource.data && request.auth.uid in resource.data.assignedTeacherUids) ||
+        (isNextGenerationParent() && 'parentUids' in resource.data && request.auth.uid in resource.data.parentUids) ||
+        (isNextGenerationTeacher() && 'assignedTeacherUids' in resource.data && request.auth.uid in resource.data.assignedTeacherUids) ||
         (isNextGenerationTeacher() &&
           'groupId' in resource.data &&
           'groupIds' in ngMemberData() &&
@@ -902,9 +902,8 @@ service cloud.firestore {
         isParentOfNgUser(resource.data.studentUid) ||
         isParentOfNgChild(resource.data.studentUid) ||
         (isNextGenerationTeacher() &&
-          (!('groupIds' in ngMemberData()) ||
-           ngMemberData().groupIds.size() == 0 ||
-           resource.data.groupId in ngMemberData().groupIds))
+          'groupIds' in ngMemberData() &&
+          resource.data.groupId in ngMemberData().groupIds)
       );
       allow create: if (
         isNextGenerationPastor() ||
