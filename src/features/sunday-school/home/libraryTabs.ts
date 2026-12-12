@@ -1,3 +1,4 @@
+import { CLASS_TAB_IDS } from './weeklyMaterials';
 import { STUDENT_ACCESSIBLE_TAB_SLUGS } from '../../../lib/nextGenerationAuth';
 import { HEIDELBERG_TOPIC_PREFIX } from '../admin/preparationCatalog';
 import {
@@ -75,13 +76,17 @@ export function selectSchoolLibraryTabs<T extends TabLike>(tabs: T[]): T[] {
     );
 }
 
-/** Tabs a 학생 account may open: the original one plus the 2027 class workbooks and the common script. */
-export const SCHOOL_STUDENT_TAB_IDS: readonly string[] = [
-  ...STUDENT_ACCESSIBLE_TAB_SLUGS,
-  'workbook_seum',
-  'workbook_didim',
-  'elementary_script',
-];
+// Only the approved groupId determines access. A requested class, an old
+// assignment or a URL filter must not grant access to another class's workbook.
+const commonStudentTabs: readonly string[] = [...STUDENT_ACCESSIBLE_TAB_SLUGS, 'elementary_script'];
+const studentTabsByClass = {
+  seum: [...commonStudentTabs, CLASS_TAB_IDS.seum],
+  didim: [...commonStudentTabs, CLASS_TAB_IDS.didim],
+};
+
+export function schoolStudentTabIds(groupId?: string): readonly string[] {
+  return groupId === 'seum' || groupId === 'didim' ? studentTabsByClass[groupId] : commonStudentTabs;
+}
 
 /** Topics usable for chips: department topics, including hidden Heidelberg ones. */
 export function getSchoolTopics(topics: NextGenerationTopicOption[]): NextGenerationTopicOption[] {

@@ -7,7 +7,7 @@ vi.mock('../../lib/firebase', () => ({ db: {} }));
 vi.mock('firebase/firestore', () => ({
   collection: (_db: unknown, name: string) => name,
   doc: (_db: unknown, collectionName: string, id: string) => collectionName + '/' + id,
-  where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), query: vi.fn(), getDocs, getDocsFromServer: getDocs, startAfter,
+  where: vi.fn(), orderBy: vi.fn(), limit: vi.fn(), query: vi.fn(), getDocs: vi.fn(), getDocsFromServer: getDocs, startAfter,
   onSnapshot: vi.fn(), deleteDoc: vi.fn(), deleteField: vi.fn(),
   Timestamp: class {
     static fromMillis(value: number) {
@@ -17,7 +17,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: () => 'SERVER', writeBatch: vi.fn(), runTransaction, setDoc,
 }));
 
-import { fetchUnpublishedPreparationPosts, publishPreparationPosts, setSundaySchool2027Flag, undoPreparationPublication } from './api';
+import { fetchPostsForInventory, fetchUnpublishedPreparationPosts, publishPreparationPosts, publishUploadedMaterial, setSundaySchool2027Flag, undoPreparationPublication } from './api';
 
 const initial = {
   youtubeUrl: 'https://youtu.be/abcdefghijk',
@@ -73,7 +73,7 @@ describe('transition writes', () => {
     { nextGenerationWeekKey: '2027-01-10' }, { subCategory: 'workbook_jaram' },
   ])('rejects conflicting changes after review %j', async (change) => {
     source = { ...source, ...change };
-    expect(await publishPreparationPosts([draft])).toEqual({ published: [], failed: ['a'] });
+    expect(await publishPreparationPosts([draft])).toMatchObject({ published: [], failed: ['a'] });
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -92,6 +92,41 @@ describe('transition writes', () => {
     expect(update).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { tab: 'workbook_jaram', isPublished: false, isArchived: false },
+    { tab: 'workbook_seum', isPublished: true, isArchived: false },
+    { tab: 'workbook_didim', isPublished: false, isArchived: true },
+    { tab: 'seed_songs_stories', isPublished: true, isArchived: false },
+    { tab: 'elementary_script', isPublished: true, isArchived: false },
+    { tab: 'family_column', isPublished: false, isArchived: false },
+  ])('holds duplicate weekly resources including archived and private materials %j', async ({ tab, ...flags }) => {
+    source = { ...initial, subCategory: tab };
+    getDocs.mockResolvedValueOnce({ docs: [{ id: 'other', data: () => ({ ...initial, nextGenerationTabSlug: tab, ...flags }) }] });
+    const result = await publishPreparationPosts([{ ...draft, tabSlug: tab }]);
+    expect(result.failed).toEqual(['a']);
+    expect(result.failures.get('a')).toContain('같은 종류');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('allows an independent class and a separate undated notice', async () => {
+    source = { ...initial, subCategory: 'workbook_jaram' };
+    getDocs.mockResolvedValueOnce({ docs: [{ id: 'other', data: () => ({ ...initial, subCategory: 'workbook_seum' }) }] });
+    expect((await publishPreparationPosts([{ ...draft, tabSlug: 'workbook_jaram' }])).failed).toEqual([]);
+    source = { ...initial, subCategory: 'school_events', nextGenerationWeekKey: '' };
+    expect((await publishPreparationPosts([{ ...draft, tabSlug: 'school_events', weekKey: '' }])).failed).toEqual([]);
+    expect(getDocs).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not treat a failed server check as an empty inventory or permission to publish', async () => {
+    getDocs.mockRejectedValue(new Error('offline'));
+    await expect(fetchUnpublishedPreparationPosts()).rejects.toThrow('offline');
+    await expect(fetchPostsForInventory()).rejects.toThrow('offline');
+    const result = await publishPreparationPosts([draft]);
+    expect(result.failures.get('a')).toContain('연결');
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it('requires both an attached PDF and a valid hymn video before publishing', async () => {
     pdfUrl = undefined;
     expect((await publishPreparationPosts([draft])).failed).toEqual(['a']);
@@ -108,8 +143,27 @@ describe('transition writes', () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
-  it('writes the flag with merge so other settings stay', async () => {
+  it('does not queue publication if the upload loses its connection before the final check', async () => {
+    const upload = { id: 'a', week: '2027-01-03', tab: 'elementary_script', authorId: 'admin' };
+    getDocs.mockRejectedValueOnce(new Error('offline'));
+    await expect(publishUploadedMaterial(upload)).rejects.toThrow('offline');
+    expect(runTransaction).not.toHaveBeenCalled();
+    runTransaction.mockRejectedValueOnce(new Error('offline'));
+    await expect(publishUploadedMaterial(upload)).rejects.toThrow('offline');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('merges the flag in an online transaction, keeping all other settings', async () => {
+    const set = vi.fn();
+    const get = vi.fn().mockResolvedValue({ data: () => ({ sunday_school_2027: false, other: 1 }) });
+    runTransaction.mockImplementation((_db, fn) => fn({ get, set }));
     await setSundaySchool2027Flag(true);
-    expect(setDoc).toHaveBeenCalledWith('settings/next_generation_flags', { sunday_school_2027: true }, { merge: true });
+    expect(set).toHaveBeenCalledWith('settings/next_generation_flags', { sunday_school_2027: true }, { merge: true });
+    await setSundaySchool2027Flag(false);
+    expect(set).toHaveBeenCalledOnce();
+    get.mockRejectedValueOnce(new Error('offline'));
+    await expect(setSundaySchool2027Flag(true)).rejects.toThrow('offline');
+    expect(set).toHaveBeenCalledOnce();
+    expect(setDoc).not.toHaveBeenCalled();
   });
 });

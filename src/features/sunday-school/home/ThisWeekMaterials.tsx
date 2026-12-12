@@ -12,7 +12,7 @@ export function UnpublishedBadge() {
 const primary = 'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-sm font-bold text-white transition hover:bg-emerald-800 sm:px-4';
 const secondary = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50';
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, hasChildren, guest, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, hasChildren, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
@@ -21,6 +21,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
   student: boolean;
   hasChildren: boolean;
   guest: boolean;
+  guestMessage: string;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -125,7 +126,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
         </div>
       )}
       {guest && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-600">
-        <Lock size={16} aria-hidden="true" />가정예배지는 회원으로 로그인하면 볼 수 있어요.
+        <Lock size={16} aria-hidden="true" />{guestMessage}
         <Link className={secondary} to="/next/school/intro#school-schedule">시간과 장소</Link>
       </div>}
     </section>

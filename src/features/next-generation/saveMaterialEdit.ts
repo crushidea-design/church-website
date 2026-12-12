@@ -2,7 +2,7 @@ import { deleteField, doc, runTransaction, serverTimestamp, type DocumentData } 
 import { db } from '../../lib/firebase';
 import { generateSortOrder } from '../../lib/sortUtils';
 import { getFirstPdfAttachment, serializeMaterialAttachments, type MaterialAttachment } from '../../lib/attachments';
-import { familyWorshipReady, readWeekPosts } from '../sunday-school/familyWorshipReview';
+import { existingWeeklyMaterials, familyWorshipReady } from '../sunday-school/familyWorshipReview';
 import { SUNDAY_SCHOOL_FLAG_DOC, SUNDAY_SCHOOL_FLAG_FIELD } from '../sunday-school/flags';
 import { schoolDay } from '../sunday-school/home/useSchoolDay';
 import { schoolUploadHold } from '../sunday-school/uploadPolicy';
@@ -49,8 +49,8 @@ export async function saveMaterialEdit(edit: MaterialEdit) {
     throw new MaterialEditError('공개된 가정예배지는 예배지 PDF와 찬송 유튜브 링크가 필요합니다.');
   }
   if (changedWeek) {
-    const matches = await readWeekPosts(week, edit.admin);
-    if (matches.some(post => post.id !== id && post.tab === fields.tab)) {
+    const matches = await existingWeeklyMaterials(week, [fields.tab], edit.admin, id);
+    if (matches.length) {
       throw new MaterialEditError('같은 주일에 이 자료가 이미 있습니다. 기존 글과 비공개·보관 자료를 확인해 주세요.');
     }
   }

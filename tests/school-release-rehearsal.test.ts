@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   fetchUnpublishedPreparationPosts,
   publishPreparationPosts,
+  publishUploadedMaterial,
   setSundaySchool2027Flag,
   undoPreparationPublication,
 } from '../src/features/sunday-school/api';
@@ -133,7 +134,7 @@ describe.skipIf(!local)('2027 Sunday school release rehearsal (local Firestore o
     await checkGuest(opening, []);
     await checkGuest(lesson, []);
     const first = select(opening, common);
-    expect(await publishPreparationPosts(first)).toEqual({ published: [], failed: first.map(p => p.id) });
+    expect(await publishPreparationPosts(first)).toMatchObject({ published: [], failed: first.map(p => p.id) });
 
     now = new Date(opening + 'T08:00:00+09:00');
     const [future] = select(lesson, ['workbook_jaram']);
@@ -158,6 +159,14 @@ describe.skipIf(!local)('2027 Sunday school release rehearsal (local Firestore o
 
     now = new Date(lesson + 'T13:00:00+09:00');
     await expect(saveMaterialEdit({ ...activeGuide, week: lesson })).rejects.toThrow('이미 있습니다');
+    // A draft outside the reviewed selection must also prevent a duplicate class release.
+    const duplicate = admin.doc('posts/rehearsal-extra-class');
+    await duplicate.set((await admin.doc('posts/' + future.id).get()).data()!);
+    const conflict = await publishPreparationPosts([future]);
+    expect(conflict.published).toEqual([]);
+    expect(conflict.failures.get(future.id)).toContain('같은 종류');
+    await checkGuest(lesson, []);
+    await duplicate.delete();
     const second = select(lesson, [...common, ...classes, family]);
     const next = await publishPreparationPosts(second);
     expect(next.published.map(r => r.id)).toEqual(second.map(p => p.id));
@@ -191,5 +200,20 @@ describe.skipIf(!local)('2027 Sunday school release rehearsal (local Firestore o
     expect((await record.get()).data()).toMatchObject({ nextGenerationWeekKey: lesson, content: guide.content });
     expect((await admin.collection('post_contents').where('postId', '==', guide.id).get()).empty).toBe(true);
     await checkGuest(lesson, []);
+
+    // A regular upload must respect rollback, even if the public form was opened earlier.
+    await prepare(week, [...common, family]);
+    const finish = (tab: string) => publishUploadedMaterial({ id: postId(week, tab), week, tab, authorId: adminId });
+    await expect(finish(common[0])).resolves.toContain('꺼져');
+    await assertFails(guest.doc('posts/' + postId(week, common[0])).get({ source: 'server' }));
+    // Reviewed family worship is intentionally independent from the screen switch.
+    await expect(finish(family)).resolves.toBeNull();
+    await setSundaySchool2027Flag(true);
+    await expect(finish(common[0])).resolves.toBeNull();
+    const revised = await editor(week, common[1]);
+    await saveMaterialEdit(revised);
+    await expect(finish(common[1])).resolves.toContain('바뀌었습니다');
+    await assertFails(guest.doc('posts/' + revised.id).get({ source: 'server' }));
+    await setSundaySchool2027Flag(false);
   }, 60_000);
 });

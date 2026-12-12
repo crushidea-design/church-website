@@ -8,6 +8,7 @@ import {
 } from '../api';
 import type { SundaySchoolCatalog } from '../api';
 import { useSundaySchool2027Flag } from '../flags';
+import { useSchoolDay } from '../home/useSchoolDay';
 import { useNextGenerationCms } from '../../../lib/nextGenerationCms';
 import { getNextGenerationTopicLabel } from '../../../lib/nextGenerationTopics';
 import { buildPreservationInventory, hasPosts } from './transition';
@@ -31,6 +32,7 @@ function errorMessage(error: unknown, fallback: string) {
 
 export default function SundaySchoolTransitionSection({ catalog }: { catalog: SundaySchoolCatalog }) {
   const flag = useSundaySchool2027Flag();
+  const { today } = useSchoolDay();
   const { tabs, topics } = useNextGenerationCms();
 
   const { user, role } = useAuth();
@@ -43,6 +45,7 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
 
   const handleInventory = async () => {
     setBusy('inventory');
+    setInventory(null);
     setResult(null);
     setInventoryNote(null);
     try {
@@ -58,6 +61,8 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
   };
 
   const handleFlag = async (enabled: boolean) => {
+    if (enabled && today < '2027-01-03' &&
+      !window.confirm('오늘은 한국시간 ' + today + '입니다. 개강 예정일인 2027년 1월 3일 전에 성도용 화면을 공개하기로 승인받으셨나요?')) return;
     const message = enabled
       ? '주일학교 화면을 켭니다. 성도에게 보이는 메뉴가 "주일학교"로 바뀌고, /next/elementary 주소는 새 주일학교 화면으로 이동합니다. 진행할까요?'
       : '주일학교 화면을 끕니다. 메뉴와 화면이 기존 유초등부로 돌아갑니다. 공개한 자료는 계속 공개됩니다. 진행할까요?';
@@ -103,11 +108,11 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
         </li>
         <li className="flex items-center justify-between rounded-lg border border-wood-200 px-3 py-2 text-sm">
           <span className="font-bold text-wood-800">진도표</span>
-          <span className="text-xs font-bold text-wood-700">{catalog.loading ? '확인 중...' : `${catalog.curriculum.length}행`}</span>
+          <span className="text-xs font-bold text-wood-700">{catalog.loading ? '확인 중...' : catalog.fallback.curriculum ? '기본값 사용 중' : `${catalog.curriculum.length}행`}</span>
         </li>
         <li className="flex items-center justify-between rounded-lg border border-wood-200 px-3 py-2 text-sm">
           <span className="font-bold text-wood-800">학사 일정</span>
-          <span className="text-xs font-bold text-wood-700">{catalog.loading ? '확인 중...' : `${catalog.terms.length}개`}</span>
+          <span className="text-xs font-bold text-wood-700">{catalog.loading ? '확인 중...' : catalog.fallback.terms ? '기본값 사용 중' : `${catalog.terms.length}개`}</span>
         </li>
       </ul>
 
@@ -153,7 +158,7 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
             <table className="w-full min-w-[300px] text-left text-sm">
               <thead>
                 <tr className="text-xs text-wood-500">
-                  <th className="p-1.5">주제 (강의원고·공과·가이드·칼럼)</th>
+                  <th className="p-1.5">주제 (강의원고·반별 자료·공과·가이드·칼럼)</th>
                   <th className="p-1.5 text-right">공개</th>
                   <th className="p-1.5 text-right">비공개</th>
                 </tr>
@@ -161,7 +166,8 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
               <tbody>
                 {inventory.topics.map((row) => (
                   <tr key={row.id} className={`border-t border-wood-100 ${hasPosts(row) ? '' : 'text-wood-400'}`}>
-                    <td className="p-1.5 font-bold">{getNextGenerationTopicLabel(row.id, topics)}</td>
+                    <td className="p-1.5 font-bold">{row.id === 'unassigned' || topics.some(topic => topic.id === row.id)
+                      ? getNextGenerationTopicLabel(row.id, topics) : row.id}</td>
                     {countLabel(row)}
                   </tr>
                 ))}
@@ -187,6 +193,12 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
         />
       )}
       <h4 className="mt-5 text-sm font-bold text-wood-800">성도용 화면 전환</h4>
+      {!flag.enabled && today < '2027-01-03' && <p className="mt-2 text-sm font-bold text-amber-900">
+        2027년 1월 3일 개강 예정입니다. 지금 켜면 바로 성도에게 공개됩니다.
+      </p>}
+      {!flag.enabled && !catalog.loading && catalog.usingFallback && <p className="mt-2 text-sm font-bold text-amber-900">
+        기본값을 사용하는 항목이 있습니다. 화면을 켜기 전에 학사 일정·진도표·반의 저장 상태를 확인하세요.
+      </p>}
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -208,7 +220,7 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
       <p className="mt-2 text-xs font-bold text-wood-500">
         화면을 꺼도 공개한 글은 자료실에 남습니다. 공개 기록에서 글별로 비공개 전환 여부를 확인하세요.
       </p>
-      {result && <p className="mt-2 text-xs font-bold text-wood-800">{result}</p>}
+      {result && <p role="status" className="mt-2 text-xs font-bold text-wood-800">{result}</p>}
     </div>
   );
 }

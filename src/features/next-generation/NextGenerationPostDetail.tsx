@@ -33,7 +33,7 @@ import {
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
-import { SCHOOL_STUDENT_TAB_IDS } from '../sunday-school/home/libraryTabs';
+import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
   NextGenerationPost,
@@ -55,8 +55,9 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { role, loading: authLoading } = useAuth();
-  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected, isPastor } = useNextGenerationAuth();
-  const isRestricted = hasDepartment(member, '학생');
+  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected, isPastor, isMember, loading: memberLoading } = useNextGenerationAuth();
+  const isRestricted = !isPastor && hasDepartment(member, '학생');
+  const assignedClass = isMember ? member?.groupId : undefined;
   const schoolFlag = useSundaySchool2027Flag();
   const { tabs: cmsTabs, departments: cmsDepartments, topics: cmsTopics } = useNextGenerationCms();
   const [post, setPost] = useState<NextGenerationPost | null>(null);
@@ -71,7 +72,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     : '\uB85C\uADF8\uC778\uD558\uC2DC\uBA74 \uB2E4\uC6B4\uB85C\uB4DC \uAE30\uB2A5\uC744 \uC774\uC6A9\uD558\uC2E4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.';
 
   useEffect(() => {
-    if (authLoading || schoolFlag.loading) return;
+    if (authLoading || memberLoading || schoolFlag.loading) return;
     let cancelled = false;
     const fetchPost = async () => {
       setLoading(true);
@@ -99,7 +100,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
         if (isRestricted && !isAdmin) {
           const postTabSlug = data.nextGenerationTabSlug || data.subCategory || '';
           // After the 2027 switch, students may also open the class workbooks and the common script.
-          const studentTabs: readonly string[] = schoolFlag.enabled ? SCHOOL_STUDENT_TAB_IDS : STUDENT_ACCESSIBLE_TAB_SLUGS;
+          const studentTabs: readonly string[] = schoolFlag.enabled ? schoolStudentTabIds(assignedClass) : STUDENT_ACCESSIBLE_TAB_SLUGS;
           if (!studentTabs.includes(postTabSlug)) {
             navigate(
               schoolFlag.enabled
@@ -168,9 +169,9 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
 
     void fetchPost();
     return () => { cancelled = true; };
-  }, [id, navigate, isRestricted, isAdmin, authLoading, schoolFlag.loading, schoolFlag.enabled]);
+  }, [id, navigate, isRestricted, assignedClass, isAdmin, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
 
-  if (loading || authLoading) {
+  if (loading || authLoading || memberLoading || schoolFlag.loading || (post && post.id !== id)) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center bg-sky-50">
         <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />

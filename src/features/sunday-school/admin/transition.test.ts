@@ -35,6 +35,18 @@ describe('preservation inventory', () => {
     expect(result.tabs.find((item) => item.id === 'custom_tab')).toMatchObject({ published: 1 });
   });
 
+  it('preserves hidden and temporarily unavailable topics across all four class tabs', () => {
+    const hidden = { id: 'heidelberg-ld-01', name: '제1주일', keywords: [], isVisible: false };
+    const classes = ['seed_songs_stories', 'workbook_jaram', 'workbook_seum', 'workbook_didim']
+      .map(nextGenerationTabSlug => ({ nextGenerationTabSlug, nextGenerationTopicId: hidden.id }));
+    const result = buildPreservationInventory(classes, [
+      { ...classes[0], nextGenerationTopicId: 'heidelberg-ld-02' },
+      { subCategory: 'family_worship', nextGenerationTopicId: hidden.id },
+    ], [hidden]);
+    expect(result.topics).toContainEqual({ id: hidden.id, published: 4, private: 0 });
+    expect(result.topics).toContainEqual({ id: 'heidelberg-ld-02', published: 0, private: 1 });
+  });
+
   it('treats a missing department as elementary unless the tab is a young-adult one', () => {
     expect(isElementaryPost({ subCategory: 'elementary_guide' })).toBe(true);
     expect(isElementaryPost({ subCategory: 'retreat_materials' })).toBe(false);

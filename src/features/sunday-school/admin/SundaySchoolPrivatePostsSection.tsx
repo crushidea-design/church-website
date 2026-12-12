@@ -41,7 +41,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
   const [week, setWeek] = useState('');
   const [tab, setTab] = useState('');
   const [selected, setSelected] = useState<string[]>([]);
-  const [failures, setFailures] = useState<string[]>([]);
+  const [failures, setFailures] = useState(() => new Map<string, string>());
   const { today } = useSchoolDay();
   const busy = loading || disabled;
 
@@ -64,7 +64,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
       const next = await fetchUnpublishedPreparationPosts(append ? page?.cursor : undefined);
       const earlier = append && page ? page.posts : [];
       setPage({ ...next, posts: [...new Map([...earlier, ...next.posts].map(p => [p.id, p])).values()] });
-      if (!append) { setSelected([]); setWeek(''); setTab(''); setFailures([]); }
+      if (!append) { setSelected([]); setWeek(''); setTab(''); setFailures(new Map()); }
     } catch {
       setError('목록을 갱신하지 못했습니다. 새로고침을 눌러 주세요.');
     } finally {
@@ -95,7 +95,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
     [p.weekKey || '주차 없음', tabName(p.tabSlug), p.title || '(제목 없음)'].join(' · ');
 
   const publish = async () => {
-    if (busy || !chosen.length) return;
+    if (busy || error || !chosen.length) return;
     const summary = chosen.map(describePost).join('\n');
     const family = chosen.filter(p => p.tabSlug === 'family_worship');
     if (family.length && !window.confirm(family.map(describePost).join('\n') +
@@ -105,21 +105,20 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
     setResult('선택한 자료의 공개 상태를 확인하고 있습니다.');
     let history = receipts;
     try {
-      const { published, failed } = await publishPreparationPosts(chosen, (receipt) => {
+      const { published, failed, failures } = await publishPreparationPosts(chosen, (receipt) => {
         history = [receipt, ...history.filter(item => item.id !== receipt.id)];
         remember(history);
       });
       const done = new Set(published.map(item => item.id));
       setPage(current => current && { ...current, posts: current.posts.filter(p => !done.has(p.id)) });
-      setFailures(failed);
+      setFailures(failures);
       setSelected(failed);
       if (failed.length === 0 && chosen.length === shown.length) {
         setWeek('');
         setTab('');
       }
       setResult(failed.length
-        ? published.length + '건 공개 · ' + failed.length + '건 실패. 새로고침 후 글을 확인하세요.' +
-          (family.some(post => failed.includes(post.id)) ? ' 가정예배지는 같은 주일의 중복 글, PDF 첨부와 찬송 링크를 확인하세요.' : '')
+        ? published.length + '건 공개 · ' + failed.length + '건 보류. 각 글의 보류 사유를 확인해 주세요.'
         : published.length + '건을 공개했습니다.');
       if (published.length) onUpdate();
     } finally {
@@ -147,7 +146,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
   return (
     <section className="mt-4 rounded-xl border border-wood-200 p-3 sm:p-4" aria-label="준비 자료 선택 공개">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-base font-bold text-wood-900">비공개 준비 자료 {page && school.length + '건'}</h4>
+        <h4 className="text-base font-bold text-wood-900">비공개 준비 자료 {page && (page.cursor ? '현재까지 ' : '') + school.length + '건'}</h4>
         <button type="button" className={subtleButtonClass} disabled={busy} onClick={() => void load()}>새로고침</button>
       </div>
       <p className="mt-1 text-xs leading-5 text-wood-600">승인된 글을 직접 선택하세요. 주차나 종류를 바꾸면 선택이 해제됩니다. 날짜는 한국시간 기준입니다.</p>
@@ -166,14 +165,16 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
         </label>
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {!loading && !shown.length && !error && <p className="py-2 text-sm text-wood-600">해당하는 비공개 주일학교 자료가 없습니다.</p>}
+      {!loading && !shown.length && !error && <p className="py-2 text-sm text-wood-600">
+        {page?.cursor ? '불러온 목록에 해당 자료가 없습니다. 이전 자료도 확인해 주세요.' : '해당하는 비공개 주일학교 자료가 없습니다.'}
+      </p>}
       {shown.map(post => {
         const hold = preparationHold(post, today);
         return (
           <div key={post.id} className="flex items-center gap-2 border-t border-wood-100 py-2 text-sm">
             <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3 break-words">
               <input type="checkbox" className="h-5 w-5 shrink-0 accent-emerald-700" checked={selected.includes(post.id)}
-                disabled={busy || !!hold} onChange={e => setSelected(e.target.checked
+                disabled={busy || !!error || !!hold} onChange={e => setSelected(e.target.checked
                   ? [...selected, post.id] : selected.filter(id => id !== post.id))} />
               <span className="min-w-0">
                 <span className="block text-xs text-wood-600">{post.weekKey || '주차 없음'} · {tabName(post.tabSlug)}
@@ -182,7 +183,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
                 </span>
                 <strong>{post.title || '(제목 없음)'}</strong>
                 {hold && <span className="block text-xs text-amber-900">{hold}</span>}
-                {failures.includes(post.id) && <span className="block text-xs font-bold text-red-700">공개 실패</span>}
+                {failures.has(post.id) && <span className="block text-xs font-bold text-red-700">공개 보류 · {failures.get(post.id)}</span>}
               </span>
             </label>
             <Link to={'/next/post/' + post.id} className="shrink-0 py-3 text-xs underline" target="_blank" rel="noopener noreferrer" aria-label={post.title + ' 새 탭에서 검토'}>글 보기</Link>
@@ -196,7 +197,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
       {loading && <p role="status" className="text-sm">불러오는 중입니다.</p>}
       {page?.cursor && <button type="button" className={subtleButtonClass} disabled={busy} onClick={() => void load(true)}>이전 자료 더 보기</button>}
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className={primaryButtonClass + ' min-h-11'} disabled={busy || !chosen.length}
+        <button type="button" className={primaryButtonClass + ' min-h-11'} disabled={busy || !!error || !chosen.length}
           onClick={() => void publish()}>선택한 {chosen.length}건 확인 후 공개</button>
         {selected.length > 0 && <button type="button" disabled={busy} className={subtleButtonClass} onClick={() => setSelected([])}>선택 해제</button>}
       </div>
@@ -205,6 +206,7 @@ export default function SundaySchoolPrivatePostsSection({ uid, disabled, onBusyC
         <div className="mt-4 border-t border-wood-200 pt-3">
           <h5 className="text-sm font-bold">이 탭에서 공개한 자료</h5>
           <p className="mt-1 text-xs text-wood-600">{storageError ? '새로고침하면 기록이 사라집니다.' : '탭을 닫으면 기록이 사라집니다.'} 공개 후 수정된 글은 여기서 되돌릴 수 없습니다.</p>
+          <p className="mt-1 text-xs text-amber-900">글을 비공개로 돌려도 이미 공유한 PDF 주소는 열릴 수 있습니다. 파일 접근을 차단하려면 별도 조치가 필요합니다.</p>
           {receipts.map(item => (
             <div key={item.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <div className="min-w-0 break-words">
