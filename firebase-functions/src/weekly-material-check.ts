@@ -44,6 +44,14 @@ const reasons: Record<string, string> = {
   PDF_CHANGED: '게시 중 PDF가 변경됐습니다',
 };
 
+function holdMessage(week: string, code: string) {
+  if (week >= FIRST_SCHOOL_WEEK) {
+    if (code === 'UNKNOWN_TOPIC') return '해당 주일 진도표와 폴더 설명의 주제명을 확인해 주세요';
+    if (code === 'INVALID_WEEK_DESCRIPTION') return '폴더 설명 첫 줄에 [개강] 또는 [하이델베르크 제1주일]처럼 주제와 제목을, 다음 줄에 소개 글을 적어 주세요';
+  }
+  return reasons[code] || '자동 게시 처리 중 오류가 발생했습니다';
+}
+
 export type Notice = { id: string; message: string };
 export type MaterialTarget = NonNullable<ReturnType<typeof checkTarget>>;
 
@@ -74,11 +82,20 @@ export function materialNotices(target: MaterialTarget, missing: string[], issue
       if (week !== target.week || (tab && posted.has(tab))) continue;
       notices.push({
         id: ['hold', week, tab || 'folder', code].join('-'),
-        message: (tab ? schoolLabels[tab] + ' ' : '') + '게시 보류 · ' + (reasons[code] || '자동 게시 처리 중 오류가 발생했습니다'),
+        message: (tab ? schoolLabels[tab] + ' ' : '') + '게시 보류 · ' + holdMessage(week, code),
       });
     }
   }
-  return notices;
+  // Count a given week, slot and reason once, just as the delivery receipts do.
+  return [...new Map(notices.map(notice => [notice.id, notice])).values()];
+}
+
+export function inspectNoticeReceipts<T extends { exists: boolean; get(field: string): unknown }>(docs: T[]) {
+  return {
+    pending: docs.filter(doc => !doc.exists),
+    // A retry cannot infer delivery from a claim left by an interrupted invocation.
+    needsReview: docs.some(doc => doc.exists && doc.get('status') !== 'sent'),
+  };
 }
 
 export function missingSchoolMaterials(published: Set<string>, pdfNames: string[], expected: readonly Tab[] = LEGACY_TABS, week = '') {

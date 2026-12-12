@@ -13,7 +13,7 @@ import {
 import { MCCHEYNE_AUTHOR_EMAIL, MCCHEYNE_AUTHOR_UID } from '../../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { generateSortOrder } from '../../src/lib/sortUtils.ts';
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
-import { GuideHold, PDF_LIMIT, REVIEW_FOLDER, hymnLink, readGuide, sundayFromName } from './family-worship-guide.js';
+import { GuideHold, PDF_LIMIT, REVIEW_FOLDER, currentGuideForWeek, hymnLink, readGuide, sundayFromName } from './family-worship-guide.js';
 
 const bucketName = 'gen-lang-client-0036445484.firebasestorage.app';
 const drive = 'https://www.googleapis.com/drive/v3/files';
@@ -137,8 +137,10 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
     return 'skipped';
   const video = hymnLink(file.description || '');
   if (!(await verifyApprovedMove(request, { id: file.id, modifiedTime: familyApprovalFloor(week, file.modifiedTime) }, REVIEW_FOLDER))) throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
-  const assertCurrent = async () => {
-    const current: File = await request(drive + '/' + file.id + '?fields=' + fields);
+  const assertCurrent = async (checkDuplicates = false) => {
+    const current: File = checkDuplicates
+      ? currentGuideForWeek(await listPdfs(request), week, file.id)
+      : await request(drive + '/' + file.id + '?fields=' + fields);
     if (signature(current) !== fingerprint) throw new GuideHold('SOURCE_CHANGED');
   };
   const bytes = await readPdf(request, file);
@@ -169,7 +171,7 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
   } catch (error) {
     if (Number((error as { code?: unknown }).code) !== 412) throw error;
   }
-  await assertCurrent();
+  await assertCurrent(week >= FIRST_SCHOOL_WEEK);
   const url =
     'https://firebasestorage.googleapis.com/v0/b/' +
     bucketName +

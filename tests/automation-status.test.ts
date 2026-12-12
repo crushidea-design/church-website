@@ -24,6 +24,10 @@ describe('material automation reporting', () => {
       status: 'pending', reason: 'UNPUBLISHED_CONFLICT', success: 0, skipped: 3, held: 1, failed: 0,
       weekKey: '2027-01-03', finishedAt: expect.any(Number),
     });
+    await recordAutomationStatus('missingAlert', { status: 'error', reason: 'MATERIAL_PUSH_NEEDS_REVIEW' });
+    expect(set).toHaveBeenLastCalledWith({
+      status: 'error', reason: 'MATERIAL_PUSH_NEEDS_REVIEW', finishedAt: expect.any(Number),
+    });
     await recordAutomationStatus('schoolMaterials', {
       status: 'error', reason: 'private', failed: 2, success: -1, held: 1.5, pending: NaN, weekKey: '2027-01-04',
     });
@@ -50,7 +54,34 @@ describe('material automation reporting', () => {
 
 describe('administrator automation cards', () => {
   const finishedAt = Date.parse('2027-01-02T20:15:00Z');
-  const render = (results: AutomationStatus) => renderToStaticMarkup(createElement(AutomationEntries, { results }));
+  const render = (results: AutomationStatus, now = finishedAt) =>
+    renderToStaticMarkup(createElement(AutomationEntries, { results, now }));
+
+  it('separates a missed Korea run from a completed run after its execution window', () => {
+    const runs: AutomationStatus = {
+      familyWorship: { status: 'ok', success: 1, finishedAt },
+      schoolMaterials: { status: 'ok', success: 2, finishedAt: finishedAt + 600_000 },
+      missingAlert: null,
+    };
+    const at = (clock: string) => Date.parse('2027-01-04T' + clock + ':00+09:00');
+    expect(render(runs, at('05:34'))).not.toContain('최근 기록 확인 필요');
+    expect(render(runs, at('05:35')).match(/최근 기록 확인 필요/g)).toHaveLength(1);
+    const late = render(runs, at('05:45'));
+    expect(late.match(/최근 기록 확인 필요/g)).toHaveLength(2);
+    expect(late).not.toContain('실행 완료');
+    expect(late).toContain('이전 기록');
+    expect(late).toContain('게시 2건');
+  });
+
+  it('requests a delivery check when push delivery cannot be confirmed', () => {
+    const html = render({
+      familyWorship: null, schoolMaterials: null,
+      missingAlert: { status: 'error', reason: 'MATERIAL_PUSH_NEEDS_REVIEW', failed: 1, finishedAt },
+    });
+    expect(html).toContain('알림이 도착했는지 확인');
+    expect(html).toContain('자동으로 다시 보내지 않습니다');
+    expect(html).not.toContain('실행 완료');
+  });
 
   it('distinguishes waiting for release, held posts, and checks without a new notification', () => {
     const html = render({

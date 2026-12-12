@@ -12,7 +12,7 @@ import { REVIEW_FOLDER } from './family-worship-guide.js';
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
 import { directChild, FOLDER, PDF, SCHOOL_FOLDER, SCHOOL_CHECK, type SchoolIssue } from './sunday-school-materials.js';
 import { schoolDrive } from './sunday-school-publisher.js';
-import { hasPublishedMaterial, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials, type MaterialTarget as Target, type Notice } from './weekly-material-check.js';
+import { hasPublishedMaterial, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials, type MaterialTarget as Target, type Notice } from './weekly-material-check.js';
 
 const dayMs = 86400000;
 
@@ -91,16 +91,17 @@ async function notify(db: Firestore, target: Target, notices: Notice[]) {
   const receipts = db.collection('_weekly_material_alerts');
   const messages = new Map(notices.map(({ id, message }) => [id, message]));
   const refs = [...messages.keys()].map((id) => receipts.doc(id));
-  if ((await db.getAll(...refs)).every((doc) => doc.exists)) return 0;
+  const initial = inspectNoticeReceipts(await db.getAll(...refs));
+  if (!initial.pending.length) return { sent: 0, needsReview: initial.needsReview };
   const tokens = await getActiveTokensForUserIds([MCCHEYNE_AUTHOR_UID]);
   if (!tokens.length) throw Error('PASTOR_PUSH_NOT_REGISTERED');
   // Claim before contacting FCM. An uncertain delivery must not be blindly repeated.
-  const claimed = await db.runTransaction(async (tx) => {
-    const pending = (await tx.getAll(...refs)).filter((doc) => !doc.exists);
-    for (const doc of pending) tx.create(doc.ref, { status: 'sending', startedAt: FieldValue.serverTimestamp() });
-    return pending;
+  const { pending: claimed, needsReview } = await db.runTransaction(async (tx) => {
+    const state = inspectNoticeReceipts(await tx.getAll(...refs));
+    for (const doc of state.pending) tx.create(doc.ref, { status: 'sending', startedAt: FieldValue.serverTimestamp() });
+    return state;
   });
-  if (!claimed.length) return 0;
+  if (!claimed.length) return { sent: 0, needsReview };
   async function finish(status: 'sent' | 'needs_review') {
     const batch = db.batch();
     for (const doc of claimed) batch.update(doc.ref, {
@@ -117,10 +118,10 @@ async function notify(db: Firestore, target: Target, notices: Notice[]) {
     const sent = await sendMulticastInChunks(message, tokens);
     if (sent.failureCount || !sent.successCount) throw Error('DELIVERY_INCOMPLETE');
     await finish('sent');
-    return 1;
+    return { sent: 1, needsReview };
   } catch {
     await finish('needs_review');
-    throw Error('MATERIAL_PUSH_NEEDS_REVIEW');
+    return { sent: 0, needsReview: true };
   }
 }
 
@@ -131,6 +132,7 @@ export const weeklyMaterialMissingAlert = onSchedule({
 }, async (event) => {
   let failed = 0, pending = 0, sent = 0, success = 0;
   let reason: string | undefined;
+  let reviewWeek: string | undefined;
   let weekKey: string | undefined;
   try {
     applySyncConfiguration();
@@ -156,7 +158,13 @@ export const weeklyMaterialMissingAlert = onSchedule({
         if (notices.length) {
           pending += notices.length;
           reason ??= items.length ? (verifyPublished ? 'PUBLICATION_UNCONFIRMED' : 'MISSING_MATERIAL') : issues[0]?.code;
-          sent += await notify(db, target, notices);
+          const delivery = await notify(db, target, notices);
+          sent += delivery.sent;
+          if (delivery.needsReview) {
+            reviewWeek ??= week;
+            failed++;
+            continue;
+          }
         }
         success++;
         console.info('Weekly material check', kind, week, notices.length);
@@ -169,7 +177,8 @@ export const weeklyMaterialMissingAlert = onSchedule({
     failed++;
   }
   await recordAutomationStatus('missingAlert', {
-    weekKey, success, pending, failed, sent, reason: failed ? 'CHECK_FAILED' : reason,
+    weekKey: reviewWeek ?? weekKey, success, pending, failed, sent,
+    reason: reviewWeek ? 'MATERIAL_PUSH_NEEDS_REVIEW' : failed ? 'CHECK_FAILED' : reason,
     status: failed ? 'error' : pending ? 'pending' : success ? 'ok' : 'skipped',
   });
   if (failed) throw Error('MATERIAL_CHECK_INCOMPLETE');

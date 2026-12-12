@@ -17,6 +17,20 @@ export function sundayFromName(name: string) {
   return key;
 }
 
+export function currentGuideForWeek<T extends { id: string; name: string }>(files: T[], week: string, id: string): T {
+  const matches = files.filter(file => {
+    try {
+      return sundayFromName(file.name) === week;
+    } catch (error) {
+      if (!(error instanceof GuideHold)) throw error;
+      return false; // Invalid names are reported separately by the initial scan.
+    }
+  });
+  if (matches.length > 1) throw new GuideHold('MULTIPLE_PDFS_FOR_WEEK');
+  if (matches[0]?.id !== id) throw new GuideHold('SOURCE_CHANGED');
+  return matches[0];
+}
+
 export function hymnLink(description: string) {
   const link = normalizeHymnUrl(description);
   if (!link) throw new GuideHold('INVALID_HYMN_LINK');
