@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPreservationInventory, isElementaryPost, isSchoolTransitionPost } from './transition';
+import { buildPreservationInventory, isElementaryPost, isSchoolTransitionPost, preparationHold } from './transition';
 
 describe('preservation inventory', () => {
   const published = [
@@ -56,5 +56,24 @@ describe('bulk publish scope', () => {
     expect(isSchoolTransitionPost({ tabSlug: 'elementary_workbook' })).toBe(false);
     expect(isSchoolTransitionPost({ tabSlug: '' })).toBe(false);
     expect(isSchoolTransitionPost({})).toBe(false);
+  });
+});
+
+describe('school launch publication checks', () => {
+  const post = { tabSlug: 'family_worship', weekKey: '2027-01-03', scheduled: false };
+  it('blocks early, legacy, undated, and scheduled weekly materials', () => {
+    expect(preparationHold(post, '2027-01-02')).toBeTruthy();
+    expect(preparationHold(post, '2027-01-03')).toBeNull();
+    expect(preparationHold({ ...post, scheduled: true }, '2027-01-03')).toBeTruthy();
+    for (const weekKey of ['', '2026-12-27', '2027-01-02', '2027-02-30', 'invalid']) {
+      expect(preparationHold({ ...post, weekKey }, '2027-03-01')).toBeTruthy();
+    }
+  });
+  it('allows nonweekly event notices but excludes archives and other departments', () => {
+    for (const tabSlug of ['parent_guide', 'school_events']) {
+      expect(preparationHold({ ...post, tabSlug, weekKey: '' }, '2027-01-03')).toBeNull();
+    }
+    expect(isSchoolTransitionPost({ ...post, isArchived: true })).toBe(false);
+    expect(isSchoolTransitionPost({ ...post, nextGenerationDepartmentSlug: 'young-adults' })).toBe(false);
   });
 });

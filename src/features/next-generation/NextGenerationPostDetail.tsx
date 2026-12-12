@@ -32,6 +32,7 @@ import {
 } from '../../lib/attachments';
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
+import '../sunday-school/schoolTheme.css';
 import { SCHOOL_STUDENT_TAB_IDS } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
@@ -54,7 +55,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { role, loading: authLoading } = useAuth();
-  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected } = useNextGenerationAuth();
+  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected, isPastor } = useNextGenerationAuth();
   const isRestricted = hasDepartment(member, '학생');
   const schoolFlag = useSundaySchool2027Flag();
   const { tabs: cmsTabs, departments: cmsDepartments, topics: cmsTopics } = useNextGenerationCms();
@@ -217,12 +218,14 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
       includeTopic: supportsNextGenerationTopic(postTabSlug),
     }
   );
+  const fromSchool = backPath.split('?')[0] === NEXT_GENERATION_PATH + '/school';
+  const schoolMode = postDepartmentSlug === 'elementary' && (schoolFlag.enabled || (isPastor && fromSchool));
   const attachments = getPostAttachments(post);
   const inlinePreviewAttachments = getInlinePreviewAttachments(attachments);
   const youtubeVideoId = getPostYouTubeVideoId(post);
 
   return (
-    <main className="bg-sky-50 py-10">
+    <main className={schoolMode ? 'school-theme py-8 text-emerald-950' : 'bg-sky-50 py-10'}>
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button

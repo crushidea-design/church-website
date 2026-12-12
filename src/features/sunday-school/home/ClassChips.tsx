@@ -16,13 +16,13 @@ export default function ClassChips({
   const selected = visible.find((item) => item.id === value);
   const chipClass = (active: boolean, id?: string) => {
     const color = (id ? classColor(id) : undefined) ?? DEFAULT_CLASS_STYLE;
-    return `shrink-0 px-3 py-2.5 text-sm font-black transition min-h-[44px] ${active ? color.active : color.idle}`;
+    return `min-w-11 rounded-lg px-1.5 py-2.5 text-[13px] sm:px-4 sm:text-sm font-black transition min-h-[44px] ${active ? color.active : color.idle}`;
   };
 
   return (
-    <section className="bg-white pt-6">
+    <section className="bg-white pt-4">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div className="flex gap-2 overflow-x-auto border-b border-[#DADFDD]" role="group" aria-label="반 선택" data-next-tour="school-classes">
+        <div className="flex flex-wrap items-center justify-between gap-0.5 sm:justify-start sm:gap-2" role="group" aria-label="반 선택" data-next-tour="school-classes">
           <button type="button" onClick={() => onChange('all')} className={chipClass(value === 'all')} aria-pressed={value === 'all'}>
             전체
           </button>
@@ -39,7 +39,7 @@ export default function ClassChips({
           ))}
         </div>
         {selected && (
-          <div className="mt-3 border border-[#DADFDD] bg-white p-5">
+          <div className="mt-3 rounded-xl border border-emerald-100 bg-white px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-black text-emerald-950">{selected.name}</h2>
               <span className="text-sm font-bold text-slate-600">{selected.ageRule}</span>
@@ -49,11 +49,11 @@ export default function ClassChips({
                 </span>
               )}
             </div>
-            <p className="mt-3 text-base font-bold leading-7 text-emerald-950">
+            <p className="mt-1 text-sm font-bold leading-6 text-emerald-950 sm:mt-0">
               {selected.verseText}
               <span className="ml-2 text-sm text-slate-600">({selected.verseRef})</span>
             </p>
-            <p className="mt-2 text-sm font-bold text-slate-600">장소: {selected.room}</p>
+            <p className="mt-1 text-sm font-bold text-slate-600 sm:mt-0">장소 · {selected.room}</p>
           </div>
         )}
       </div>

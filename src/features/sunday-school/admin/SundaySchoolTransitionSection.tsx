@@ -1,26 +1,26 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useAuth } from '../../../lib/auth';
+import SundaySchoolPrivatePostsSection from './SundaySchoolPrivatePostsSection';
 import {
   fetchPostsForInventory,
-  fetchUnpublishedPreparationPosts,
-  publishPreparationPosts,
   setSundaySchool2027Flag,
 } from '../api';
-import type { PreparationPostSummary, SundaySchoolCatalog } from '../api';
+import type { SundaySchoolCatalog } from '../api';
 import { useSundaySchool2027Flag } from '../flags';
 import { useNextGenerationCms } from '../../../lib/nextGenerationCms';
 import { getNextGenerationTopicLabel } from '../../../lib/nextGenerationTopics';
-import { buildPreservationInventory, hasPosts, isSchoolTransitionPost } from './transition';
+import { buildPreservationInventory, hasPosts } from './transition';
 import type { PreservationInventory } from './transition';
 import { cardClass, dangerButtonClass, primaryButtonClass, subtleButtonClass } from './ui';
 
 const CHECKLIST = [
   '1. 백업: Firestore 내보내기를 먼저 해 둡니다.',
   '2. 보존 점검: 아래 "점검하기"로 탭별·주제별 게시물 수를 확인합니다.',
-  '3. 비공개 준비 자료를 모두 공개합니다.',
+  '3. 주차와 자료를 대조한 뒤 승인한 글만 선택해 공개합니다.',
   '4. 주일학교 화면을 켭니다.',
   '5. 모바일에서 메뉴, 주일학교 홈, 이용 안내를 확인합니다.',
-  '되돌리기: "주일학교 화면 끄기"만 누르면 기존 유초등부 화면으로 돌아갑니다. 자료는 지워지지 않습니다.',
+  '6. 되돌릴 때는 화면을 끄고 아래 공개 기록에서 해당 글을 다시 비공개로 바꿉니다.',
 ];
 
 function errorMessage(error: unknown, fallback: string) {
@@ -33,30 +33,11 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
   const flag = useSundaySchool2027Flag();
   const { tabs, topics } = useNextGenerationCms();
 
-  const [privatePosts, setPrivatePosts] = useState<PreparationPostSummary[] | null>(null);
-  const [privateError, setPrivateError] = useState<string | null>(null);
+  const { user, role } = useAuth();
   const [inventory, setInventory] = useState<PreservationInventory | null>(null);
   const [inventoryNote, setInventoryNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<'inventory' | 'publish' | 'flag' | null>(null);
   const [result, setResult] = useState<string | null>(null);
-
-  const loadPrivate = useCallback(async () => {
-    setPrivateError(null);
-    try {
-      setPrivatePosts(await fetchUnpublishedPreparationPosts());
-    } catch (error) {
-      console.error('Failed to load unpublished posts', error);
-      setPrivateError('비공개 자료 수를 불러오지 못했습니다.');
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadPrivate();
-  }, [loadPrivate]);
-
-  // Only Sunday-school material is bulk-published; other private next-generation posts stay untouched.
-  const schoolPosts = useMemo(() => (privatePosts ?? []).filter(isSchoolTransitionPost), [privatePosts]);
-  const excludedCount = privatePosts ? privatePosts.length - schoolPosts.length : 0;
 
   const tabName = (id: string) => tabs.find((tab) => (tab.slug || tab.id) === id)?.name ?? id;
 
@@ -76,28 +57,10 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
     }
   };
 
-  const handlePublish = async () => {
-    if (schoolPosts.length === 0) return;
-    if (!window.confirm(`비공개 주일학교 준비 자료 ${schoolPosts.length}건을 모두 공개합니다. 공개하면 성도 화면의 자료실에서 바로 보일 수 있습니다. 진행할까요?`)) return;
-    setBusy('publish');
-    setResult(null);
-    try {
-      const outcome = await publishPreparationPosts(schoolPosts.map((post) => post.id));
-      setResult(
-        outcome.failed.length === 0
-          ? `${outcome.published}건을 공개했습니다.`
-          : `${outcome.published}건을 공개했고 ${outcome.failed.length}건은 실패했습니다. 권한을 확인하고 다시 시도해 주세요.`,
-      );
-      await loadPrivate();
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const handleFlag = async (enabled: boolean) => {
     const message = enabled
       ? '주일학교 화면을 켭니다. 성도에게 보이는 메뉴가 "주일학교"로 바뀌고, /next/elementary 주소는 새 주일학교 화면으로 이동합니다. 진행할까요?'
-      : '주일학교 화면을 끕니다. 메뉴와 화면이 기존 유초등부로 돌아갑니다. 자료는 지워지지 않습니다. 진행할까요?';
+      : '주일학교 화면을 끕니다. 메뉴와 화면이 기존 유초등부로 돌아갑니다. 공개한 자료는 계속 공개됩니다. 진행할까요?';
     if (!window.confirm(message)) return;
     setBusy('flag');
     setResult(null);
@@ -127,7 +90,7 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
       </p>
 
       <h4 className="mt-4 text-sm font-bold text-wood-800">상태</h4>
-      <ul className="mt-2 grid gap-2 md:grid-cols-4">
+      <ul className="mt-2 grid gap-2 md:grid-cols-3">
         <li className="flex items-center justify-between rounded-lg border border-wood-200 px-3 py-2 text-sm">
           <span className="font-bold text-wood-800">주일학교 화면</span>
           {flag.loading ? (
@@ -137,13 +100,6 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
           ) : (
             <span className="rounded-full bg-wood-100 px-2 py-0.5 text-xs font-bold text-wood-700">꺼짐</span>
           )}
-        </li>
-        <li className="flex items-center justify-between rounded-lg border border-wood-200 px-3 py-2 text-sm">
-          <span className="font-bold text-wood-800">비공개 준비 자료</span>
-          <span className="text-xs font-bold text-wood-700">
-            {privateError ?? (privatePosts ? `${schoolPosts.length}건` : '확인 중...')}
-            {privatePosts && excludedCount > 0 && ` (다른 비공개 ${excludedCount}건 제외)`}
-          </span>
         </li>
         <li className="flex items-center justify-between rounded-lg border border-wood-200 px-3 py-2 text-sm">
           <span className="font-bold text-wood-800">진도표</span>
@@ -221,24 +177,21 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {excludedCount > 0 && (
-        <p className="mt-2 text-xs font-bold text-wood-500">
-          주일학교 자료가 아닌 비공개 글 {excludedCount}건(예: 청년부)은 공개 대상에서 제외됩니다.
-        </p>
+      {role === 'admin' && user && (
+        <SundaySchoolPrivatePostsSection
+          key={user.uid}
+          uid={user.uid}
+          disabled={busy !== null}
+          onBusyChange={(value) => setBusy(value ? 'publish' : null)}
+          onUpdate={() => { setInventory(null); setInventoryNote(null); setResult(null); }}
+        />
       )}
+      <h4 className="mt-5 text-sm font-bold text-wood-800">성도용 화면 전환</h4>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button
           type="button"
           className={primaryButtonClass}
-          disabled={busy !== null || schoolPosts.length === 0}
-          onClick={() => void handlePublish()}
-        >
-          {busy === 'publish' ? <Loader2 size={12} className="inline animate-spin" /> : null} 비공개 준비 자료 모두 공개
-        </button>
-        <button
-          type="button"
-          className={primaryButtonClass}
-          disabled={busy !== null || flag.loading || flag.enabled}
+          disabled={role !== 'admin' || busy !== null || flag.loading || flag.enabled}
           onClick={() => void handleFlag(true)}
         >
           주일학교 화면 켜기
@@ -246,14 +199,14 @@ export default function SundaySchoolTransitionSection({ catalog }: { catalog: Su
         <button
           type="button"
           className={dangerButtonClass}
-          disabled={busy !== null || flag.loading || !flag.enabled}
+          disabled={role !== 'admin' || busy !== null || flag.loading || !flag.enabled}
           onClick={() => void handleFlag(false)}
         >
           주일학교 화면 끄기
         </button>
       </div>
       <p className="mt-2 text-xs font-bold text-wood-500">
-        화면 켜기·끄기는 사이트 관리자 계정만 할 수 있습니다. 권한이 없으면 오류 메시지가 표시됩니다. 일괄 공개는 최근 100건씩 처리하므로 남은 자료가 있으면 한 번 더 눌러 주세요.
+        화면을 꺼도 공개한 글은 자료실에 남습니다. 공개 기록에서 글별로 비공개 전환 여부를 확인하세요.
       </p>
       {result && <p className="mt-2 text-xs font-bold text-wood-800">{result}</p>}
     </div>

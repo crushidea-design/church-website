@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SCHOOL_CURRICULUM as curriculum, DEFAULT_SCHOOL_TERMS as terms } from '../seedData';
 import { getSchoolWeekStatus } from '../schedule';
-import { describeSchoolWeek, getAdminDepartmentTopics, getSuggestedTopicId } from './uploadHelpers';
+import { describeSchoolWeek, getAdminDepartmentTopics, getSuggestedTopicId, uploadTopicOptions } from './uploadHelpers';
 
 const status = (sundayKey: string) => getSchoolWeekStatus({ terms, curriculum, sundayKey });
 
@@ -44,5 +44,28 @@ describe('getSuggestedTopicId', () => {
     expect(getSuggestedTopicId(status('2027-02-28'), ['ten-commandments'])).toBeNull();
     expect(getSuggestedTopicId(status('2027-02-07'), ['heidelberg-ld-06'])).toBeNull();
     expect(getSuggestedTopicId(status('2027-01-03'), ['heidelberg-ld-06'])).toBeNull();
+  });
+});
+
+describe('uploadTopicOptions', () => {
+  const topics = [
+    { id: 'ten-commandments', name: '십계명', keywords: [] },
+    { id: 'heidelberg-ld-01', name: '하이델베르크 제1주일', keywords: [] },
+  ];
+  it('defaults the opening to 기타, switches to the scheduled lesson and resets for non-lesson weeks', () => {
+    const options = uploadTopicOptions(topics, 'elementary', '2027-01-03');
+    const ids = options.map(topic => topic.id);
+    expect(ids[0]).toBe('unassigned');
+    expect(getSuggestedTopicId(status('2027-01-03'), ids)).toBe('unassigned');
+    expect(getSuggestedTopicId(status('2027-01-10'), ids)).toBe('heidelberg-ld-01');
+    for (const date of ['2027-06-20', '2027-06-27', '2027-07-04']) {
+      expect(getSuggestedTopicId(status(date), ids)).toBe('unassigned');
+    }
+    expect(uploadTopicOptions(options, 'elementary', '2027-01-10')).toEqual(options);
+  });
+  it('preserves legacy topics, non-weekly and young adult uploads', () => {
+    expect(uploadTopicOptions(topics, 'elementary', '2026-12-27')).toBe(topics);
+    expect(uploadTopicOptions(topics, 'elementary')).toBe(topics);
+    expect(uploadTopicOptions(topics, 'young-adults', '2027-01-03')).toBe(topics);
   });
 });

@@ -1,16 +1,14 @@
 // "올해 성경 읽기" on /next/school: shown to signed-in students and parents who
 // have 세움·디딤 children; nothing for guests or anyone else.
-import React, { useMemo } from 'react';
+import React from 'react';
 import { useNextGenerationAuth } from '../../../lib/nextGenerationAuth';
-import { toLocalDateKey } from '../../../lib/nextGenerationResources';
-import { useJourneyChildren } from '../journey/useJourneyChildren';
+import type { JourneyViewer } from '../journey/useJourneyChildren';
 import ReadingChildCard from './ReadingChildCard';
 import { isReadingClass } from './reading';
 
-export default function ReadingPanel() {
+export default function ReadingPanel({ viewer, todayKey }: { viewer: JourneyViewer; todayKey: string }) {
   const { user, loading, isMember } = useNextGenerationAuth();
-  const { children } = useJourneyChildren();
-  const todayKey = useMemo(() => toLocalDateKey(new Date()), []);
+  const { children } = viewer;
 
   if (loading || !user || !isMember) return null;
   const readers = children.filter((child) => isReadingClass(child.classId));
@@ -36,7 +34,7 @@ export default function ReadingPanel() {
       </p>
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         {readers.map((child) => (
-          <ReadingChildCard key={child.uid} child={child} todayKey={todayKey} uid={user.uid} />
+          <ReadingChildCard key={todayKey.slice(0, 4) + child.uid} child={child} todayKey={todayKey} uid={user.uid} />
         ))}
       </div>
       <p className="mt-3 text-xs text-slate-500">우리 가정의 기록만 보입니다. 함께 걸어 주셔서 감사합니다.</p>

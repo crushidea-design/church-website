@@ -65,8 +65,8 @@ export default function NextGenerationHighlightBand({
                 type="button"
                 onClick={() => toggle(entry.id)}
                 aria-expanded={isActive}
-                className={`flex items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left shadow-sm transition hover:shadow ${
-                  isActive ? activeRing : 'border-slate-200'
+                className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left shadow-sm transition hover:shadow ${
+                  isActive ? activeRing : 'border-slate-200 bg-white'
                 }`}
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-emerald-700 sm:h-10 sm:w-10">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getWeeklyTabIds, groupWeeklyMaterials, parseClassFilter } from './weeklyMaterials';
+import { currentWeekLinks, preferredClass, getWeeklyTabIds, groupWeeklyMaterials, parseClassFilter } from './weeklyMaterials';
 
 const post = (id: string, tab: string, week?: string) => ({ id, nextGenerationTabSlug: tab, nextGenerationWeekKey: week });
 
@@ -55,5 +55,31 @@ describe('weeklyMaterials', () => {
     });
     expect(groups.map((g) => g.tabId)).toEqual(['elementary_script', 'workbook_seum']);
     expect(groups[1].posts).toHaveLength(1);
+  });
+});
+
+describe('personal school shortcuts', () => {
+  it('honors explicit all and avoids choosing between siblings', () => {
+    const classes = ['seed', 'jaram', 'seum'];
+    expect(preferredClass(null, ['seum'], classes)).toBe('seum');
+    expect(preferredClass('all', ['seum'], classes)).toBe('all');
+    expect(preferredClass(null, ['seum', 'jaram'], classes)).toBe('all');
+    expect(preferredClass(null, ['didim'], classes)).toBe('all');
+  });
+
+  it('links only the correct Sunday, class and permitted published material', () => {
+    const sundayKey = '2027-01-03';
+    const posts = [
+      { ...post('next','family_worship','2027-01-10'),isPublished:true },
+      { ...post('draft','family_worship',sundayKey),isPublished:false },
+      { ...post('published','family_worship',sundayKey),isPublished:true },
+      { ...post('lesson','workbook_seum',sundayKey),isPublished:true },
+    ];
+    const groups = (allowedTabIds?: string[]) => groupWeeklyMaterials({posts, sundayKey, classFilter:'seum', allowedTabIds});
+    expect(currentWeekLinks(groups(), 'all').worship).toBe('/next/post/published');
+    const student = currentWeekLinks(groups(['workbook_seum']), 'seum');
+    expect(student.worship).toBeUndefined();
+    expect(student.workbook).toBe('/next/post/lesson');
+    expect(currentWeekLinks(groups(),'didim').workbook).toBeUndefined();
   });
 });
