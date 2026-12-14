@@ -1,7 +1,10 @@
 import { normalizeHymnUrl } from './hymn-url.js';
+import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 
 export const REVIEW_FOLDER = '1PjlikLn1b_D0ChYhCDOmcavUGrqIr2f4';
 export const PDF_LIMIT = 20 * 1024 * 1024;
+export const FAMILY_CHECK = '_family_worship_checks/latest';
+export type FamilyIssue = { week: string | null; code: string };
 
 export class GuideHold extends Error {}
 
@@ -32,7 +35,26 @@ export function currentGuideForWeek<T extends { id: string; name: string }>(file
 }
 
 export function hymnLink(description: string) {
-  const link = normalizeHymnUrl(description);
+  let text = description;
+  const anchors: string[] = [];
+  if (/<[a-z]/i.test(description)) {
+    text = '';
+    function visit(node: DefaultTreeAdapterMap['childNode']) {
+      if ('value' in node) { text += node.value; return; }
+      if (!('tagName' in node)) return;
+      if (!['a', 'br', 'p', 'span', 'div', 'b', 'strong', 'font'].includes(node.tagName))
+        throw new GuideHold('INVALID_HYMN_LINK');
+      if (node.tagName === 'a') anchors.push(node.attrs.find(a => a.name === 'href')?.value || '');
+      if (['br', 'div', 'p'].includes(node.tagName)) text += '\n';
+      node.childNodes.forEach(visit);
+    }
+    parseFragment(description).childNodes.forEach(visit);
+  }
+  text = text.replace(/[\u200B\uFEFF]/g, '').trim();
+  if ((text.match(/https?:\/\//gi) || []).length !== 1 || anchors.length > 1)
+    throw new GuideHold('INVALID_HYMN_LINK');
+  const link = normalizeHymnUrl(text);
+  if (anchors.length && normalizeHymnUrl(anchors[0]) !== link) throw new GuideHold('INVALID_HYMN_LINK');
   if (!link) throw new GuideHold('INVALID_HYMN_LINK');
   return link;
 }
