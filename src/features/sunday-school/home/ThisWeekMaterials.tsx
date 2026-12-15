@@ -55,7 +55,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
   return (
     <section className="mx-auto max-w-7xl px-4 pt-5 pb-6 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="school-week" className="text-xl font-black tracking-tight text-emerald-950 sm:text-2xl">이번 주 자료</h2>
+        <h2 id="school-week" className="text-xl font-black tracking-tight text-emerald-950 sm:text-2xl">이번 주 강의자료</h2>
         {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={18} aria-hidden="true" />출석과 약속</Link>}
       </div>
       {loading ? (
@@ -66,6 +66,25 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
         </div>
       ) : (
         <>
+          {rest.length > 0 && (
+            <div className={`my-4 grid gap-3 sm:grid-cols-2 ${rest.length === 4 ? 'xl:grid-cols-4' : rest.length >= 3 ? 'xl:grid-cols-3' : ''}`}>
+              {rest.map(group => (
+                <div key={group.tabId} className="rounded-xl border border-emerald-100 bg-white px-4 py-3">
+                  <h3 className="text-sm font-bold text-emerald-700">{group.name}</h3>
+                  <ul>{group.posts.map(post => (
+                    <li key={post.id}>
+                      <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)} state={state}
+                        className="flex min-h-11 flex-wrap items-center gap-2 py-1 font-bold text-emerald-950 hover:underline">
+                        <span className="line-clamp-2">{post.title || group.name}</span>
+                        {post.isPublished === false && <UnpublishedBadge />}
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                      </Link>
+                    </li>
+                  ))}</ul>
+                </div>
+              ))}
+            </div>
+          )}
           {(family || featured) && (
             <div className="flex flex-wrap items-center gap-3 py-4">
               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><BookOpen size={23} aria-hidden="true" /></span>
@@ -106,25 +125,6 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
           </div>
         </details>
       ))}
-      {!loading && !error && rest.length > 0 && (
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {rest.map(group => (
-            <div key={group.tabId} className="rounded-xl border border-emerald-100 bg-white px-4 py-3">
-              <h3 className="text-sm font-bold text-emerald-700">{group.name}</h3>
-              <ul>{group.posts.map(post => (
-                <li key={post.id}>
-                  <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)} state={state}
-                    className="flex min-h-11 flex-wrap items-center gap-2 py-1 font-bold text-emerald-950 hover:underline">
-                    <span className="line-clamp-2">{post.title || group.name}</span>
-                    {post.isPublished === false && <UnpublishedBadge />}
-                    <ArrowUpRight size={16} aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}</ul>
-            </div>
-          ))}
-        </div>
-      )}
       {guest && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-600">
         <Lock size={16} aria-hidden="true" />{guestMessage}
         <Link className={secondary} to="/next/school/intro#school-schedule">시간과 장소</Link>

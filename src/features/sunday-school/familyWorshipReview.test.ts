@@ -47,7 +47,7 @@ describe('weekly school upload conflicts', () => {
     expect(getDocsFromServer).toHaveBeenCalledOnce();
     expect(matches.map(m => m.id)).toEqual(['a', 'b', 'c']);
     const message = existingMaterialMessage(week, matches);
-    expect(message).toContain('공통 강해 원고 (공개)');
+    expect(message).toContain('수업원고 (공개)');
     expect(message).toContain('세움반 공과 (비공개)');
     expect(message).toContain('예배를 잇는 가정 (보관)');
     expect(message).not.toContain('자람반');

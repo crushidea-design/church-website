@@ -1,4 +1,4 @@
-import { Sprout } from 'lucide-react';
+import childrenReading from './assets/children-reading.webp';
 import type { SchoolIdentity } from '../identity';
 import type { WeekHeroModel } from './weekHero';
 
@@ -18,12 +18,8 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
     : model.tone === 'holiday' ? '휴강' : model.tone === 'vacation' ? '방학' : '이번 주일';
   return (
     <section className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6 lg:px-8">
-      <div className="relative isolate overflow-hidden rounded-2xl bg-emerald-50">
-        <div className="school-landscape" aria-hidden="true">
-          <span className="school-sun" />
-          <Sprout className="school-sprout" strokeWidth={2.4} />
-        </div>
-        <div className="relative z-10 max-w-[79%] py-5 pl-4 sm:max-w-[69%] sm:py-8 sm:pl-8 lg:py-10">
+      <div className="grid items-center overflow-hidden rounded-2xl bg-emerald-50 sm:grid-cols-[minmax(0,1fr)_40%]">
+        <div className="px-4 pt-5 pb-2 sm:py-8 sm:pr-2 sm:pl-6 lg:py-10 lg:pl-8">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-bold text-emerald-950 sm:text-sm">
             <span className="rounded-lg bg-amber-400 px-2.5 py-1 font-black text-amber-900">{tag}</span>
             <time dateTime={sundayKey}>{formatDate.format(new Date(sundayKey + 'T12:00:00+09:00'))}</time>
@@ -42,6 +38,13 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
           )}
           {model.eventLine && <p className="mt-2 text-sm font-bold text-emerald-800">지난 일정 · {model.eventLine}</p>}
         </div>
+        <img
+          src={childrenReading}
+          alt=""
+          width={1120}
+          height={448}
+          className="pointer-events-none h-auto w-[72%] max-w-72 justify-self-center sm:mr-3 sm:w-[96%] sm:max-w-none sm:justify-self-end"
+        />
       </div>
     </section>
   );

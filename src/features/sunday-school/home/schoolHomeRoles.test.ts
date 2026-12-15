@@ -9,7 +9,7 @@ import { WEEKLY_TAB_NAMES } from './weeklyMaterials';
 // Render the actual school page, its weekly shortcuts, class selector, library and
 // highlight band. Replace data sources and child panels that subscribe to Firestore.
 const example = vi.hoisted(() => ({
-  role: '학부모', groupId: 'seum', approved: true, sunday: '2027-01-10', waiting: false,
+  role: '학부모', groupId: 'seum', sibling: '', approved: true, sunday: '2027-01-10', waiting: false,
 }));
 vi.mock('../../../lib/auth', () => ({ useAuth: () => ({ role: 'regular', loading: false }) }));
 vi.mock('../../../lib/nextGenerationAuth', () => ({
@@ -19,9 +19,9 @@ vi.mock('../../../lib/nextGenerationAuth', () => ({
     member: example.role ? {
       department: example.role, role: example.approved ? 'member' : 'pending',
       groupId: example.role === '학생' ? example.groupId : undefined,
-      groupIds: example.role === '교사' ? ['seum'] : [],
+      groupIds: example.role === '교사' ? [example.groupId] : [],
     } : null,
-    hasAccess: example.approved, isMember: example.approved, isPastor: false, loading: false,
+    hasAccess: example.approved, isMember: example.approved && example.role !== '교역자', isPastor: example.role === '교역자', loading: false,
   }),
 }));
 vi.mock('../../../lib/nextGenerationCms', () => ({ useNextGenerationTopics: () => [] }));
@@ -36,7 +36,9 @@ vi.mock('./useSchoolDay', () => ({ useSchoolDay: () => ({ sunday: example.sunday
 vi.mock('../journey/useJourneyChildren', () => ({
   useJourneyChildren: () => {
     const children = example.approved && ['학부모', '학생'].includes(example.role)
-      ? [{ uid: 'test', name: '예시', classId: example.groupId, viewer: example.role === '학생' ? 'student' : 'parent' }]
+      ? [example.groupId, example.sibling].filter(Boolean).map(classId => ({
+        uid: classId, name: '예시', classId, viewer: example.role === '학생' ? 'student' : 'parent',
+      }))
       : [];
     return { children, empty: !children.length };
   },
@@ -59,7 +61,7 @@ vi.mock('../reading/ReadingPanel', () => ({ default: () => null }));
 vi.mock('../../word-fruit/FamilyWorshipSharePanel', () => ({ default: () => '가정 이야기 작성 양식' }));
 vi.mock('../../../pages/NextGenerationQA', () => ({ default: () => '질문 작성' }));
 
-const tabs = Object.entries({ ...WEEKLY_TAB_NAMES, elementary_guide: '교사용 공과 가이드', school_events: '수련회' })
+const tabs = Object.entries({ ...WEEKLY_TAB_NAMES, elementary_guide: '교사용 공과 가이드', parent_guide: '부모 안내', school_events: '수련회' })
   .map(([id, name]) => ({ id, name, slug: id, description: '', icon: () => null, departmentSlug: 'elementary' }));
 
 function renderHome(search = '') {
@@ -69,7 +71,57 @@ function renderHome(search = '') {
 
 describe('2027 school home by viewer', () => {
   beforeEach(() => {
-    Object.assign(example, { role: '학부모', groupId: 'seum', approved: true, sunday: '2027-01-10', waiting: false });
+    Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', approved: true, sunday: '2027-01-10', waiting: false });
+  });
+
+  it.each(['학부모', '교사', '교역자'])('groups this Sunday’s four lessons and preserves the worship link for %s', role => {
+    example.role = role;
+    const html = renderHome('?class=seum&resource=class_workbooks');
+    const weekly = html.split('id="school-week"')[1].split('</section>')[0];
+    expect(weekly).toContain('이번 주 강의자료');
+    for (const tab of ['elementary_script', 'workbook_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+      expect(weekly).toContain('/next/post/2027-01-10-' + tab);
+    }
+    expect(weekly).not.toContain('/next/post/2027-01-03-');
+    expect(weekly).not.toContain('workbook_didim');
+    const library = html.split('id="school-library"')[1];
+    const bar = library.split('data-next-tour="resource-tabs"')[1].split('</div>')[0];
+    expect(bar).toContain('수업원고');
+    expect(bar.match(/반별공과/g)).toHaveLength(1);
+    expect(bar).not.toMatch(/부모 안내|씨앗반|자람반|세움반|디딤반/);
+    expect(library).toContain('/next/post/2027-01-03-workbook_seum');
+    expect(library).not.toContain('workbook_didim');
+    expect(library.includes('공과 반 선택')).toBe(role === '교역자');
+  });
+
+  it.each(['학부모', '교사'])('filters both lists by verified classes for %s, including old links', role => {
+    example.role = role;
+    const html = renderHome('?class=all&resource=workbook_didim');
+    expect(html).toContain('이 계정에서 열 수 없는 자료입니다');
+    expect(html).toContain('/next/post/2027-01-10-workbook_seum');
+    expect(html).not.toMatch(/post[^"]*workbook_(didim|jaram)/);
+    example.groupId = '';
+    const unassigned = renderHome('?class=didim&resource=class_workbooks');
+    expect(unassigned).not.toContain('반별공과');
+    expect(unassigned).not.toMatch(/post[^"]*workbook_/);
+  });
+
+  it('offers only linked sibling classes and preserves valid legacy links', () => {
+    example.sibling = 'jaram';
+    for (const query of ['?class=jaram&resource=class_workbooks', '?resource=workbook_jaram']) {
+      const library = renderHome(query).split('id="school-library"')[1];
+      expect(library).toContain('공과 반 선택');
+      expect(library).toContain('세움반');
+      expect(library).not.toContain('디딤반');
+      expect(library).toContain('/next/post/2027-01-10-workbook_jaram');
+      expect(library).not.toContain('/next/post/2027-01-10-workbook_seum');
+    }
+  });
+
+  it.each(['parent_guide', 'seed_songs_stories'])('opens the first available tab for retired bookmark %s', resource => {
+    const library = renderHome('?resource=' + resource).split('id="school-library"')[1];
+    expect(library).toContain('수업원고');
+    expect(library).not.toMatch(/자료 이용 안내|부모 안내|씨앗반 찬송/);
   });
 
   it('offers parents the current Sunday guide, journey, and optional family sharing', () => {
@@ -110,7 +162,7 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('1월 11일부터');
   });
 
-  it.each([['seum', 'didim'], ['didim', 'seum']])('keeps %s students in their assigned class despite a conflicting URL', (own, other) => {
+  it.each([['jaram', 'seum'], ['seum', 'didim'], ['didim', 'seum']])('keeps %s students in their assigned class despite a conflicting URL', (own, other) => {
     example.role = '학생';
     example.groupId = own;
     const html = renderHome('?class=' + other + '&resource=workbook_' + other + '&highlight=family-worship');
@@ -122,7 +174,9 @@ describe('2027 school home by viewer', () => {
     expect(html).not.toContain('/next/post/2027-01-10-workbook_' + other);
     expect(html).not.toContain('가정 이야기 작성 양식');
     expect(html).not.toContain('가정예배지');
-    expect(html).not.toContain('교사용 공과 가이드');
+    expect(html).not.toContain('공과 가이드');
+    expect(html).not.toContain('/next/post/2027-01-10-elementary_guide');
+    expect(html).toContain('/next/post/2027-01-10-elementary_script');
     expect(html).not.toContain('/next/post/2027-01-10-family_column');
     expect(html).toContain('이 계정에서 열 수 없는 자료입니다');
     expect(html).not.toContain('출석과 약속');
@@ -163,6 +217,8 @@ describe('2027 school home by viewer', () => {
     expect(html).not.toContain('출석과 약속');
     expect(html).not.toContain('/next/post/2027-01-10-family_worship');
     expect(html).not.toContain('예배지 열기');
+    expect(html).not.toContain('/next/post/2027-01-10-elementary_guide');
+    expect(html).not.toContain('/next/post/2027-01-10-workbook_');
     if (role === '학생') {
       expect(html).not.toContain('/next/post/2027-01-10-workbook_');
       expect(html).not.toContain('/next/post/2027-01-10-family_column');

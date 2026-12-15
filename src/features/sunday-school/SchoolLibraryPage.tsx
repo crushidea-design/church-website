@@ -32,17 +32,21 @@ import SchoolWeekHero from './home/SchoolWeekHero';
 import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
 import { useSchoolDay } from './home/useSchoolDay';
 import { useJourneyChildren } from './journey/useJourneyChildren';
-import { canUseClassScreen, sundayKeyFromDateParam } from './classScreen';
+import { canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
 import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
+  isWorkbook,
+  libraryNavigation,
+  WORKBOOK_RESOURCE,
   schoolStudentTabIds,
   buildTopicChips,
   getSchoolTopics,
   selectSchoolLibraryTabs,
 } from './home/libraryTabs';
 import {
+  CLASS_TAB_IDS,
   GUEST_WEEKLY_TAB_IDS,
   getWeeklyTabIds,
   groupWeeklyMaterials,
@@ -99,50 +103,56 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
 
   // ---- class chips ----
   const classes = isRestricted ? catalog.classes.filter(item => item.id === assignedClass && item.isVisible) : catalog.classes;
+  const visibleClasses = classes.filter(item => item.isVisible);
+  const myClasses = [
+    ...viewer.children.map(child => child.classId),
+    ...manageableClassIds(false, teacher && isMember ? member?.groupIds : undefined),
+  ];
   const classFilter = isRestricted ? (classes[0]?.id ?? 'all')
-    : preferredClass(searchParams.get('class'), viewer.children.map(child => child.classId),
-      classes.filter(item => item.isVisible).map(item => item.id));
+    : preferredClass(searchParams.get('class'), myClasses, visibleClasses.map(item => item.id));
   const setClassFilter = (next: string) => {
     const params = new URLSearchParams(searchParams);
     params.set('class', next);
+    const resource = params.get('resource');
+    if (resource && (resource === WORKBOOK_RESOURCE || isWorkbook(resource))) {
+      params.set('resource', WORKBOOK_RESOURCE);
+      params.delete('topic');
+    }
     setSearchParams(params, { replace: true });
   };
 
   // ---- library tabs ----
   const schoolTabs = useMemo(() => selectSchoolLibraryTabs(tabs), [tabs]);
-  const allowedTabs = useMemo(
-    () => studentTabs ? schoolTabs.filter(tab => studentTabs.includes(tab.id)) : schoolTabs,
-    [studentTabs, schoolTabs],
+  const workbookIds = visibleClasses
+    .filter(item => isPastor || isAdmin || (isMember && (isRestricted
+      ? item.id === assignedClass : myClasses.includes(item.id))))
+    .map(item => CLASS_TAB_IDS[item.id]);
+  const roleTabs = schoolTabs.filter(tab => {
+    if (studentTabs && !studentTabs.includes(tab.id)) return false;
+    if (isWorkbook(tab.id)) return workbookIds.includes(tab.id);
+    if (tab.id === 'elementary_guide') return teacher || isAdmin || (isMember && hasDepartment(member, '학부모'));
+    return true;
+  });
+  const { visible: allowedTabs, workbooks, activeTab, unavailable } = libraryNavigation(
+    roleTabs, searchParams.get('resource'), classFilter === 'all' ? undefined : CLASS_TAB_IDS[classFilter],
   );
-  const guestTabId = schoolTabs.find((tab) => tab.isGuestOpen)?.id;
-  const requestedResource = searchParams.get('resource');
-  const requestedTab = allowedTabs.find(tab => tab.id === requestedResource);
-  const unavailable = !!requestedResource && !requestedTab;
-  const activeTab = requestedTab ?? allowedTabs[0];
+  const guestTabId = allowedTabs.find(tab => tab.isGuestOpen)?.id;
   const isActiveLocked = unavailable || (isGuest && !!activeTab && activeTab.id !== guestTabId);
 
-  // ---- posts (one fetch serves the weekly section and the tab list) ----
-  const weeklyAllowed = useMemo(() => {
-    if (!isGuest) return studentTabs ?? undefined;
-    return studentTabs ? GUEST_WEEKLY_TAB_IDS.filter(id => studentTabs.includes(id)) : GUEST_WEEKLY_TAB_IDS;
-  }, [isGuest, studentTabs]);
-  const fetchTabIds = useMemo(() => Array.from(new Set([
+  // Both lists share the same role filter. Selecting a class never grants a workbook.
+  const weeklyAllowed = getWeeklyTabIds('all').filter(id =>
+    roleTabs.some(tab => tab.id === id) && (!isGuest || GUEST_WEEKLY_TAB_IDS.includes(id))
+    && (id !== CLASS_TAB_IDS.seed || classFilter === 'seed'));
+  const fetchTabIds = Array.from(new Set([
     ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
-    ...(weeklyAllowed ?? getWeeklyTabIds('all')),
-  ])), [allowedTabs, guestTabId, isGuest, weeklyAllowed]);
+    ...weeklyAllowed,
+  ])).sort();
   const { posts, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
 
-  const weeklyGroups = useMemo(() => {
-    const groups = groupWeeklyMaterials({ posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed });
-    if (!isGuest || !guestPostLimit) return groups;
-    let remaining = guestPostLimit;
-    return groups.map((group) => {
-      const slice = group.posts.slice(0, Math.max(0, remaining));
-      remaining -= slice.length;
-      return { ...group, posts: slice };
-    });
-  }, [posts, sundayKey, classFilter, weeklyAllowed, isGuest, guestPostLimit]);
-
+  const weeklyGroups = groupWeeklyMaterials({
+    posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed,
+    postLimit: isGuest ? guestPostLimit : undefined,
+  });
   const links = currentWeekLinks(weeklyGroups, classFilter);
   const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
   const uploadSearch = new URLSearchParams();
@@ -284,10 +294,11 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                           }
                           setAccessNotice(null);
                           const next = new URLSearchParams(searchParams);
-                          next.set('resource', tab.id);
+                          next.set('resource', isWorkbook(tab.id) ? WORKBOOK_RESOURCE : tab.id);
                           next.delete('topic');
                           setSearchParams(next, { replace: true });
                         }}
+                        aria-pressed={isActive}
                         title={isTabLocked ? accessHint : undefined}
                         className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-black transition sm:px-4 sm:py-3 ${
                           isActive
@@ -298,7 +309,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                         }`}
                       >
                         {isTabLocked ? <Lock size={16} /> : <Icon size={16} />}
-                        {tab.name}
+                        {isWorkbook(tab.id) ? '반별공과' : tab.name}
                       </button>
                     );
                   })}
@@ -309,6 +320,22 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
               {accessNotice && isGuest && !isActiveLocked && (
                 <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
                   {accessNotice}
+                </div>
+              )}
+
+              {!isActiveLocked && isWorkbook(activeTab.id) && workbooks.length > 1 && (
+                <div role="group" aria-label="공과 반 선택" className="mb-5 flex flex-wrap gap-2">
+                  {visibleClasses.filter(item => workbooks.some(tab => tab.id === CLASS_TAB_IDS[item.id])).map(item => {
+                    const selected = activeTab.id === CLASS_TAB_IDS[item.id];
+                    return (
+                      <button key={item.id} type="button" aria-pressed={selected} onClick={() => setClassFilter(item.id)}
+                        className={`min-h-11 rounded-xl border px-4 text-sm font-bold ${selected
+                          ? 'border-emerald-700 bg-emerald-50 text-emerald-900'
+                          : 'border-slate-200 text-slate-600 hover:bg-emerald-50'}`}>
+                        {item.name}
+                      </button>
+                    );
+                  })}
                 </div>
               )}
 
