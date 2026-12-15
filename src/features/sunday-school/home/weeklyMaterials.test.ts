@@ -4,22 +4,23 @@ import { currentWeekLinks, preferredClass, getWeeklyTabIds, groupWeeklyMaterials
 const post = (id: string, tab: string, week?: string) => ({ id, nextGenerationTabSlug: tab, nextGenerationWeekKey: week });
 
 describe('weeklyMaterials', () => {
-  it('maps each class to its own tab after the common tabs', () => {
-    expect(getWeeklyTabIds('seed')).toEqual(['elementary_script', 'family_column', 'family_worship', 'seed_songs_stories']);
-    expect(getWeeklyTabIds('jaram').at(-1)).toBe('workbook_jaram');
-    expect(getWeeklyTabIds('seum').at(-1)).toBe('workbook_seum');
-    expect(getWeeklyTabIds('didim').at(-1)).toBe('workbook_didim');
+  it('maps each class to its own tab after the script', () => {
+    expect(getWeeklyTabIds('seed')).toEqual(['elementary_script', 'seed_songs_stories', 'elementary_guide', 'family_column', 'family_worship']);
+    expect(getWeeklyTabIds('jaram').at(1)).toBe('workbook_jaram');
+    expect(getWeeklyTabIds('seum').at(1)).toBe('workbook_seum');
+    expect(getWeeklyTabIds('didim').at(1)).toBe('workbook_didim');
   });
 
   it('includes all four class tabs for 전체', () => {
     expect(getWeeklyTabIds('all')).toEqual([
       'elementary_script',
-      'family_column',
-      'family_worship',
       'seed_songs_stories',
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',
+      'elementary_guide',
+      'family_column',
+      'family_worship',
     ]);
   });
 
@@ -39,10 +40,19 @@ describe('weeklyMaterials', () => {
       post('f', 'family_column'),
     ];
     const groups = groupWeeklyMaterials({ posts, sundayKey: '2027-01-10', classFilter: 'jaram' });
-    expect(groups.map((g) => g.tabId)).toEqual(['elementary_script', 'family_column', 'family_worship', 'workbook_jaram']);
+    expect(groups.map((g) => g.tabId)).toEqual(['elementary_script', 'workbook_jaram', 'elementary_guide', 'family_column', 'family_worship']);
     expect(groups.find((g) => g.tabId === 'elementary_script')?.posts.map((p) => p.id)).toEqual(['a']);
     expect(groups.find((g) => g.tabId === 'workbook_jaram')?.posts.map((p) => p.id)).toEqual(['c']);
     expect(groups.find((g) => g.tabId === 'family_column')?.posts).toEqual([]);
+  });
+
+  it('applies the guest limit once across the displayed groups', () => {
+    const sundayKey = '2027-01-10';
+    const groups = groupWeeklyMaterials({
+      posts: [post('a', 'elementary_script', sundayKey), post('b', 'family_column', sundayKey)],
+      classFilter: 'all', sundayKey, postLimit: 1,
+    });
+    expect(groups.flatMap(group => group.posts.map(item => item.id))).toEqual(['a']);
   });
 
   it('falls back to subCategory and honors the allowed list', () => {

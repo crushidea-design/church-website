@@ -1,4 +1,5 @@
 import React from 'react';
+import StorybooksLink from './StorybooksLink';
 import type { SchoolClass } from '../types';
 import { DEFAULT_CLASS_STYLE, classColor } from '../classColors';
 import type { ClassFilter } from './weeklyMaterials';
@@ -8,9 +9,13 @@ export default function ClassChips({
   value,
   onChange,
   ownClassOnly = false,
+  canViewStorybooks,
+  previewDate,
 }: {
   classes: SchoolClass[];
   ownClassOnly?: boolean;
+  canViewStorybooks: boolean;
+  previewDate: string | null;
   value: ClassFilter;
   onChange: (next: ClassFilter) => void;
 }) {
@@ -43,7 +48,7 @@ export default function ClassChips({
           </div>
         )}
         {selected && (
-          <div className={`rounded-xl border border-emerald-100 bg-white px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 ${ownClassOnly ? '' : 'mt-3'}`}>
+          <div className={`rounded-xl border border-emerald-100 bg-white px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2 ${ownClassOnly ? '' : 'mt-3'}`}>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-black text-emerald-950">{selected.name}</h2>
               <span className="text-sm font-bold text-slate-600">{selected.ageRule}</span>
@@ -58,6 +63,7 @@ export default function ClassChips({
               <span className="ml-2 text-sm text-slate-600">({selected.verseRef})</span>
             </p>
             <p className="mt-1 text-sm font-bold text-slate-600 sm:mt-0">장소 · {selected.room}</p>
+            {selected.id === 'seed' && canViewStorybooks && <StorybooksLink previewDate={previewDate} />}
           </div>
         )}
       </div>

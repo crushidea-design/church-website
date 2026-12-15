@@ -69,7 +69,7 @@ export default function SchoolStorybooks({ pastor }: { pastor: boolean }) {
     <main className="mx-auto max-w-md p-6 text-center">
       <p role="alert">{waiting ? '아직 열람할 수 있는 이야기가 없습니다. 첫 이야기는 12월 27일에 열립니다.' : '구연동화를 열 수 없습니다. 로그인 상태와 열람 권한, 인터넷 연결을 확인해 주세요.'}</p>
       <button type="button" className="m-4 min-h-12 font-bold" onClick={() => { setWaiting(false); setFailed(false); }}>다시 시도</button>
-      <Link to="/next/school" className="underline">주일학교로 돌아가기</Link>
+      <Link to="/next/school?class=seed" className="underline">씨앗반으로 돌아가기</Link>
     </main>
   );
   return (

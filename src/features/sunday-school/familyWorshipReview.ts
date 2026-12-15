@@ -3,7 +3,7 @@ import { db } from '../../lib/firebase';
 import { normalizeHymnUrl } from '../../../firebase-functions/src/hymn-url';
 import { getWeeklyTabIds, WEEKLY_TAB_NAMES } from './home/weeklyMaterials';
 
-const weeklyMaterials = new Set(getWeeklyTabIds('all'));
+const weeklyMaterials = new Set(getWeeklyTabIds('all').filter(id => id !== 'elementary_guide'));
 
 /** One school resource per Sunday and tab. Notices and the old guide are not weekly slots. */
 export function isWeeklySchoolTab(tab: string) {

@@ -57,38 +57,3 @@
   background: var(--color-emerald-800);
 }
 .school-theme .text-amber-500 { color: var(--color-amber-700); }
-.school-theme .school-landscape {
-  position: absolute;
-  pointer-events: none;
-  inset: 0 0 0 auto;
-  width: min(44%, 30rem);
-  overflow: hidden;
-}
-.school-theme .school-landscape::before,
-.school-theme .school-landscape::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
-  width: 136%;
-  height: 105%;
-}
-.school-theme .school-landscape::before {
-  bottom: -52%; right: -55%; background: #87daa9; transform: rotate(-15deg);
-}
-.school-theme .school-landscape::after {
-  left: 0; bottom: -77%; background: #29a666; transform: rotate(10deg);
-}
-.school-theme .school-sun {
-  position: absolute; right: 14%; top: 12%;
-  width: clamp(2.4rem, 7vw, 5rem); aspect-ratio: 1; border-radius: 50%;
-  background: var(--color-amber-400);
-}
-.school-theme .school-sprout {
-  position: absolute; z-index: 1; left: 26%; bottom: 19%;
-  width: clamp(2.2rem, 6vw, 4.4rem); height: auto; color: var(--color-emerald-700);
-}
-@media (max-width: 639px) {
-  .school-theme .school-landscape { width: 29%; }
-  .school-theme .school-sprout { left: 51%; bottom: 16%; width: 1.85rem; }
-  .school-theme .school-sun { right: 10%; width: 1.95rem; }
-}

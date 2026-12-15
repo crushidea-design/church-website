@@ -59,7 +59,7 @@ describe('selectSchoolLibraryTabs', () => {
 
   it('overrides the script tab name without touching others', () => {
     const result = selectSchoolLibraryTabs(tabs);
-    expect(result[0].name).toBe('공통 강해 원고');
+    expect(result[0].name).toBe('수업원고');
     expect(result.find((t) => t.id === 'family_column')?.name).toBe('family_column');
     expect(tabs[1].name).toBe('강의원고');
   });
@@ -69,11 +69,11 @@ describe('selectSchoolLibraryTabs', () => {
     expect(ids).toEqual(['family_column', 'extra']);
   });
 
-  it.each(['seum', 'didim'])('limits %s students to their approved workbook, the script and the archive', (groupId) => {
+  it.each(['jaram', 'seum', 'didim'])('limits %s students to their approved workbook, the script and the archive', (groupId) => {
     expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script', 'workbook_' + groupId]);
   });
 
-  it.each([undefined, '', 'seed', 'jaram', 'previous-group', 'constructor'])(
+  it.each([undefined, '', 'seed', 'previous-group', 'constructor'])(
     'does not grant a new workbook for group %s', (groupId) => {
       expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script']);
     },
