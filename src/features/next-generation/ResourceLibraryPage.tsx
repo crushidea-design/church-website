@@ -21,8 +21,6 @@ import {
   STUDENT_ACCESSIBLE_TAB_SLUGS,
   useNextGenerationAuth,
 } from '../../lib/nextGenerationAuth';
-import StorybooksLink from '../sunday-school/home/StorybooksLink';
-import { useSchoolDay } from '../sunday-school/home/useSchoolDay';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
 import {
   NEXT_GENERATION_PATH,
@@ -92,9 +90,6 @@ export default function ResourceLibraryPage({
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Restricted departments (e.g. 학생) only see the workbook tab; other tabs are hidden entirely.
-  const { today } = useSchoolDay();
-  const storybooks = departmentSlug === 'elementary' && today >= '2026-12-27' &&
-    (isPastor || (member?.role === 'member' && (hasDepartment(member, '교사') || hasDepartment(member, '학부모')))) && <StorybooksLink />;
   const isRestricted = departmentSlug === 'elementary' && hasDepartment(member, '학생');
   const allowedTabs = isRestricted
     ? tabs.filter((tab) => (STUDENT_ACCESSIBLE_TAB_SLUGS as readonly string[]).includes(tab.id))
@@ -295,7 +290,6 @@ export default function ResourceLibraryPage({
               <span className={`mb-4 inline-flex rounded-lg px-3 py-2 text-sm font-black ${badgeClassName}`}>{departmentName}</span>
               <h1 className="text-4xl font-black leading-tight tracking-normal text-emerald-950">{title}</h1>
               <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">{description}</p>
-              {storybooks}
             </div>
           </div>
         </section>
@@ -335,7 +329,6 @@ export default function ResourceLibraryPage({
             <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">
               {description}
             </p>
-            {storybooks}
           </div>
         </div>
       </section>

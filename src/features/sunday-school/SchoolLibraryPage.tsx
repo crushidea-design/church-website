@@ -231,8 +231,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
 
   return (
     <div>
-      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity}
-        showStorybooks={teacher || (isMember && hasDepartment(member, '학부모'))} />
+      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
       {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
         <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
       )}
@@ -241,7 +240,11 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
           {isMember ? '배정된 반이 보이지 않으면 선생님께 반을 확인해 주세요.' : '가입 승인과 반 배정이 끝나면 우리 반 자료가 보여요.'}
         </p>
       ) : (
-        <ClassChips classes={classes} value={classFilter} ownClassOnly={isRestricted} onChange={setClassFilter} />
+        <ClassChips
+          classes={classes} value={classFilter} ownClassOnly={isRestricted} onChange={setClassFilter}
+          canViewStorybooks={teacher || (isMember && hasDepartment(member, '학부모'))}
+          previewDate={overrideKey}
+        />
       )}
       <ThisWeekMaterials
         groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}

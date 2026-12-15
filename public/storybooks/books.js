@@ -18,6 +18,9 @@ window.openLibrary = function (libraryData, loadImage) {
   const continueReading = byId('continue-reading');
   let readingMode = false;
   const schoolRoute = '/next/school/storybooks';
+  const previewDate = new URLSearchParams(parent.location.search).get('date');
+  const preview = /^\d{4}-\d{2}-\d{2}$/.test(previewDate) ? '?date=' + previewDate : '';
+  if (preview) byId('return').href += '&date=' + previewDate;
   byId('opening').hidden = true;
   const covers = new Map();
   function cover(name) {
@@ -162,7 +165,7 @@ window.openLibrary = function (libraryData, loadImage) {
     releasePictures();
     selected = null;
     document.title = title;
-    parent.history.replaceState(parent.history.state, '', schoolRoute);
+    parent.history.replaceState(parent.history.state, '', schoolRoute + preview);
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     if (oldId) byId('book-' + oldId)?.focus({ preventScroll: true });
   }
@@ -174,7 +177,7 @@ window.openLibrary = function (libraryData, loadImage) {
     goHomeWithoutChangingLink();
     selected = book;
     document.title = book.title + ' · ' + title;
-    parent.history.replaceState(parent.history.state, '', schoolRoute + location.hash);
+    parent.history.replaceState(parent.history.state, '', schoolRoute + preview + location.hash);
     byId('cover').removeAttribute('src');
     cover('cover' + book.id).then(url => { if (selected === book) byId('cover').src = url; }).catch(() => {});
     byId('chapter').textContent = book.testament + ' · ' + book.book + ' · ' + book.id + '화';

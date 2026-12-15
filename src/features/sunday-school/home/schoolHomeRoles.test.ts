@@ -81,7 +81,24 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('가정 이야기 작성 양식');
     expect(html).toContain('반 선택');
     expect(html).not.toContain('출석과 약속');
-    expect(html).toContain('/next/school/storybooks');
+    expect(html).not.toContain('/next/school/storybooks');
+  });
+
+  it.each(['학부모', '교사'])('shows the player only on the seed class card for %s', role => {
+    example.role = role;
+    const link = 'href="/next/school/storybooks"';
+    expect(renderHome('?class=seed').split(link)).toHaveLength(2);
+    for (const id of ['all', 'jaram', 'seum', 'didim']) {
+      expect(renderHome('?class=' + id)).not.toContain(link);
+    }
+    example.approved = false;
+    expect(renderHome('?class=seed')).not.toContain(link);
+  });
+
+  it('shows storybooks for a parent whose selected class defaults to seed', () => {
+    example.groupId = 'seed';
+    expect(renderHome()).toContain('href="/next/school/storybooks"');
+    expect(renderHome('?class=all')).not.toContain('/next/school/storybooks');
   });
 
   it('does not substitute a previous Sunday when the new guide has not been published', () => {
@@ -127,7 +144,7 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('가정 이야기 작성 양식');
     expect(html).toContain('href="/next/school/class"');
     expect(html).toContain('출석과 약속');
-    expect(html).toContain('/next/school/storybooks');
+    expect(html).not.toContain('/next/school/storybooks');
     expect(html).not.toContain('교역자용 준비 화면');
     expect(html).not.toContain('자료 올리기');
     expect(html).not.toContain('예배드린 날 기록하기');
