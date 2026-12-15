@@ -1,3 +1,4 @@
+import StorybooksLink from './StorybooksLink';
 import { Sprout } from 'lucide-react';
 import type { SchoolIdentity } from '../identity';
 import type { WeekHeroModel } from './weekHero';
@@ -6,11 +7,12 @@ const formatDate = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
 });
 
-export default function SchoolWeekHero({ model, sundayKey, isOverride, identity }: {
+export default function SchoolWeekHero({ model, sundayKey, isOverride, identity, showStorybooks }: {
   model: WeekHeroModel;
   sundayKey: string;
   isOverride: boolean;
   identity: SchoolIdentity;
+  showStorybooks: boolean;
 }) {
   const opening = model.badges.includes('개강');
   const stockOpening = opening && model.title === '개강 주일: 표어 골 2:6-7, 새 주일학교 소개';
@@ -41,6 +43,7 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
             <p className="mt-3 text-xs font-bold text-emerald-800 sm:text-sm">{model.badges.join(' · ')}</p>
           )}
           {model.eventLine && <p className="mt-2 text-sm font-bold text-emerald-800">지난 일정 · {model.eventLine}</p>}
+          {showStorybooks && <StorybooksLink />}
         </div>
       </div>
     </section>

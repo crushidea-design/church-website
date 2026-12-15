@@ -37,6 +37,11 @@ describe('school preview routes', () => {
     expect(render(path, true)).toContain('교역자 전용 미리보기');
   });
 
+  it('cannot enter the storybook player with a deep link before sign-in', () => {
+    expect(render('/storybooks', false)).toBe('');
+    expect(render('/storybooks', false, true)).toBe('');
+  });
+
   it('shows the two date shortcuts only in the private preview', () => {
     const page = render('', true);
     expect(page).toContain('학교 홈');

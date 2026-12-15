@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { format } from 'date-fns';
+import { addDays, format, startOfWeek } from 'date-fns';
 import { ko } from 'date-fns/locale';
 import {
   BookOpen,
@@ -17,9 +17,10 @@ import { useTodayWordData } from '../hooks/useTodayWordData';
 interface Props {
   /** When true the component drops its outer max-width and padding so it can sit in a column. */
   compact?: boolean;
+  weekly?: boolean;
 }
 
-export default function NextGenerationTodayWord({ compact = false }: Props) {
+export default function NextGenerationTodayWord({ compact = false, weekly = false }: Props) {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const [guideTextSize, setGuideTextSize] = useState(1);
   const {
@@ -61,7 +62,7 @@ export default function NextGenerationTodayWord({ compact = false }: Props) {
   };
 
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const next = new Date(e.target.value);
+    const next = new Date(e.target.value + 'T12:00:00');
     if (!Number.isNaN(next.getTime())) setSelectedDate(next);
   };
 
@@ -75,7 +76,7 @@ export default function NextGenerationTodayWord({ compact = false }: Props) {
               <BookOpen size={24} />
             </div>
             <div>
-              <h2 className="text-2xl font-black tracking-normal text-emerald-950">오늘의 말씀</h2>
+              <h2 className="text-2xl font-black tracking-normal text-emerald-950">{weekly ? '맥체인 묵상 가이드' : '오늘의 말씀'}</h2>
               <p className="mt-1 text-sm leading-6 text-slate-600">
                 맥체인 성경 읽기와 묵상 가이드를 매일 함께해요.
               </p>
@@ -108,6 +109,23 @@ export default function NextGenerationTodayWord({ compact = false }: Props) {
           </div>
         </div>
 
+        {weekly && (
+          <div role="group" aria-label="일요일부터 토요일까지 말씀 선택" className="mb-5 grid grid-cols-7 gap-1">
+            {Array.from({ length: 7 }, (_, index) => {
+              const day = addDays(startOfWeek(selectedDate, { weekStartsOn: 0 }), index);
+              const key = format(day, 'yyyy-MM-dd');
+              return (
+                <button key={key} type="button" aria-label={format(day, 'M월 d일 EEEE', { locale: ko })}
+                  aria-pressed={dateStr === key} disabled={key > format(new Date(), 'yyyy-MM-dd')}
+                  onClick={() => setSelectedDate(day)}
+                  className="grid min-h-14 place-content-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-900 hover:bg-amber-100 aria-pressed:bg-emerald-700 aria-pressed:text-white disabled:bg-slate-50 disabled:text-slate-400">
+                  <span className="text-xs">{format(day, 'E', { locale: ko })}</span>
+                  <span>{format(day, 'd')}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {isSelectedLeapDay && (
           <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
             2월 29일은 윤년 보정일이라 별도 본문이 없어요. 지난 본문을 다시 묵상해 봐요.

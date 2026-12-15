@@ -231,7 +231,8 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
 
   return (
     <div>
-      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
+      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity}
+        showStorybooks={teacher || (isMember && hasDepartment(member, '학부모'))} />
       {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
         <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
       )}

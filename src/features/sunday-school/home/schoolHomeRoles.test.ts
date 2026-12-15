@@ -81,6 +81,7 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('가정 이야기 작성 양식');
     expect(html).toContain('반 선택');
     expect(html).not.toContain('출석과 약속');
+    expect(html).toContain('/next/school/storybooks');
   });
 
   it('does not substitute a previous Sunday when the new guide has not been published', () => {
@@ -100,6 +101,7 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain(DEFAULT_SCHOOL_CLASSES.find(c => c.id === own)?.room);
     expect(html).toContain('이번 주 약속과 실천');
     expect(html).not.toContain('반 선택');
+    expect(html).not.toContain('/next/school/storybooks');
     expect(html).not.toContain('/next/post/2027-01-10-workbook_' + other);
     expect(html).not.toContain('가정 이야기 작성 양식');
     expect(html).not.toContain('가정예배지');
@@ -125,6 +127,7 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('가정 이야기 작성 양식');
     expect(html).toContain('href="/next/school/class"');
     expect(html).toContain('출석과 약속');
+    expect(html).toContain('/next/school/storybooks');
     expect(html).not.toContain('교역자용 준비 화면');
     expect(html).not.toContain('자료 올리기');
     expect(html).not.toContain('예배드린 날 기록하기');
@@ -135,6 +138,7 @@ describe('2027 school home by viewer', () => {
     example.approved = false;
     const html = renderHome('?highlight=family-worship');
     expect(html).toContain('시간과 장소');
+    expect(html).not.toContain('/next/school/storybooks');
     expect(html).toContain(role ? '가입 승인을 기다리고 있어요.' : '로그인하면 회원용 자료를 볼 수 있어요.');
     if (role) expect(html).not.toContain('로그인하면 회원용 자료를 볼 수 있어요.');
     expect(html).not.toContain('가정 이야기 작성 양식');

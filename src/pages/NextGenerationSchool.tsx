@@ -1,7 +1,7 @@
 // Preview-gated shell for the 2027 Sunday school pages (/next/school/*).
 // Copy of the NextGeneration.tsx structure; the original keeps serving the
 // public site until the sunday_school_2027 flag is switched on.
-import React, { useEffect, useMemo } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { FileText, Loader2 } from 'lucide-react';
 import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGenerationAuth';
@@ -16,6 +16,7 @@ import {
   youngAdultResourceTabs,
 } from '../features/next-generation/sharedConstants';
 import { useNextGenerationAppBadge, useNextGenerationHead } from './NextGeneration';
+import { hasDepartment } from '../lib/nextGenerationRoles';
 import SchoolHeader from '../features/sunday-school/SchoolHeader';
 import SchoolLibraryPage from '../features/sunday-school/SchoolLibraryPage';
 import SchoolIntroPage from '../features/sunday-school/SchoolIntroPage';
@@ -23,6 +24,8 @@ import SchoolClassPage from '../features/sunday-school/class/SchoolClassPage';
 import { SCHOOL_REDIRECT_PATH, decideSchoolAccess } from '../features/sunday-school/access';
 import '../features/sunday-school/schoolTheme.css';
 import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
+
+const SchoolStorybooks = lazy(() => import('../features/sunday-school/SchoolStorybooks'));
 
 const SCHOOL_PATH = `${NEXT_GENERATION_PATH}/school`;
 
@@ -117,7 +120,8 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
 
 function SchoolGate() {
   const { enabled, loading: flagLoading } = useSundaySchool2027Flag();
-  const { loading: authLoading, isPastor } = useNextGenerationAuth();
+  const { pathname } = useLocation();
+  const { loading: authLoading, isPastor, isMember, member, user } = useNextGenerationAuth();
   const decision = decideSchoolAccess({ flagEnabled: enabled, flagLoading, authLoading, isPastor });
 
   if (decision === 'loading') {
@@ -126,6 +130,11 @@ function SchoolGate() {
         <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
       </div>
     );
+  }
+  if (pathname === SCHOOL_PATH + '/storybooks') {
+    const allowed = isPastor || (isMember && (hasDepartment(member, '교사') || hasDepartment(member, '학부모')));
+    if (!user || !allowed) return <Navigate to={enabled ? SCHOOL_PATH : SCHOOL_REDIRECT_PATH} replace />;
+    return <Suspense fallback={<p>구연동화를 준비하고 있어요.</p>}><SchoolStorybooks key={user.uid + String(isPastor)} pastor={isPastor} /></Suspense>;
   }
   if (decision === 'redirect') return <Navigate to={SCHOOL_REDIRECT_PATH} replace />;
   return (
