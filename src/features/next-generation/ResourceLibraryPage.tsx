@@ -21,6 +21,8 @@ import {
   STUDENT_ACCESSIBLE_TAB_SLUGS,
   useNextGenerationAuth,
 } from '../../lib/nextGenerationAuth';
+import StorybooksLink from '../sunday-school/home/StorybooksLink';
+import { useSchoolDay } from '../sunday-school/home/useSchoolDay';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
 import {
   NEXT_GENERATION_PATH,
@@ -61,6 +63,7 @@ interface ResourceLibraryPageProps {
   description: React.ReactNode;
   tabs: ResourceTabItem[];
   midSection?: React.ReactNode;
+  youthRenewal?: boolean;
   weeklyResourceIds?: string[];
   /** If set, non-members only see this one tab */
   guestTabId?: string;
@@ -79,6 +82,7 @@ export default function ResourceLibraryPage({
   description,
   tabs,
   midSection,
+  youthRenewal = false,
   weeklyResourceIds = EMPTY_RESOURCE_IDS,
   guestTabId,
   guestPostLimit,
@@ -88,6 +92,9 @@ export default function ResourceLibraryPage({
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Restricted departments (e.g. 학생) only see the workbook tab; other tabs are hidden entirely.
+  const { today } = useSchoolDay();
+  const storybooks = departmentSlug === 'elementary' && today >= '2026-12-27' &&
+    (isPastor || (member?.role === 'member' && (hasDepartment(member, '교사') || hasDepartment(member, '학부모')))) && <StorybooksLink />;
   const isRestricted = departmentSlug === 'elementary' && hasDepartment(member, '학생');
   const allowedTabs = isRestricted
     ? tabs.filter((tab) => (STUDENT_ACCESSIBLE_TAB_SLUGS as readonly string[]).includes(tab.id))
@@ -265,6 +272,19 @@ export default function ResourceLibraryPage({
     return [...posts].sort(byName);
   }, [posts, activeTopicId, selectedWeekKey, departmentTopics, isWeeklyTab, usesTopicFolders, sortDir, weeklyResourceIds]);
 
+  const youthIntro = youthRenewal && (
+    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+      <div className="relative isolate overflow-hidden rounded-2xl bg-emerald-50 px-5 py-6 sm:px-8 sm:py-8">
+        <img src={image} alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-[36%] object-cover [mask-image:linear-gradient(to_right,transparent,black_60%)]" />
+        <div className="max-w-[70%]">
+          <span className="inline-flex rounded-lg bg-amber-400 px-3 py-1 text-sm font-black text-amber-900">{departmentName}</span>
+          <h1 className="mt-3 text-2xl font-black tracking-tight text-emerald-950 sm:text-4xl">함께 읽는 말씀</h1>
+          <a href="#young-resources" className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-emerald-800 underline underline-offset-4">강의와 모임 자료 보기</a>
+        </div>
+      </div>
+    </section>
+  );
+  if (youthRenewal && !visibleTabs.length) return <>{youthIntro}{midSection}<p id="young-resources" className="p-6 text-center">현재 열람할 수 있는 강의 자료가 없습니다.</p></>;
   if (visibleTabs.length === 0) {
     return (
       <div>
@@ -275,6 +295,7 @@ export default function ResourceLibraryPage({
               <span className={`mb-4 inline-flex rounded-lg px-3 py-2 text-sm font-black ${badgeClassName}`}>{departmentName}</span>
               <h1 className="text-4xl font-black leading-tight tracking-normal text-emerald-950">{title}</h1>
               <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">{description}</p>
+              {storybooks}
             </div>
           </div>
         </section>
@@ -296,6 +317,7 @@ export default function ResourceLibraryPage({
 
   return (
     <div>
+      {youthIntro || (
       <section className={heroClassName}>
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:px-8">
           <img
@@ -313,16 +335,19 @@ export default function ResourceLibraryPage({
             <p className="mt-5 max-w-2xl text-lg leading-8 text-slate-700">
               {description}
             </p>
+            {storybooks}
           </div>
         </div>
       </section>
+      )}
 
       {demoReturnBanner}
 
       {midSection}
 
-      <section className="bg-white py-10">
+      <section id={youthRenewal ? 'young-resources' : undefined} className="scroll-mt-44 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {youthRenewal && <h2 className="mb-4 text-xl font-black text-emerald-950">강의와 모임 자료</h2>}
           <div className="relative mb-8">
             <div
               className="flex gap-1.5 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2"

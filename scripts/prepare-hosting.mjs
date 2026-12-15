@@ -18,7 +18,7 @@ export async function prepareHosting(dist = path.resolve('dist')) {
     await mkdir(target, { recursive: true });
     for (const entry of entries) {
       // RAAH owns every client route, including /next.html; let it use index.
-      if (surface === 'raah' && entry === 'next.html') continue;
+      if (surface === 'raah' && (entry === 'next.html' || entry === 'storybooks')) continue;
       await cp(path.join(dist, entry), path.join(target, entry), { recursive: true });
     }
     if (surface === 'raah') {

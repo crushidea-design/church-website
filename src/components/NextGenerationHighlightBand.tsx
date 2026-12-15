@@ -18,6 +18,7 @@ interface Props {
   themeBg?: string;
   /** Search-param key used to remember which entry is open. */
   paramKey?: string;
+  defaultEntryId?: string;
   /** Tailwind class for the highlight ring color when a tile is active. */
   activeRing?: string;
 }
@@ -38,15 +39,17 @@ export default function NextGenerationHighlightBand({
   entries,
   themeBg = 'bg-white',
   paramKey = 'highlight',
+  defaultEntryId,
   activeRing = 'border-emerald-400 bg-emerald-50',
 }: Props) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const focus = searchParams.get(paramKey);
+  const focus = searchParams.get(paramKey) ?? defaultEntryId;
   const activeEntry = entries.find((entry) => entry.id === focus);
 
   const toggle = (id: string) => {
     const next = new URLSearchParams(searchParams);
-    if (focus === id) next.delete(paramKey);
+    if (focus === id && defaultEntryId) next.set(paramKey, 'none');
+    else if (focus === id) next.delete(paramKey);
     else next.set(paramKey, id);
     setSearchParams(next, { replace: true });
   };
@@ -65,8 +68,8 @@ export default function NextGenerationHighlightBand({
                 type="button"
                 onClick={() => toggle(entry.id)}
                 aria-expanded={isActive}
-                className={`flex items-center gap-3 rounded-xl border bg-white px-4 py-3 text-left shadow-sm transition hover:shadow ${
-                  isActive ? activeRing : 'border-slate-200'
+                className={`flex items-center gap-3 rounded-xl border px-4 py-3 text-left shadow-sm transition hover:shadow ${
+                  isActive ? activeRing : 'border-slate-200 bg-white'
                 }`}
               >
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-emerald-700 sm:h-10 sm:w-10">

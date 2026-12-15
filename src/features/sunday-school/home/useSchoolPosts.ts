@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { fetchResourcePosts } from '../../../lib/nextGenerationPostQuery';
@@ -38,6 +38,8 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const idsKey = tabIds.join('|');
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt(value => value + 1);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +78,10 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
     return () => {
       cancelled = true;
     };
-  }, [idsKey, includeUnpublished, cacheKey]);
+  }, [idsKey, includeUnpublished, cacheKey, attempt]);
 
-  return { posts, loading, error };
+  // Do not reuse a prior admin's draft list during sign-out or a failed refresh.
+  const visible = useMemo(() => includeUnpublished ? posts : posts.filter(post => post.isPublished === true),
+    [posts, includeUnpublished]);
+  return { posts: visible, loading, error, retry };
 }

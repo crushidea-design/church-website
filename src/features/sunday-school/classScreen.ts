@@ -41,7 +41,7 @@ const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
 export function sundayKeyFromDateParam(value: string | null): string | null {
   if (!value || !DATE_PARAM.test(value)) return null;
   const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
+  if (Number.isNaN(date.getTime()) || date.getDate() !== Number(value.slice(-2))) return null;
   return getActiveSundayKey(date);
 }
 

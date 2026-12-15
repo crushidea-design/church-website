@@ -42,15 +42,12 @@ describe('buildWeekHeroModel', () => {
     expect(m.subtitle).toBe('설 연휴 휴강. 공예배는 부모님과 함께 드립니다.');
   });
 
-  it('handles vacation weeks with family links', () => {
+  it('leaves vacation resources to the role-filtered weekly list', () => {
     const m = model('2027-07-18');
     expect(m.tone).toBe('vacation');
     expect(m.title).toBe('2027 여름방학 3주차 (6주 중)');
     expect(m.subtitle).toBe('공예배와 가정 신앙교육 집중 기간입니다.');
-    expect(m.links.map((l) => l.to)).toEqual([
-      '/next/school?resource=family_column#school-library',
-      '/next/school?resource=family_worship#school-library',
-    ]);
+    expect(m.subtitle).toContain('가정 신앙교육');
   });
 
   it('handles a term without a schedule', () => {

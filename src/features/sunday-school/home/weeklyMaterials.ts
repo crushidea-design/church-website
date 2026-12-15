@@ -80,3 +80,28 @@ export const GUEST_WEEKLY_TAB_IDS: readonly string[] = [
   'workbook_seum',
   'workbook_didim',
 ];
+
+export type WeekLinks = { worship?: string; column?: string; workbook?: string };
+
+// Only link to records already filtered by viewer, class and Sunday. Choosing
+// the first library tab for an unavailable resource sends a child to the wrong lesson.
+export function currentWeekLinks<T extends { id: string; isPublished?: boolean }>(
+  groups: WeeklyMaterialGroup<T>[], classFilter: ClassFilter,
+): WeekLinks {
+  const href = (tab: string) => {
+    const post = groups.find(group => group.tabId === tab)?.posts.find(post => post.isPublished === true);
+    return post ? '/next/post/' + encodeURIComponent(post.id) : undefined;
+  };
+  return {
+    worship: href('family_worship'),
+    column: href('family_column'),
+    workbook: classFilter === 'all' ? undefined : href(CLASS_TAB_IDS[classFilter]),
+  };
+}
+
+export function preferredClass(requested: string | null, assigned: (SchoolClassId | undefined)[], visible: string[]): ClassFilter {
+  const chosen = parseClassFilter(requested);
+  if (requested === 'all' || (chosen !== 'all' && visible.includes(chosen))) return chosen;
+  const applicable = new Set(assigned.filter(id => id && visible.includes(id)));
+  return applicable.size === 1 ? [...applicable][0] ?? 'all' : 'all';
+}

@@ -5,7 +5,8 @@ import { Navigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useNextGenerationAuth } from '../../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../../lib/nextGenerationRoles';
-import { NEXT_GENERATION_PATH, getActiveSundayKey } from '../../../lib/nextGenerationResources';
+import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
+import { useSchoolDay } from '../home/useSchoolDay';
 import { subscribeAttendanceForGroup } from '../../word-fruit/attendanceApi';
 import type { AttendanceDoc } from '../../word-fruit/attendanceApi';
 import { useTeacherRoster } from '../../word-fruit/WordFruitTeacherView';
@@ -46,19 +47,21 @@ const PROMPTS: Array<{ label: string; hint: string }> = [
   { label: '몇 번?', hint: '이번 주 3번' },
 ];
 
-// Mobile: each child is a card. md and up: one table-like row.
-const ROW_GRID_FULL = 'md:grid md:grid-cols-[minmax(6rem,1fr)_repeat(3,5.5rem)_6.5rem_minmax(10rem,1.6fr)_minmax(7rem,1fr)] md:items-center md:gap-3';
-const ROW_GRID_SEED = 'md:grid md:grid-cols-[minmax(6rem,1fr)_repeat(3,5.5rem)] md:items-center md:gap-3';
+// Keep cards on tablets. The full row needs about 900px including page gutters.
+const ROW_GRID_FULL = 'lg:grid lg:grid-cols-[minmax(6rem,1fr)_repeat(3,5.5rem)_6.5rem_minmax(10rem,1.6fr)_minmax(7rem,1fr)] lg:items-center lg:gap-3';
+const ROW_GRID_SEED = 'lg:grid lg:grid-cols-[minmax(6rem,1fr)_repeat(3,5.5rem)] lg:items-center lg:gap-3';
 
 function Toggle({
   checked,
   onChange,
   label,
+  student,
   disabled,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
+  student: string;
   disabled?: boolean;
 }) {
   return (
@@ -66,17 +69,17 @@ function Toggle({
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={student + " " + label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-bold transition disabled:opacity-50 ${
         checked
-          ? 'border-emerald-600 bg-emerald-600 text-white'
+          ? 'border-emerald-700 bg-emerald-700 text-white'
           : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
       }`}
     >
       <span aria-hidden="true">{checked ? '✓' : '○'}</span>
-      <span className="md:hidden">{label}</span>
+      <span className="lg:hidden">{label}</span>
     </button>
   );
 }
@@ -88,6 +91,7 @@ function ClassBoard({
   curriculumLine,
   promiseExamples,
   memoryTarget,
+  onEditing,
 }: {
   classId: SchoolClassId;
   sundayKey: string;
@@ -95,6 +99,7 @@ function ClassBoard({
   curriculumLine?: string;
   promiseExamples: string[];
   memoryTarget: ReturnType<typeof getMemoryCheckTarget>;
+  onEditing: (state: EditState) => void;
 }) {
   const withPromise = hasPromiseAndMemory(classId);
   const showMemory = withPromise && !!memoryTarget;
@@ -119,17 +124,6 @@ function ClassBoard({
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [loadError, setLoadError] = useState(false);
 
-  // Fresh drafts whenever the class or Sunday changes.
-  useEffect(() => {
-    setDrafts({});
-    setMessage(null);
-    setLoadError(false);
-    setAttendanceState(null);
-    setWeeklyState(null);
-    setPreviousWeekly([]);
-    setPreviousJourney([]);
-  }, [classId, sundayKey]);
-
   useEffect(() => {
     const onError = () => setLoadError(true);
     const unsubs = [
@@ -138,7 +132,6 @@ function ClassBoard({
       subscribeSchoolWeekly(classId, previousSundayKey(sundayKey), setPreviousWeekly, onError),
       subscribeJourneyForClass(classId, previousSundayKey(sundayKey), setPreviousJourney, onError),
     ];
-    setReadingRows([]);
     if (isReadingClass(classId)) {
       unsubs.push(subscribeReadingForClass(classId, readingYearFor(sundayKey), setReadingRows, onError));
     }
@@ -162,6 +155,17 @@ function ClassBoard({
   const previousPromises = useMemo(() => previousPromiseByUid(previousWeekly), [previousWeekly]);
   const previousCounts = useMemo(() => countsByStudent(previousJourney), [previousJourney]);
   const readingByUid = useMemo(() => new Map(readingRows.map((row) => [row.studentUid, row.chaptersRead ?? 0])), [readingRows]);
+
+  const dirtyCount = rows.filter((row, index) => {
+    const base = baseRows[index];
+    return row.present !== base.present || row.period2 !== base.period2 ||
+      row.publicWorship !== base.publicWorship || row.memoryChecked !== base.memoryChecked ||
+      row.promise !== base.promise;
+  }).length;
+
+  useEffect(() => {
+    onEditing(saving ? 'saving' : dirtyCount > 0 ? 'dirty' : 'clean');
+  }, [dirtyCount, saving, onEditing]);
 
   const patch = (rowUid: string, change: Partial<ClassRowDraft>) => {
     setMessage(null);
@@ -248,18 +252,18 @@ function ClassBoard({
             이 반에 배정된 아이가 아직 없습니다. 교역자가 아이를 반에 배정하면 여기에 보입니다.
           </p>
         ) : (
-          <ul className="mt-2 space-y-3 md:space-y-1">
+          <ul className="mt-2 space-y-3 lg:space-y-1">
             {rows.map((row) => {
               const lastPromise = previousPromises.get(row.uid);
               return (
                 <li
                   key={row.uid}
-                  className={`rounded-2xl border border-slate-200 bg-white p-3 md:rounded-lg md:border-0 md:border-b md:px-3 md:py-2 ${grid}`}
+                  className={`rounded-2xl border border-slate-200 bg-white p-3 lg:rounded-lg lg:border-0 lg:border-b lg:px-3 lg:py-2 ${grid}`}
                 >
                   <div>
-                    <p className="text-base font-black text-slate-900">{row.name}</p>
+                    <p className="break-words text-base font-black text-slate-900">{row.name}</p>
                     <p className="text-xs font-bold text-slate-500">
-                      <span className="md:hidden">지난주 기록 </span>
+                      <span className="lg:hidden">지난주 기록 </span>
                       {formatCountsLine(previousCounts.get(row.uid))}
                     </p>
                     {showReading && (
@@ -269,22 +273,23 @@ function ClassBoard({
                       </p>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-2 md:mt-0 md:contents">
-                    <div className="md:flex md:justify-center">
-                      <Toggle label="1교시" checked={row.present} disabled={saving} onChange={(next) => patch(row.uid, { present: next })} />
+                  <div className="mt-2 flex flex-wrap gap-2 lg:mt-0 lg:contents">
+                    <div className="lg:flex lg:justify-center">
+                      <Toggle student={row.name} label="1교시" checked={row.present} disabled={saving} onChange={(next) => patch(row.uid, { present: next })} />
                     </div>
-                    <div className="md:flex md:justify-center">
-                      <Toggle label="2교시" checked={row.period2} disabled={saving} onChange={(next) => patch(row.uid, { period2: next })} />
+                    <div className="lg:flex lg:justify-center">
+                      <Toggle student={row.name} label="2교시" checked={row.period2} disabled={saving} onChange={(next) => patch(row.uid, { period2: next })} />
                     </div>
-                    <div className="md:flex md:justify-center">
-                      <Toggle label="공예배" checked={row.publicWorship} disabled={saving} onChange={(next) => patch(row.uid, { publicWorship: next })} />
+                    <div className="lg:flex lg:justify-center">
+                      <Toggle student={row.name} label="공예배" checked={row.publicWorship} disabled={saving} onChange={(next) => patch(row.uid, { publicWorship: next })} />
                     </div>
                   </div>
                   {withPromise && (
                     <>
-                      <div className="mt-2 md:mt-0 md:flex md:justify-center">
+                      <div className="mt-2 lg:mt-0 lg:flex lg:justify-center">
                         {showMemory ? (
                           <Toggle
+                            student={row.name}
                             label={`지난주 암송 ${memoryTarget?.label ?? ''}`}
                             checked={row.memoryChecked}
                             disabled={saving}
@@ -292,8 +297,8 @@ function ClassBoard({
                           />
                         ) : null}
                       </div>
-                      <label className="mt-2 block md:mt-0">
-                        <span className="text-xs font-black text-slate-600 md:sr-only">이번 주 실천 약속</span>
+                      <label className="mt-2 block lg:mt-0">
+                        <span className="text-xs font-black text-slate-600 lg:sr-only">이번 주 실천 약속</span>
                         <input
                           type="text"
                           value={row.promise}
@@ -302,11 +307,11 @@ function ClassBoard({
                           onChange={(e) => patch(row.uid, { promise: e.target.value })}
                           placeholder="아이가 말한 약속"
                           aria-label={`${row.name} 이번 주 실천 약속`}
-                          className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-sm md:mt-0"
+                          className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-300 px-3 text-base lg:mt-0 lg:text-sm"
                         />
                       </label>
-                      <p className="mt-2 text-sm leading-6 text-slate-600 md:mt-0">
-                        <span className="text-xs font-black text-slate-500 md:hidden">지난주 약속 </span>
+                      <p className="mt-2 min-w-0 break-words text-sm leading-6 text-slate-600 lg:mt-0">
+                        <span className="text-xs font-black text-slate-500 lg:hidden">지난주 약속 </span>
                         {lastPromise ?? <span className="text-slate-400">-</span>}
                       </p>
                     </>
@@ -318,17 +323,20 @@ function ClassBoard({
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-emerald-200 bg-white px-2 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
+        <p role="status" className="text-sm font-bold text-emerald-950">
+          {SCHOOL_CLASS_NAMES[classId]} · {saving ? '저장 중' : dirtyCount ? '미저장 ' + dirtyCount + '명' : rows.length + '명'}
+        </p>
         <button
           type="button"
           onClick={save}
           disabled={saving || !ready || rows.length === 0}
           className="min-h-[44px] rounded-xl bg-emerald-700 px-6 text-sm font-black text-white transition hover:bg-emerald-800 disabled:opacity-50"
         >
-          {saving ? '저장 중...' : '저장'}
+          {saving ? '저장 중...' : '기록 저장'}
         </button>
         {message && (
-          <p role="status" className={`text-sm font-bold ${message.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}`}>
+          <p role="status" className={`w-full text-sm font-bold ${message.kind === 'ok' ? 'text-emerald-700' : 'text-red-700'}`}>
             {message.text}
           </p>
         )}
@@ -340,15 +348,75 @@ function ClassBoard({
   );
 }
 
+type EditState = 'clean' | 'dirty' | 'saving';
+
+function confirmLeave(state: EditState) {
+  if (state === 'saving') return false;
+  return state === 'clean' || window.confirm('저장하지 않은 출석이나 약속이 있습니다. 변경한 내용을 버리고 이동할까요?');
+}
+
 export default function SchoolClassPage() {
   const { user, member, loading, isPastor, isMember } = useNextGenerationAuth();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const catalog = useSundaySchoolCatalog();
   const allowed = canUseClassScreen({ isPastor, isMember, isTeacher: hasDepartment(member, '교사') });
 
-  const defaultSundayKey = useMemo(() => getActiveSundayKey(), []);
+  const { sunday: defaultSundayKey } = useSchoolDay();
   const overrideKey = isPastor ? sundayKeyFromDateParam(searchParams.get('date')) : null;
-  const sundayKey = overrideKey || defaultSundayKey;
+  const requestedSunday = overrideKey || defaultSundayKey;
+  const [editing, setEditing] = useState<EditState>('clean');
+  const [sundayKey, setSundayKey] = useState(requestedSunday);
+
+  // Hold the current board until a history or query-string change is accepted.
+  useEffect(() => {
+    if (requestedSunday === sundayKey) return;
+    // A teacher returning after Sunday midnight must finish the previous board first.
+    if (!isPastor && editing !== 'clean') return;
+    if (confirmLeave(editing)) {
+      setEditing('clean');
+      setSundayKey(requestedSunday);
+    } else {
+      const params = new URLSearchParams(searchParams);
+      params.set('date', sundayKey);
+      setSearchParams(params, { replace: true });
+    }
+  }, [editing, isPastor, requestedSunday, searchParams, setSearchParams, sundayKey]);
+
+  useEffect(() => {
+    if (editing === 'clean') return;
+    const unload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    // BrowserRouter handles local anchors without a beforeunload event.
+    const guardLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>('a[href]');
+      const leavesBoard = link && link.target !== '_blank' && !link.hasAttribute('download') &&
+        link.origin === location.origin && link.pathname !== location.pathname && link.pathname.startsWith('/next');
+      if (!leavesBoard && !event.target.closest('[data-school-leave]')) return;
+      if (!confirmLeave(editing)) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    // Same-document Back/Forward can be cancelled before React Router unmounts the board
+    // on browsers supporting cancellable Navigation API traversals.
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    const guardHistory = (event: Event & { navigationType?: string; destination?: { sameDocument: boolean; url?: string } }) => {
+      if (!event.cancelable || event.navigationType !== 'traverse' || !event.destination?.sameDocument || !event.destination.url) return;
+      if (new URL(event.destination.url).pathname !== location.pathname && !confirmLeave(editing)) event.preventDefault();
+    };
+    navigation?.addEventListener('navigate', guardHistory);
+    window.addEventListener('beforeunload', unload);
+    document.addEventListener('click', guardLink, true);
+    return () => {
+      navigation?.removeEventListener('navigate', guardHistory);
+      window.removeEventListener('beforeunload', unload);
+      document.removeEventListener('click', guardLink, true);
+    };
+  }, [editing]);
 
   const classIds = useMemo(() => manageableClassIds(isPastor, member?.groupIds), [isPastor, member?.groupIds]);
   const [picked, setPicked] = useState<SchoolClassId | null>(null);
@@ -382,15 +450,20 @@ export default function SchoolClassPage() {
         </p>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap gap-2 border-b border-[#DADFDD]" role="tablist" aria-label="반 선택">
+          <div className="mt-4 flex flex-wrap gap-2 border-b border-emerald-100" role="group" aria-label="반 선택">
             {classIds.map((id) => (
               <button
                 key={id}
                 type="button"
-                role="tab"
-                aria-selected={id === classId}
-                onClick={() => setPicked(id)}
-                className={`min-h-[44px] px-3 text-sm font-black transition ${
+                aria-pressed={id === classId}
+                disabled={editing === 'saving'}
+                onClick={() => {
+                  if (id !== classId && confirmLeave(editing)) {
+                    setEditing('clean');
+                    setPicked(id);
+                  }
+                }}
+                className={`min-h-[44px] rounded-xl px-3 text-sm font-black transition ${
                   id === classId ? CLASS_COLORS[id].active : CLASS_COLORS[id].idle
                 }`}
               >
@@ -399,6 +472,8 @@ export default function SchoolClassPage() {
             ))}
           </div>
           <ClassBoard
+            key={user.uid + ':' + classBoardKey(classId, sundayKey)}
+            onEditing={setEditing}
             classId={classId}
             sundayKey={sundayKey}
             uid={user.uid}

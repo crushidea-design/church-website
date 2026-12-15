@@ -86,6 +86,50 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     await assertSucceeds(env.authenticatedContext('other').firestore().doc('posts/sermon').get());
   });
 
+  it('keeps storybook images and scripts private until the weekly release and rechecks approval', async () => {
+    const paths = ['next_generation_storybooks/episode-1', 'next_generation_storybooks/slide-example'];
+    const future = new Date(Date.now() + 86400000);
+    await env.withSecurityRulesDisabled(async context => {
+      const db = context.firestore();
+      for (const file of paths) await db.doc(file).set({ payload: 'fixture', releaseAt: future });
+      for (const [uid, department] of [['pastor', '교사'], ['teacher', '교사'], ['parent', '학부모'], ['student', '학생'], ['pending', '교사'], ['dual', '청년']]) {
+        await db.doc('next_generation_members/' + uid).set({
+          department, departments: uid === 'dual' ? ['청년', '학부모'] : [department],
+          role: uid === 'pending' ? 'pending' : 'member', isNextGenerationAdmin: uid === 'pastor',
+        });
+      }
+    });
+    const dbFor = (uid: string) => uid ? env.authenticatedContext(uid).firestore() : env.unauthenticatedContext().firestore();
+    const pastor = dbFor('pastor');
+    const siteOwner = env.authenticatedContext('siteOwner', { email: 'crushidea@gmail.com', email_verified: true }).firestore();
+    await assertSucceeds(siteOwner.doc(paths[0]).get());
+    await assertFails(pastor.collection('next_generation_storybooks').get());
+    await assertFails(pastor.doc(paths[0]).set({ payload: 'overwrite' }));
+    for (const file of paths) {
+      await assertSucceeds(pastor.doc(file).get());
+      for (const uid of ['', 'owner', 'pending', 'student', 'teacher', 'parent', 'dual']) await assertFails(dbFor(uid).doc(file).get());
+    }
+    await env.withSecurityRulesDisabled(async context => {
+      for (const path of paths) await context.firestore().doc(path).update({ releaseAt: new Date(0) });
+      await context.firestore().doc('next_generation_storybooks/episode-2').set({ releaseAt: future });
+      await context.firestore().doc('next_generation_storybooks/slide-undated').set({ data: 'no date' });
+    });
+    for (const uid of ['teacher', 'parent']) {
+      await assertSucceeds(dbFor(uid).doc(paths[0]).get());
+      await assertFails(dbFor(uid).doc('next_generation_storybooks/episode-2').get());
+      await assertFails(dbFor(uid).doc('next_generation_storybooks/slide-undated').get());
+    }
+    for (const uid of ['teacher', 'parent', 'dual']) await assertSucceeds(dbFor(uid).doc(paths[1]).get());
+    for (const uid of ['', 'pending', 'student', 'owner']) await assertFails(dbFor(uid).doc(paths[0]).get());
+    await env.withSecurityRulesDisabled(async context => {
+      for (const uid of ['parent', 'pastor']) await context.firestore().doc('next_generation_members/' + uid).update({ role: 'rejected' });
+    });
+    await assertFails(dbFor('parent').doc(paths[0]).get());
+    await assertFails(pastor.doc(paths[1]).get());
+    await env.withSecurityRulesDisabled(context => context.firestore().doc(paths[1]).update({ releaseAt: future }));
+    await assertFails(dbFor('teacher').doc(paths[1]).get());
+  });
+
   it('lets anyone read the Sunday school catalog but only next-generation pastors write it', async () => {
     const paths = ['next_generation_school_terms/t1', 'next_generation_school_curriculum/2027-01-03', 'next_generation_school_classes/seed'];
     await env.withSecurityRulesDisabled(async context => {
