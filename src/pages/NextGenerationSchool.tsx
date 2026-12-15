@@ -2,15 +2,12 @@
 // Copy of the NextGeneration.tsx structure; the original keeps serving the
 // public site until the sunday_school_2027 flag is switched on.
 import React, { useEffect, useMemo } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
-import { FileText, HeartHandshake, HelpCircle, Loader2, Route } from 'lucide-react';
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { FileText, Loader2 } from 'lucide-react';
 import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGenerationAuth';
 import { NextGenerationCmsProvider, useNextGenerationCms } from '../lib/nextGenerationCms';
-import { getActiveSundayKey, NEXT_GENERATION_PATH } from '../lib/nextGenerationResources';
+import { NEXT_GENERATION_PATH } from '../lib/nextGenerationResources';
 import { supportsNextGenerationTopic } from '../lib/nextGenerationTopics';
-import NextGenerationQA from './NextGenerationQA';
-import NextGenerationHighlightBand, { HighlightEntry } from '../components/NextGenerationHighlightBand';
-import FamilyWorshipSharePanel from '../features/word-fruit/FamilyWorshipSharePanel';
 import {
   ResourceTabItem,
   iconMap,
@@ -23,9 +20,6 @@ import SchoolHeader from '../features/sunday-school/SchoolHeader';
 import SchoolLibraryPage from '../features/sunday-school/SchoolLibraryPage';
 import SchoolIntroPage from '../features/sunday-school/SchoolIntroPage';
 import SchoolClassPage from '../features/sunday-school/class/SchoolClassPage';
-import JourneyPanel from '../features/sunday-school/journey/JourneyPanel';
-import ReadingPanel from '../features/sunday-school/reading/ReadingPanel';
-import { sundayKeyFromDateParam } from '../features/sunday-school/classScreen';
 import { SCHOOL_REDIRECT_PATH, decideSchoolAccess } from '../features/sunday-school/access';
 import '../features/sunday-school/schoolTheme.css';
 import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
@@ -33,9 +27,26 @@ import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
 const SCHOOL_PATH = `${NEXT_GENERATION_PATH}/school`;
 
 function PreviewBanner() {
+  const { pathname, search } = useLocation();
+  const date = new URLSearchParams(search).get('date');
   return (
-    <div className="bg-amber-100 px-4 py-1.5 text-center text-xs font-black text-amber-900">
-      개편 미리보기 — 다음세대 교역자에게만 보입니다. 성도 화면은 아직 기존 유초등부입니다.
+    <div className="flex flex-wrap items-center justify-center gap-x-4 bg-amber-100 px-3 py-1 text-center text-xs font-bold text-amber-900">
+      <span>교역자 전용 미리보기 · 성도에게는 기존 유초등부가 보입니다.</span>
+      {pathname === SCHOOL_PATH && (
+        <nav aria-label="주일학교 날짜 미리보기" className="flex gap-1">
+          {[
+            { value: '', label: '이번 주' },
+            { value: '2027-01-03', label: '1월 3일 개강' },
+            { value: '2027-01-10', label: '1월 10일' },
+          ].map(({ value, label }) => (
+            <Link key={label} to={value ? SCHOOL_PATH + '?date=' + value : SCHOOL_PATH}
+              aria-current={(date || '') === value ? 'page' : undefined}
+              className="inline-flex min-h-11 items-center rounded-lg px-3 hover:underline aria-[current=page]:bg-white">
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
     </div>
   );
 }
@@ -77,60 +88,10 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
     [cmsTabs]
   );
 
-  // 문답 여정과 가정예배는 말씀을 선포한 주일부터 다음 토요일까지 같은 주차를 쓴다. 교역자는 ?date= 로 다른 주를 볼 수 있다.
-  const sundayKey = useMemo(
-    () => (isPastor ? sundayKeyFromDateParam(new URLSearchParams(location.search).get('date')) : null) || getActiveSundayKey(),
-    [isPastor, location.search],
-  );
   const section = location.pathname.split('/').filter(Boolean)[2];
-
-  const midSection = (() => {
-    const entries: HighlightEntry[] = [
-      {
-        id: 'journey',
-        icon: <Route size={18} />,
-        label: '이번 주 문답 여정',
-        summary: '아이별로 예배드린 날과 실천을 확인해요',
-        tourTarget: 'journey',
-        content: <JourneyPanel sundayKey={sundayKey} />,
-      },
-      {
-        id: 'qa',
-        icon: <HelpCircle size={18} />,
-        label: '질문 있습니다',
-        summary: '신앙의 질문을 자유롭게 남겨 보세요',
-        tourTarget: 'qa',
-        content: <NextGenerationQA compact department="elementary" />,
-      },
-      {
-        id: 'family-worship',
-        icon: <HeartHandshake size={18} />,
-        label: '가정 이야기 (선택)',
-        summary: '예배 때 나눈 이야기나 사진을 남겨요',
-        tourTarget: 'family-worship',
-        content: (
-          <section id="family-worship-record" aria-label="우리 가정 이야기 (선택)" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24">
-            <FamilyWorshipSharePanel schoolMode weekKey={sundayKey} className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]" />
-          </section>
-        ),
-      },
-    ];
-    return (
-      <>
-        <NextGenerationHighlightBand
-          themeBg="bg-gradient-to-b from-amber-50 to-white border-y border-amber-100"
-          activeRing="border-amber-400 bg-amber-50"
-          entries={entries}
-        />
-        {/* 올해 성경 읽기: 세움·디딤 학생/부모에게만 보인다. */}
-        <ReadingPanel />
-      </>
-    );
-  })();
-
   let content: React.ReactNode;
   if (section === undefined) {
-    content = <SchoolLibraryPage tabs={mappedTabs.filter((tab) => tab.departmentSlug === 'elementary')} midSection={midSection} />;
+    content = <SchoolLibraryPage tabs={mappedTabs.filter((tab) => tab.departmentSlug === 'elementary')} />;
   } else if (section === 'intro') {
     content = <SchoolIntroPage />;
   } else if (section === 'class') {

@@ -9,7 +9,6 @@ import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
 import {
   NEXT_GENERATION_PATH,
-  getActiveSundayKey,
   getContentPreview,
   getResourceLabel,
 } from '../../lib/nextGenerationResources';
@@ -31,10 +30,14 @@ import CurriculumProgress from './home/CurriculumProgress';
 import ClassChips from './home/ClassChips';
 import SchoolWeekHero from './home/SchoolWeekHero';
 import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
-import { buildWeekHeroModel } from './home/weekHero';
+import { useSchoolDay } from './home/useSchoolDay';
+import { useJourneyChildren } from './journey/useJourneyChildren';
+import { canUseClassScreen, sundayKeyFromDateParam } from './classScreen';
+import SchoolParticipation from './home/SchoolParticipation';
+import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
-  SCHOOL_STUDENT_TAB_IDS,
+  schoolStudentTabIds,
   buildTopicChips,
   getSchoolTopics,
   selectSchoolLibraryTabs,
@@ -43,31 +46,22 @@ import {
   GUEST_WEEKLY_TAB_IDS,
   getWeeklyTabIds,
   groupWeeklyMaterials,
-  parseClassFilter,
+  currentWeekLinks,
+  preferredClass,
 } from './home/weeklyMaterials';
+import WeekPreparation from './admin/WeekPreparation';
 import { useSchoolPosts } from './home/useSchoolPosts';
 
 const RESOURCE_PAGE_SIZE = 12;
-const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
-
-/** `?date=YYYY-MM-DD` -> the Sunday key of that week, or null when invalid. */
-function sundayKeyFromDateParam(value: string | null): string | null {
-  if (!value || !DATE_PARAM.test(value)) return null;
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return getActiveSundayKey(date);
-}
-
 interface SchoolLibraryPageProps {
   /** Elementary tabs mapped by the page shell; hidden ones carry isVisible: false. */
   tabs: ResourceTabItem[];
-  midSection?: React.ReactNode;
   guestPostLimit?: number;
 }
 
-export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: SchoolLibraryPageProps) {
+export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibraryPageProps) {
   const { role, loading: authLoading } = useAuth();
-  const { user: ngUser, member, isPastor, hasAccess } = useNextGenerationAuth();
+  const { user: ngUser, member, isPastor, hasAccess, isMember } = useNextGenerationAuth();
   const { identity } = useSchoolIdentity();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -75,11 +69,18 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   const cmsTopics = useNextGenerationTopics();
 
   const isAdmin = !authLoading && role === 'admin';
-  const isGuest = !ngUser;
-  const isRestricted = hasDepartment(member, '학생');
+  const isGuest = !hasAccess;
+  const accessHint = !ngUser ? '로그인하면 회원용 자료를 볼 수 있어요.'
+    : member?.role === 'pending' ? '가입 승인을 기다리고 있어요. 지금은 공개 자료만 볼 수 있어요.'
+    : '회원 등록과 승인 상태를 확인해 주세요.';
+  const viewer = useJourneyChildren();
+  const teacher = canUseClassScreen({ isPastor, isMember, isTeacher: hasDepartment(member, '교사') });
+  const isRestricted = !isPastor && !isAdmin && hasDepartment(member, '학생');
+  const assignedClass = isRestricted && isMember ? member?.groupId : undefined;
+  const studentTabs = isRestricted ? schoolStudentTabIds(assignedClass) : null;
 
   // ---- week hero ----
-  const defaultSundayKey = useMemo(() => getActiveSundayKey(), []);
+  const { today, sunday: defaultSundayKey } = useSchoolDay();
   const overrideKey = isPastor ? sundayKeyFromDateParam(searchParams.get('date')) : null;
   const sundayKey = overrideKey || defaultSundayKey;
   const heroModel = useMemo(() => {
@@ -97,34 +98,40 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   );
 
   // ---- class chips ----
-  const classFilter = parseClassFilter(searchParams.get('class'));
+  const classes = isRestricted ? catalog.classes.filter(item => item.id === assignedClass && item.isVisible) : catalog.classes;
+  const classFilter = isRestricted ? (classes[0]?.id ?? 'all')
+    : preferredClass(searchParams.get('class'), viewer.children.map(child => child.classId),
+      classes.filter(item => item.isVisible).map(item => item.id));
   const setClassFilter = (next: string) => {
     const params = new URLSearchParams(searchParams);
-    if (next === 'all') params.delete('class');
-    else params.set('class', next);
+    params.set('class', next);
     setSearchParams(params, { replace: true });
   };
 
   // ---- library tabs ----
   const schoolTabs = useMemo(() => selectSchoolLibraryTabs(tabs), [tabs]);
   const allowedTabs = useMemo(
-    () => (isRestricted ? schoolTabs.filter((tab) => SCHOOL_STUDENT_TAB_IDS.includes(tab.id)) : schoolTabs),
-    [isRestricted, schoolTabs],
+    () => studentTabs ? schoolTabs.filter(tab => studentTabs.includes(tab.id)) : schoolTabs,
+    [studentTabs, schoolTabs],
   );
   const guestTabId = schoolTabs.find((tab) => tab.isGuestOpen)?.id;
   const requestedResource = searchParams.get('resource');
-  const activeTab =
-    allowedTabs.find((tab) => tab.id === requestedResource) ?? allowedTabs[0];
-  const isActiveLocked = isGuest && !!activeTab && activeTab.id !== guestTabId;
+  const requestedTab = allowedTabs.find(tab => tab.id === requestedResource);
+  const unavailable = !!requestedResource && !requestedTab;
+  const activeTab = requestedTab ?? allowedTabs[0];
+  const isActiveLocked = unavailable || (isGuest && !!activeTab && activeTab.id !== guestTabId);
 
   // ---- posts (one fetch serves the weekly section and the tab list) ----
-  const fetchTabIds = useMemo(
-    () => Array.from(new Set([...schoolTabs.map((tab) => tab.id), ...getWeeklyTabIds('all')])),
-    [schoolTabs],
-  );
-  const { posts, loading, error } = useSchoolPosts(fetchTabIds, isAdmin, ngUser?.uid);
+  const weeklyAllowed = useMemo(() => {
+    if (!isGuest) return studentTabs ?? undefined;
+    return studentTabs ? GUEST_WEEKLY_TAB_IDS.filter(id => studentTabs.includes(id)) : GUEST_WEEKLY_TAB_IDS;
+  }, [isGuest, studentTabs]);
+  const fetchTabIds = useMemo(() => Array.from(new Set([
+    ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
+    ...(weeklyAllowed ?? getWeeklyTabIds('all')),
+  ])), [allowedTabs, guestTabId, isGuest, weeklyAllowed]);
+  const { posts, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
 
-  const weeklyAllowed = isRestricted ? SCHOOL_STUDENT_TAB_IDS : isGuest ? GUEST_WEEKLY_TAB_IDS : undefined;
   const weeklyGroups = useMemo(() => {
     const groups = groupWeeklyMaterials({ posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed });
     if (!isGuest || !guestPostLimit) return groups;
@@ -135,6 +142,11 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
       return { ...group, posts: slice };
     });
   }, [posts, sundayKey, classFilter, weeklyAllowed, isGuest, guestPostLimit]);
+
+  const links = currentWeekLinks(weeklyGroups, classFilter);
+  const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
+  const uploadSearch = new URLSearchParams();
+  if (activeTab) uploadSearch.set('resource', activeTab.id);
 
   // ---- tab content ----
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
@@ -155,6 +167,7 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   const activeTopicId = usesTopicFolders
     ? allChips.find((chip) => chip.id === requestedTopic)?.id ?? allChips[0]?.id ?? null
     : null;
+  if (usesTopicFolders && activeTopicId && activeTopicId === requestedTopic) uploadSearch.set('topic', activeTopicId);
   const filteredPosts = useMemo(() => {
     const byName = (a: NextGenerationPost, b: NextGenerationPost) => {
       const cmp = (a.title || '').trim().localeCompare((b.title || '').trim(), 'ko', { numeric: true, sensitivity: 'base' });
@@ -182,8 +195,8 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   }, [location.hash, location.key, loading]);
 
   const listPath = `${location.pathname}${location.search}`;
-  const pastLinks = isRestricted
-    ? ARCHIVED_TAB_LINKS.filter((link) => (SCHOOL_STUDENT_TAB_IDS as readonly string[]).includes(link.id))
+  const pastLinks = studentTabs
+    ? ARCHIVED_TAB_LINKS.filter(link => studentTabs.includes(link.id))
     : ARCHIVED_TAB_LINKS;
 
   const selectTopic = (topicId: string) => {
@@ -218,18 +231,25 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
 
   return (
     <div>
-      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} schoolName={identity.name} schoolNameEn={identity.nameEn} />
-      <CurriculumProgress progress={progress} />
-      <ClassChips classes={catalog.classes} value={classFilter} onChange={setClassFilter} />
-      <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />
+      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
+      {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
+        <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
+      )}
+      {isRestricted && !classes.length ? (
+        <p className="mx-auto max-w-7xl px-4 pt-4 text-sm font-bold text-emerald-950 sm:px-6 lg:px-8">
+          {isMember ? '배정된 반이 보이지 않으면 선생님께 반을 확인해 주세요.' : '가입 승인과 반 배정이 끝나면 우리 반 자료가 보여요.'}
+        </p>
+      ) : (
+        <ClassChips classes={classes} value={classFilter} ownClassOnly={isRestricted} onChange={setClassFilter} />
+      )}
       <ThisWeekMaterials
-        groups={weeklyGroups}
-        canRecordWorship={hasAccess}
-        loading={loading}
-        guestNotice={isGuest ? '로그인하면 더 많은 자료를 확인할 수 있습니다.' : null}
+        groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}
+        teacher={teacher} student={isRestricted} hasChildren={!viewer.empty}
+        loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
-
-      {midSection}
+      {(!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
+      <SchoolParticipation canShareFamily={hasAccess && !isRestricted} sundayKey={sundayKey} todayKey={today} viewer={viewer} links={links} />
+      <CurriculumProgress progress={progress} />
 
       <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="scroll-mt-44 bg-white py-10 lg:scroll-mt-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -241,12 +261,13 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
           ) : (
             <>
               <div className="relative mb-8">
+                <h2 className="mb-4 text-xl font-black text-emerald-950">전체 자료실</h2>
                 <div
                   className="flex gap-1.5 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:gap-2 sm:overflow-visible"
                   data-next-tour="resource-tabs"
                 >
                   {allowedTabs.map((tab) => {
-                    const isActive = tab.id === activeTab.id;
+                    const isActive = !unavailable && tab.id === activeTab.id;
                     const isTabLocked = isGuest && tab.id !== guestTabId;
                     const Icon = tab.icon;
                     return (
@@ -254,7 +275,7 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
                         key={tab.id}
                         onClick={() => {
                           if (isTabLocked) {
-                            setAccessNotice('로그인하시면 이 자료를 확인하실 수 있습니다.');
+                            setAccessNotice(accessHint);
                             return;
                           }
                           setAccessNotice(null);
@@ -263,7 +284,7 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
                           next.delete('topic');
                           setSearchParams(next, { replace: true });
                         }}
-                        title={isTabLocked ? '로그인 후 이용할 수 있습니다' : undefined}
+                        title={isTabLocked ? accessHint : undefined}
                         className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-black transition sm:px-4 sm:py-3 ${
                           isActive
                             ? 'bg-emerald-600 text-white shadow-sm'
@@ -281,7 +302,7 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
                 <div className="pointer-events-none absolute right-0 top-0 h-full w-6 bg-gradient-to-l from-white to-transparent sm:hidden" />
               </div>
 
-              {accessNotice && (
+              {accessNotice && isGuest && !isActiveLocked && (
                 <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
                   {accessNotice}
                 </div>
@@ -293,14 +314,14 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
                     <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-200 text-emerald-950">
                       <activeTab.icon size={22} />
                     </span>
-                    {activeTab.name}
+                    {unavailable ? '자료 이용 안내' : activeTab.name}
                   </h2>
-                  {activeTab.description && (
+                  {!unavailable && activeTab.description && (
                     <p className="mt-3 text-base leading-7 text-slate-700">{activeTab.description}</p>
                   )}
                 </div>
                 {!isActiveLocked && (
-                  <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
@@ -309,13 +330,9 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
                       {sortDir === 'asc' ? <ArrowDown01 size={16} /> : <ArrowUp10 size={16} />}
                       {sortDir === 'asc' ? '이름 오름차순' : '이름 내림차순'}
                     </button>
-                    {isAdmin && (
+                    {isAdmin && !overrideKey && (
                       <Link
-                        to={
-                          usesTopicFolders && activeTopicId
-                            ? `${NEXT_GENERATION_PATH}/create?resource=${activeTab.id}&topic=${activeTopicId}`
-                            : `${NEXT_GENERATION_PATH}/create?resource=${activeTab.id}`
-                        }
+                        to={`${NEXT_GENERATION_PATH}/create?${uploadSearch}`}
                         className="inline-flex items-center justify-center rounded-lg bg-coral-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-coral-700"
                       >
                         <Plus size={18} className="mr-2" />
@@ -329,7 +346,7 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
               {isActiveLocked ? (
                 <div className="rounded-xl border border-sky-200 bg-sky-50 px-6 py-10 text-center">
                   <Lock className="mx-auto mb-3 h-8 w-8 text-sky-400" />
-                  <p className="text-sm font-bold text-emerald-950">로그인하면 이 자료를 확인할 수 있습니다.</p>
+                  <p className="text-sm font-bold text-emerald-950">{unavailable ? '이 계정에서 열 수 없는 자료입니다. 위에서 다른 자료를 선택해 주세요.' : accessHint}</p>
                 </div>
               ) : (
                 <>

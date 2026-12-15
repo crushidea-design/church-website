@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SCHOOL_STUDENT_TAB_IDS,
+  schoolStudentTabIds,
   buildTopicChips,
   getSchoolTopics,
   selectSchoolLibraryTabs,
@@ -69,12 +69,15 @@ describe('selectSchoolLibraryTabs', () => {
     expect(ids).toEqual(['family_column', 'extra']);
   });
 
-  it('lets students open the 2027 class workbooks and the script', () => {
-    expect(SCHOOL_STUDENT_TAB_IDS).toEqual(
-      expect.arrayContaining(['elementary_workbook', 'workbook_seum', 'workbook_didim', 'elementary_script']),
-    );
-    expect(SCHOOL_STUDENT_TAB_IDS).not.toContain('elementary_guide');
+  it.each(['seum', 'didim'])('limits %s students to their approved workbook, the script and the archive', (groupId) => {
+    expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script', 'workbook_' + groupId]);
   });
+
+  it.each([undefined, '', 'seed', 'jaram', 'previous-group', 'constructor'])(
+    'does not grant a new workbook for group %s', (groupId) => {
+      expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script']);
+    },
+  );
 });
 
 describe('topic chips', () => {

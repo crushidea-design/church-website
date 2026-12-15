@@ -1,62 +1,94 @@
-/*
- * 그안에 주일학교 tone, taken from the parents' printed materials that stay
- * (가정예배지, 예배를 잇는 가정): white paper, one deep green, and ochre only for
- * verse and catechism references. Light amber/sky fills become quiet neutrals.
- * Scoped to the Sunday school pages (.school-theme on the page root). The
- * components keep their emerald/amber/sky/coral utility classes; inside this
- * scope those Tailwind color variables resolve to this palette, so the layout
- * is untouched and other departments keep their colors.
- */
+/* 새싹과 햇살. Keep the 2026 department and the shared CMS outside this scope. */
 .school-theme {
-  --color-emerald-50: #eef4f2;
-  --color-emerald-100: #dce9e6;
-  --color-emerald-200: #bcd3cd;
-  --color-emerald-300: #93b5ad;
-  --color-emerald-400: #6a958b;
-  --color-emerald-500: #4c7b70;
-  --color-emerald-600: #3a6a5f;
-  --color-emerald-700: #2f5e54;
-  --color-emerald-800: #264c44;
-  --color-emerald-900: #1f3f38;
-  --color-emerald-950: #142a25;
-
-  --color-amber-50: #f8f7f3;
-  --color-amber-100: #efede6;
-  --color-amber-200: #e2ded3;
-  --color-amber-300: #e0be7a;
-  --color-amber-400: #d4a955;
-  --color-amber-500: #c8963a;
-  --color-amber-600: #a97b2c;
-  --color-amber-700: #876124;
-  --color-amber-800: #66491d;
-  --color-amber-900: #4a3617;
-  --color-amber-950: #2c200e;
-
-  --color-yellow-50: #f8f7f3;
-  --color-yellow-100: #efede6;
-  --color-yellow-200: #e2ded3;
-  --color-yellow-300: #e0be7a;
-  --color-yellow-400: #d4a955;
-  --color-yellow-500: #c8963a;
-  --color-yellow-600: #a97b2c;
-  --color-yellow-700: #876124;
-  --color-yellow-800: #66491d;
-  --color-yellow-900: #4a3617;
-
-  --color-sky-50: #f6f7f6;
-  --color-sky-100: #e5e9e7;
-  --color-sky-200: #dadfdd;
-  --color-sky-300: #93b5ad;
-
-  --color-coral-500: #3a6a5f;
-  --color-coral-600: #2f5e54;
-  --color-coral-700: #264c44;
-  --color-coral-800: #1f3f38;
-
-  /* Squarer corners, like printed boxes. */
-  --radius-lg: 0.25rem;
-  --radius-xl: 0.375rem;
-  --radius-2xl: 0.5rem;
-
-  background-color: #ffffff;
+  --color-emerald-50: #e1f8e8;
+  --color-emerald-100: #c6f1d6;
+  --color-emerald-200: #98e3bb;
+  --color-emerald-300: #67d69e;
+  --color-emerald-400: #37bd85;
+  --color-emerald-500: #1da46d;
+  --color-emerald-600: #108159;
+  --color-emerald-700: #116b4b;
+  --color-emerald-800: #0c553d;
+  --color-emerald-900: #144738;
+  --color-emerald-950: #123f35;
+  --color-amber-50: #fff9e5;
+  --color-amber-100: #fff1bd;
+  --color-amber-200: #ffe184;
+  --color-amber-300: #ffd557;
+  --color-amber-400: #ffcc41;
+  --color-amber-500: #f5b827;
+  --color-amber-600: #b87108;
+  --color-amber-700: #875100;
+  --color-amber-800: #693e07;
+  --color-amber-900: #523400;
+  --color-amber-950: #372302;
+  --color-sky-50: #f0f7ff;
+  --color-sky-100: #e7f1ff;
+  --color-sky-200: #c6ddff;
+  --color-sky-300: #96c1fd;
+  --color-sky-400: #5f90df;
+  --color-sky-500: #3c70c8;
+  --color-sky-600: #2555bb;
+  --color-sky-700: #204faf;
+  --color-sky-800: #1d4389;
+  --color-sky-900: #14366c;
+  --color-sky-950: #102953;
+  --color-slate-500: #50635e;
+  --color-slate-600: #465b55;
+  --color-coral-500: #108159;
+  --color-coral-600: #116b4b;
+  --color-coral-700: #0c553d;
+  --color-coral-800: #144738;
+  --radius-lg: 0.65rem;
+  --radius-xl: 0.9rem;
+  --radius-2xl: 1.2rem;
+  background: white;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.school-theme :is(button,a):focus-visible {
+  outline: 3px solid var(--color-sky-700);
+  outline-offset: 3px;
+}
+.school-theme :is(button,a).bg-amber-500.text-white {
+  background: var(--color-emerald-700);
+}
+.school-theme :is(button,a).bg-amber-500.text-white:hover {
+  background: var(--color-emerald-800);
+}
+.school-theme .text-amber-500 { color: var(--color-amber-700); }
+.school-theme .school-landscape {
+  position: absolute;
+  pointer-events: none;
+  inset: 0 0 0 auto;
+  width: min(44%, 30rem);
+  overflow: hidden;
+}
+.school-theme .school-landscape::before,
+.school-theme .school-landscape::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  width: 136%;
+  height: 105%;
+}
+.school-theme .school-landscape::before {
+  bottom: -52%; right: -55%; background: #87daa9; transform: rotate(-15deg);
+}
+.school-theme .school-landscape::after {
+  left: 0; bottom: -77%; background: #29a666; transform: rotate(10deg);
+}
+.school-theme .school-sun {
+  position: absolute; right: 14%; top: 12%;
+  width: clamp(2.4rem, 7vw, 5rem); aspect-ratio: 1; border-radius: 50%;
+  background: var(--color-amber-400);
+}
+.school-theme .school-sprout {
+  position: absolute; z-index: 1; left: 26%; bottom: 19%;
+  width: clamp(2.2rem, 6vw, 4.4rem); height: auto; color: var(--color-emerald-700);
+}
+@media (max-width: 639px) {
+  .school-theme .school-landscape { width: 29%; }
+  .school-theme .school-sprout { left: 51%; bottom: 16%; width: 1.85rem; }
+  .school-theme .school-sun { right: 10%; width: 1.95rem; }
 }

@@ -32,7 +32,8 @@ import {
 } from '../../lib/attachments';
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
-import { SCHOOL_STUDENT_TAB_IDS } from '../sunday-school/home/libraryTabs';
+import '../sunday-school/schoolTheme.css';
+import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
   NextGenerationPost,
@@ -54,9 +55,10 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { role, loading: authLoading } = useAuth();
-  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected } = useNextGenerationAuth();
-  const isRestricted = hasDepartment(member, '학생');
+  const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected, isPastor, isMember, loading: memberLoading } = useNextGenerationAuth();
   const schoolFlag = useSundaySchool2027Flag();
+  const isRestricted = hasDepartment(member, '학생') && !(isPastor && schoolFlag.enabled);
+  const assignedClass = isMember ? member?.groupId : undefined;
   const { tabs: cmsTabs, departments: cmsDepartments, topics: cmsTopics } = useNextGenerationCms();
   const [post, setPost] = useState<NextGenerationPost | null>(null);
   const [loading, setLoading] = useState(true);
@@ -70,7 +72,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     : '\uB85C\uADF8\uC778\uD558\uC2DC\uBA74 \uB2E4\uC6B4\uB85C\uB4DC \uAE30\uB2A5\uC744 \uC774\uC6A9\uD558\uC2E4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.';
 
   useEffect(() => {
-    if (authLoading || schoolFlag.loading) return;
+    if (authLoading || memberLoading || schoolFlag.loading) return;
     let cancelled = false;
     const fetchPost = async () => {
       setLoading(true);
@@ -98,7 +100,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
         if (isRestricted && !isAdmin) {
           const postTabSlug = data.nextGenerationTabSlug || data.subCategory || '';
           // After the 2027 switch, students may also open the class workbooks and the common script.
-          const studentTabs: readonly string[] = schoolFlag.enabled ? SCHOOL_STUDENT_TAB_IDS : STUDENT_ACCESSIBLE_TAB_SLUGS;
+          const studentTabs: readonly string[] = schoolFlag.enabled ? schoolStudentTabIds(assignedClass) : STUDENT_ACCESSIBLE_TAB_SLUGS;
           if (!studentTabs.includes(postTabSlug)) {
             navigate(
               schoolFlag.enabled
@@ -167,9 +169,9 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
 
     void fetchPost();
     return () => { cancelled = true; };
-  }, [id, navigate, isRestricted, isAdmin, authLoading, schoolFlag.loading, schoolFlag.enabled]);
+  }, [id, navigate, isRestricted, assignedClass, isAdmin, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
 
-  if (loading || authLoading) {
+  if (loading || authLoading || memberLoading || schoolFlag.loading || (post && post.id !== id)) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center bg-sky-50">
         <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
@@ -217,12 +219,14 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
       includeTopic: supportsNextGenerationTopic(postTabSlug),
     }
   );
+  const fromSchool = backPath.split('?')[0] === NEXT_GENERATION_PATH + '/school';
+  const schoolMode = postDepartmentSlug === 'elementary' && (schoolFlag.enabled || (isPastor && fromSchool));
   const attachments = getPostAttachments(post);
   const inlinePreviewAttachments = getInlinePreviewAttachments(attachments);
   const youtubeVideoId = getPostYouTubeVideoId(post);
 
   return (
-    <main className="bg-sky-50 py-10">
+    <main className={schoolMode ? 'school-theme py-8 text-emerald-950' : 'bg-sky-50 py-10'}>
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <button
