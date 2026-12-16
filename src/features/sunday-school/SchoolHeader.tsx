@@ -20,7 +20,7 @@ import NextGenerationLoginModal from '../../pages/NextGenerationLoginModal';
 import NextGenerationAdmin from '../../pages/NextGenerationAdmin';
 import NextGenerationTutorialModal from '../next-generation/NextGenerationTutorialModal';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
-import { useSchoolIdentity } from './identity';
+import { SCHOOL_NAME } from './identity';
 import { canUseClassScreen } from './classScreen';
 import { getRejectedNoticeVersion } from '../next-generation/sharedConstants';
 
@@ -28,7 +28,6 @@ const SCHOOL_PATH = `${NEXT_GENERATION_PATH}/school`;
 
 export default function SchoolHeader() {
   const location = useLocation();
-  const { identity } = useSchoolIdentity();
   const navigate = useNavigate();
   const {
     user, member, loading: authLoading, isPastor, isMember, isPending, isRejected,
@@ -160,9 +159,11 @@ export default function SchoolHeader() {
           <div className="flex min-w-0 items-center justify-between gap-2">
             <Link to={SCHOOL_PATH} className="flex min-w-0 items-center gap-2.5" data-next-tour="app-home">
               <img src="/sunday-school-logo.svg" alt="" className="size-10 shrink-0 sm:size-12" />
-              <span className="min-w-0">
-                <span className="block text-base font-black leading-tight tracking-tight text-emerald-950 sm:text-lg">{identity.name}</span>
-                <span className="mt-1 block text-[10px] font-bold uppercase tracking-wider text-slate-600 sm:text-xs">{identity.nameEn}</span>
+              <span className="w-[9.5rem] min-w-0 whitespace-nowrap [container-type:inline-size] [text-align-last:justify] sm:w-[11.25rem]">
+                <span className="block text-[length:14cqi] leading-tight font-black tracking-[0.075em] text-emerald-950">{SCHOOL_NAME.ko}</span>
+                <span lang="en" className="mt-1 block text-[length:6.5cqi] leading-none font-bold tracking-[0.06em] text-[#c84032]">
+                  GROWING IN THE COVENANT
+                </span>
               </span>
             </Link>
 

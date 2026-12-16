@@ -1,4 +1,4 @@
-import { HEIDELBERG_PART_LABELS, HEIDELBERG_TOTAL_LORDS_DAYS, getHeidelbergPart } from './heidelberg';
+import { HEIDELBERG_LORDS_DAYS, HEIDELBERG_PART_LABELS, HEIDELBERG_TOTAL_QUESTIONS, getHeidelbergPart } from './heidelberg';
 import type { HeidelbergPart } from './heidelberg';
 import type { CurriculumEntry, SchoolTerm } from './types';
 
@@ -11,6 +11,7 @@ export type SchoolWeekStatus =
 
 export interface HeidelbergProgress {
   lordsDay: number;
+  questions: [number, number];
   total: number;
   percent: number;
   part: HeidelbergPart;
@@ -68,17 +69,26 @@ export function getSchoolWeekStatus({
 
 export function getHeidelbergProgress(curriculum: CurriculumEntry[], sundayKey: string): HeidelbergProgress | null {
   let furthest = 0;
+  let range: [number, number] | undefined;
   for (const entry of curriculum) {
-    // Specials (e.g. Easter lecture) are out of order and must not move progress.
-    if (entry.kind === 'special' || !entry.lordsDay || entry.sundayKey > sundayKey) continue;
-    furthest = Math.max(furthest, entry.lordsDay);
+    // Easter specials and reviews can cover questions outside the regular sequence.
+    if (entry.kind === 'special' || entry.kind === 'review' || !entry.lordsDay || entry.sundayKey > sundayKey) continue;
+    if (entry.lordsDay < furthest || !HEIDELBERG_LORDS_DAYS[entry.lordsDay - 1]) continue;
+    if (entry.lordsDay > furthest) {
+      furthest = entry.lordsDay;
+      range = undefined;
+    }
+    // A Lord's Day may be split over several lessons. Prefer explicit lesson ranges.
+    if (entry.questions && (!range || entry.questions[1] > range[1])) range = entry.questions;
   }
   if (furthest === 0) return null;
+  const questions = range ?? HEIDELBERG_LORDS_DAYS[furthest - 1].questions;
   const part = getHeidelbergPart(furthest);
   return {
     lordsDay: furthest,
-    total: HEIDELBERG_TOTAL_LORDS_DAYS,
-    percent: Math.round((furthest / HEIDELBERG_TOTAL_LORDS_DAYS) * 100),
+    questions,
+    total: HEIDELBERG_TOTAL_QUESTIONS,
+    percent: (questions[1] / HEIDELBERG_TOTAL_QUESTIONS) * 100,
     part,
     partLabel: HEIDELBERG_PART_LABELS[part],
   };

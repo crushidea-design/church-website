@@ -24,7 +24,7 @@ const parseKey = (key: string) => {
   return { year, month, day };
 };
 
-const formatQuestions = (questions: [number, number]) =>
+export const formatQuestions = (questions: [number, number]) =>
   questions[0] === questions[1] ? `${questions[0]}문` : `${questions[0]}~${questions[1]}문`;
 
 const formatEvent = (event: CurriculumEntry) => {
@@ -47,14 +47,12 @@ export function buildWeekHeroModel(
       const kindLabel = KIND_LABELS[entry.kind];
       if (kindLabel) badges.push(kindLabel);
 
-      const hasLordsDay = !!entry.lordsDay;
-      const title = hasLordsDay
+      const subtitle = entry.lordsDay
         ? `하이델베르크 제${entry.lordsDay}주일${entry.questions ? ` · ${formatQuestions(entry.questions)}` : ''}`
-        : entry.title;
-      const subtitle = hasLordsDay ? entry.title : entry.note || '';
+        : entry.note || '';
       return {
         tone: 'lesson',
-        title,
+        title: entry.title,
         subtitle,
         badges,
         eventLine: events.length > 0 ? events.map(formatEvent).join(' · ') : undefined,

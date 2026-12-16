@@ -9,7 +9,7 @@ import { WEEKLY_TAB_NAMES } from './weeklyMaterials';
 // Render the actual school page, its weekly shortcuts, class selector, library and
 // highlight band. Replace data sources and child panels that subscribe to Firestore.
 const example = vi.hoisted(() => ({
-  role: '학부모', groupId: 'seum', sibling: '', approved: true, sunday: '2027-01-10', waiting: false,
+  role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', waiting: false,
 }));
 vi.mock('../../../lib/auth', () => ({ useAuth: () => ({ role: 'regular', loading: false }) }));
 vi.mock('../../../lib/nextGenerationAuth', () => ({
@@ -50,7 +50,7 @@ vi.mock('./useSchoolPosts', () => ({
         .filter(tab => !(example.waiting && tab === 'family_worship' && week === example.sunday))
         .map(tab => ({
           id: week + '-' + tab, nextGenerationTabSlug: tab, nextGenerationWeekKey: week,
-          title: tab, isPublished: true, createdAt: new Date(week),
+          title: example.commonTitle || tab, isPublished: true, createdAt: new Date(week),
         }))),
     error: null, loading: false, retry: vi.fn(),
   }),
@@ -71,7 +71,45 @@ function renderHome(search = '') {
 
 describe('2027 school home by viewer', () => {
   beforeEach(() => {
-    Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', approved: true, sunday: '2027-01-10', waiting: false });
+    Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', waiting: false });
+  });
+
+  it.each([
+    ['2027-01-10', '제1문', 1],
+    ['2027-01-17', '제2문', 2],
+    ['2027-01-24', '제3~5문', 5],
+  ] as const)('shows question progress on %s', (date, label, last) => {
+    example.sunday = date;
+    const html = renderHome();
+    expect(html).toContain('>' + label + '</strong> / 전체 129문');
+    expect(html).toContain('aria-valuemax="129"');
+    expect(html).toContain('aria-valuenow="' + last + '"');
+    expect(html).toContain('aria-valuetext="' + label + ' / 전체 129문');
+  });
+
+  it('presents the shared lesson title once and keeps each resource reachable', () => {
+    example.commonTitle = '물과 떡과 잔';
+    const html = renderHome();
+    expect(html.split(example.commonTitle)).toHaveLength(2);
+    for (const tab of ['elementary_script', 'workbook_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+      expect(html.split('/next/post/2027-01-10-' + tab)).toHaveLength(2);
+    }
+    expect(html).not.toContain('/next/post/2027-01-03-');
+    expect(html).toContain('aria-expanded="false" aria-controls="school-library-content"');
+    expect(html).not.toContain('이름 오름차순');
+    expect(html.split('예배드린 날 기록하기')).toHaveLength(2);
+  });
+
+  it('opens the full list for bookmarks, newest first with a single topic selector', () => {
+    for (const query of ['#school-library', '?resource=elementary_script', '?topic=unassigned']) {
+      const library = renderHome(query).split('id="school-library"')[1];
+      expect(library).toContain('aria-expanded="true" aria-controls="school-library-content"');
+      expect(library).toContain('전체 주제');
+      expect(library).not.toContain('지난 주제');
+      const newest = library.indexOf('/next/post/2027-01-10-elementary_script');
+      expect(newest).toBeGreaterThan(-1);
+      expect(library.indexOf('/next/post/2027-01-03-elementary_script')).toBeGreaterThan(newest);
+    }
   });
 
   it.each(['학부모', '교사', '교역자'])('groups this Sunday’s four lessons and preserves the worship link for %s', role => {

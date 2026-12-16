@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/firebase', () => ({ db: {} }));
 
-import { DEFAULT_SCHOOL_IDENTITY, normalizeSchoolIdentity } from './identity';
+import { SCHOOL_NAME, DEFAULT_SCHOOL_IDENTITY, normalizeSchoolIdentity } from './identity';
 
 describe('normalizeSchoolIdentity', () => {
   it('uses the defaults when nothing is stored', () => {
@@ -10,20 +10,17 @@ describe('normalizeSchoolIdentity', () => {
     expect(normalizeSchoolIdentity(null)).toEqual(DEFAULT_SCHOOL_IDENTITY);
   });
 
-  it('keeps stored non-empty strings and trims them', () => {
-    const result = normalizeSchoolIdentity({ name: '  새 이름 주일학교 ', period: '2029–2030' });
-    expect(result.name).toBe('새 이름 주일학교');
-    expect(result.period).toBe('2029–2030');
-    expect(result.nameEn).toBe(DEFAULT_SCHOOL_IDENTITY.nameEn);
+  it('keeps the school name fixed while retaining custom text from older settings', () => {
+    const result = normalizeSchoolIdentity({
+      name: '그안에 주일학교', nameEn: 'In Him Sunday School', period: '2027–2028',
+      motto: '  말씀 안에서  ', verseRef: ' 골 2:6-7 ', description: '  함께 자랍니다. ',
+    });
+    expect(SCHOOL_NAME).toEqual({ ko: '한우리 주일학교', en: 'Hanwoori Sunday School' });
+    expect(result).toEqual({ motto: '말씀 안에서', verseRef: '골 2:6-7', description: '함께 자랍니다.' });
   });
 
   it('ignores blank and non-string values', () => {
-    const result = normalizeSchoolIdentity({ name: '   ', nameEn: 3, extra: 'x' });
+    const result = normalizeSchoolIdentity({ motto: '   ', verseRef: 3, extra: 'x' });
     expect(result).toEqual(DEFAULT_SCHOOL_IDENTITY);
-  });
-
-  it('defaults to 그안에 주일학교 / In Him', () => {
-    expect(DEFAULT_SCHOOL_IDENTITY.name).toBe('그안에 주일학교');
-    expect(DEFAULT_SCHOOL_IDENTITY.nameEn).toBe('In Him Sunday School');
   });
 });

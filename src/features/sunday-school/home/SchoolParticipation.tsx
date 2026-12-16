@@ -16,14 +16,15 @@ export default function SchoolParticipation({ sundayKey, todayKey, viewer, links
 }) {
   const entries: HighlightEntry[] = [
     {
-      id: 'journey', icon: <Route size={18} />, label: '이번 주 문답 여정',
+      id: 'journey', icon: <Route size={18} />, label: viewer.empty ? '이번 주 문답 여정'
+        : viewer.children.some(child => child.viewer === 'student') ? '이번 주 약속과 실천' : '예배드린 날 기록하기',
       summary: '예배드린 날과 약속을 기록해요', tourTarget: 'journey',
       content: <div id="school-journey" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24">
         <JourneyPanel sundayKey={sundayKey} todayKey={todayKey} viewer={viewer} links={links} />
       </div>,
     },
     {
-      id: 'qa', icon: <HelpCircle size={18} />, label: '질문 있습니다',
+      id: 'qa', icon: <HelpCircle size={18} />, label: '질문하기',
       summary: '궁금한 내용을 물어보세요', tourTarget: 'qa',
       content: <NextGenerationQA compact department="elementary" />,
     },
@@ -32,7 +33,7 @@ export default function SchoolParticipation({ sundayKey, todayKey, viewer, links
   // resource link for students, visitors or accounts awaiting approval.
   if (canShareFamily) {
     entries.push({
-      id: 'family-worship', icon: <HeartHandshake size={18} />, label: '가정 이야기 (선택)',
+      id: 'family-worship', icon: <HeartHandshake size={18} />, label: '가정 이야기',
       summary: '우리 가족의 이야기를 나눠요', tourTarget: 'family-worship',
       content: <section id="family-worship-record" aria-label="우리 가정 이야기 (선택)" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24">
         <FamilyWorshipSharePanel key={sundayKey} schoolMode weekKey={sundayKey} className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]" />
@@ -40,7 +41,7 @@ export default function SchoolParticipation({ sundayKey, todayKey, viewer, links
     });
   }
   return <>
-    <NextGenerationHighlightBand themeBg="border-y border-emerald-100 bg-white" activeRing="border-emerald-700 bg-emerald-50" entries={entries} />
+    <NextGenerationHighlightBand compact entries={entries} />
     <ReadingPanel viewer={viewer} todayKey={todayKey} />
   </>;
 }
