@@ -14,6 +14,7 @@ export interface HighlightEntry {
 
 interface Props {
   entries: HighlightEntry[];
+  compact?: boolean;
   /** Tailwind classes for the band background. */
   themeBg?: string;
   /** Search-param key used to remember which entry is open. */
@@ -37,6 +38,7 @@ const TONE_CLASS: Record<NonNullable<HighlightEntry['badge']>['tone'], string> =
  */
 export default function NextGenerationHighlightBand({
   entries,
+  compact = false,
   themeBg = 'bg-white',
   paramKey = 'highlight',
   defaultEntryId,
@@ -58,10 +60,22 @@ export default function NextGenerationHighlightBand({
 
   return (
     <section className={themeBg}>
-      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <div className={`grid gap-3 ${cols}`}>
+      <div className={`mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 ${compact ? 'pt-2' : 'py-6'}`}>
+        <div className={compact ? 'flex items-center gap-x-1 sm:gap-x-5' : `grid gap-3 ${cols}`}>
           {entries.map((entry) => {
             const isActive = focus === entry.id;
+            if (compact) {
+              return (
+                <button key={entry.id} type="button" onClick={() => toggle(entry.id)} aria-expanded={isActive}
+                  title={entry.summary}
+                  className={`flex min-h-11 flex-auto items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-bold sm:flex-none sm:gap-2 sm:px-2 sm:text-sm ${isActive
+                    ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600 hover:bg-slate-50'}`}>
+                  <span className="hidden text-emerald-700 sm:block" aria-hidden="true">{entry.icon}</span>
+                  {entry.label}
+                  <ChevronDown size={15} aria-hidden="true" className={`shrink-0 text-slate-500 ${isActive ? 'rotate-180' : ''}`} />
+                </button>
+              );
+            }
             return (
               <button
                 key={entry.id}

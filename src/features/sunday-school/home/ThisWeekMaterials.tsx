@@ -1,25 +1,31 @@
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, BookOpen, CalendarDays, ChevronDown, ClipboardCheck, Loader2, Lock, NotebookPen, RefreshCw } from 'lucide-react';
+import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw, Sparkles } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import type { WeekLinks, WeeklyMaterialGroup } from './weeklyMaterials';
 import type { upcomingSchoolEvents } from './weekHero';
 
 export function UnpublishedBadge() {
-  return <span className="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-black text-rose-800">비공개</span>;
+  return <span className="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">비공개</span>;
 }
 
-const primary = 'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-sm font-bold text-white transition hover:bg-emerald-800 sm:px-4';
-const secondary = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-200 bg-white px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50';
+const secondary = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-emerald-700 underline-offset-4 hover:underline';
+const workbook = { Icon: NotebookPen, color: 'bg-amber-100 text-amber-800' };
+const materials: Record<string, typeof workbook> = {
+  elementary_script: { Icon: BookOpenText, color: 'bg-emerald-100 text-emerald-800' },
+  elementary_guide: { Icon: ClipboardList, color: 'bg-sky-100 text-sky-700' },
+  family_column: { Icon: HeartHandshake, color: 'bg-orange-100 text-orange-800' },
+  family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
+  seed_songs_stories: { Icon: Sparkles, color: 'bg-amber-100 text-amber-800' },
+};
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, hasChildren, guest, guestMessage, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
   sundayKey: string;
   teacher: boolean;
   student: boolean;
-  hasChildren: boolean;
   guest: boolean;
   guestMessage: string;
   loading: boolean;
@@ -28,19 +34,20 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
 }) {
   const location = useLocation();
   const state = { nextGenerationBackPath: location.pathname + location.search };
-  const highlight = (id: string, hash: string) => {
-    const params = new URLSearchParams(location.search);
-    params.set('highlight', id);
-    params.delete('scrollTop');
-    return { pathname: location.pathname, search: params.toString(), hash };
-  };
   const [, month, day] = sundayKey.split('-').map(Number);
   const date = month + '월 ' + day + '일';
   const family = !guest && !student;
-  const featured = family ? links.worship : student && !guest ? links.workbook : undefined;
-  const rest = groups.map(group => ({
-    ...group, posts: group.posts.filter(post => NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id) !== featured),
-  })).filter(group => group.posts.length > 0);
+  const items = groups.flatMap(group => group.posts.map(post => ({
+    post, tabId: group.tabId, name: group.tabId === 'family_worship' ? '가정예배지' : group.name,
+    title: post.title?.trim() ?? '', multiple: group.posts.length > 1,
+  })));
+  // Only promote a title shared by the lesson materials. The worship sheet
+  // follows Sunday's sermon and can have a different title.
+  const lessons = items.filter(item => item.tabId !== 'family_worship');
+  const firstTitle = lessons[0]?.title;
+  const sharedTitle = firstTitle && !lessons[0].multiple &&
+    (lessons.length === 1 || lessons.slice(1).some(item => item.title === firstTitle))
+    ? firstTitle : '';
   const params = new URLSearchParams(location.search);
   const classPath = NEXT_GENERATION_PATH + '/school/class' + (params.has('date') ? '?date=' + encodeURIComponent(params.get('date')!) : '');
   params.set('resource', 'school_events');
@@ -48,78 +55,73 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
 
   const retry = (
     <button type="button" className={secondary} onClick={onRetry}>
-      <RefreshCw size={16} aria-hidden="true" />다시 확인
+      <RefreshCw size={15} aria-hidden="true" />다시 확인
     </button>
   );
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-5 pb-6 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="school-week" className="text-xl font-black tracking-tight text-emerald-950 sm:text-2xl">이번 주 강의자료</h2>
-        {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={18} aria-hidden="true" />출석과 약속</Link>}
+    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="school-week" className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
+          <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
+          이번 주 강의자료
+          <time dateTime={sundayKey} className="text-sm font-medium text-slate-500">{date}</time>
+        </h2>
+        {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
       </div>
       {loading ? (
         <p role="status" className="flex items-center gap-2 py-5 text-sm text-emerald-800"><Loader2 size={18} className="animate-spin" />자료를 확인하고 있어요.</p>
       ) : error ? (
-        <div role="alert" className="my-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-rose-50 p-4 text-rose-800">
+        <div role="alert" className="my-4 flex flex-wrap items-center gap-3 text-rose-800">
           {error}{retry}
         </div>
       ) : (
         <>
-          {rest.length > 0 && (
-            <div className={`my-4 grid gap-3 sm:grid-cols-2 ${rest.length === 4 ? 'xl:grid-cols-4' : rest.length >= 3 ? 'xl:grid-cols-3' : ''}`}>
-              {rest.map(group => (
-                <div key={group.tabId} className="rounded-xl border border-emerald-100 bg-white px-4 py-3">
-                  <h3 className="text-sm font-bold text-emerald-700">{group.name}</h3>
-                  <ul>{group.posts.map(post => (
-                    <li key={post.id}>
-                      <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)} state={state}
-                        className="flex min-h-11 flex-wrap items-center gap-2 py-1 font-bold text-emerald-950 hover:underline">
-                        <span className="line-clamp-2">{post.title || group.name}</span>
-                        {post.isPublished === false && <UnpublishedBadge />}
-                        <ArrowUpRight size={16} aria-hidden="true" />
-                      </Link>
-                    </li>
-                  ))}</ul>
-                </div>
-              ))}
-            </div>
+          {sharedTitle && <h3 className="mt-1 text-xl font-black leading-snug tracking-tight text-emerald-950 sm:text-2xl">{sharedTitle}</h3>}
+          {items.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
+              {items.map(({ post, name, title, tabId, multiple }) => {
+                const worship = tabId === 'family_worship';
+                const { Icon, color } = materials[tabId] ?? workbook;
+                const showTitle = title && (multiple || (title !== sharedTitle && (!worship || !post.isPublished)));
+                return (
+                  <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
+                    <Link state={state} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}
+                      className="group flex h-full min-h-14 items-center gap-3 px-4 py-2.5 text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-full motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 sm:size-11 ${color}`}>
+                        <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 sm:flex-initial">
+                        <span className="text-[15px] font-bold tracking-tight">{name}</span>
+                        {showTitle && <span className="mt-1 block text-sm text-slate-600">{title}</span>}
+                      </span>
+                      {post.isPublished === false && <UnpublishedBadge />}
+                      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-emerald-700 sm:hidden" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-          {(family || featured) && (
-            <div className="flex flex-wrap items-center gap-3 py-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><BookOpen size={23} aria-hidden="true" /></span>
-              <div className="min-w-28 flex-1">
-                <h3 className="font-black text-emerald-950">{family ? '가정예배지' : '내 반 공과'}</h3>
-                <p className="mt-0.5 text-[13px] font-medium text-slate-600 sm:text-sm">
-                  {date} 주일 말씀{!featured && '으로 예배지를 준비하고 있어요.'}
-                </p>
-              </div>
-              {featured ? <Link className={primary} state={state} to={featured}>
-                {family ? '예배지 열기' : '공과 열기'} <ArrowUpRight size={16} aria-hidden="true" />
-              </Link> : retry}
+          {family && !links.worship ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
+              {date} 주일 말씀으로 예배지를 준비하고 있어요.{retry}
             </div>
-          )}
-          {hasChildren && <div className="mb-3 flex flex-wrap gap-2">
-            <Link className={secondary} to={highlight('journey', '#school-journey')}>
-              <NotebookPen size={17} aria-hidden="true" />{student ? '이번 주 약속과 실천' : '예배드린 날 기록하기'}
-            </Link>
-            {family && links.worship && <Link className={secondary} to={highlight('family-worship', '#family-worship-record')}>가정 이야기 남기기 (선택)</Link>}
-          </div>}
-          {!family && !featured && !rest.length && (
-            <div className="flex flex-wrap items-center gap-3 py-4 text-sm text-slate-600">
+          ) : !items.length && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
               {date} 주일 자료를 준비하고 있어요.{retry}
             </div>
           )}
         </>
       )}
       {events.map(event => (
-        <details key={event.id} className="group my-2 rounded-xl bg-sky-100 text-sky-700">
-          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-bold">
+        <details key={event.id} className="group mt-2 text-emerald-800">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2 text-sm font-bold">
             <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
             {event.date} · {event.title}
             <ChevronDown size={17} className="ml-auto shrink-0 group-open:rotate-180" aria-hidden="true" />
           </summary>
-          <div className="px-4 pb-4 text-sm text-sky-900">
+          <div className="pb-4 pl-6 text-sm text-emerald-900">
             <p>{event.detail}</p>
             {!student && !guest && <Link className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4" to={{ search: '?' + params.toString(), hash: '#school-library' }}>수련회·캠프 안내 보기</Link>}
           </div>
