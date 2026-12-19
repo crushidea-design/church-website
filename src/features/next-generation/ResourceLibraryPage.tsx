@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import bibleLandscape from '../sunday-school/home/assets/bible-landscape.webp';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../../lib/auth';
 import {
@@ -269,13 +270,14 @@ export default function ResourceLibraryPage({
 
   const youthIntro = youthRenewal && (
     <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-      <div className="relative isolate overflow-hidden rounded-2xl bg-emerald-50 px-5 py-6 sm:px-8 sm:py-8">
-        <img src={image} alt="" className="absolute inset-y-0 right-0 -z-10 h-full w-[36%] object-cover [mask-image:linear-gradient(to_right,transparent,black_60%)]" />
-        <div className="max-w-[70%]">
+      <div className="flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-emerald-50 pt-5 text-center sm:flex-row sm:pt-0 sm:text-left">
+        <div className="px-4 sm:py-6 sm:pl-8">
           <span className="inline-flex rounded-lg bg-amber-400 px-3 py-1 text-sm font-black text-amber-900">{departmentName}</span>
-          <h1 className="mt-3 text-2xl font-black tracking-tight text-emerald-950 sm:text-4xl">함께 읽는 말씀</h1>
-          <a href="#young-resources" className="mt-2 inline-flex min-h-11 items-center text-sm font-bold text-emerald-800 underline underline-offset-4">강의와 모임 자료 보기</a>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-emerald-950 sm:text-4xl">함께 읽는 말씀</h1>
+          <a href="#young-resources" className="inline-flex min-h-11 items-center text-sm font-bold text-emerald-800 underline underline-offset-4">강의와 모임 자료 보기</a>
         </div>
+        <img src={bibleLandscape} alt="" width={1120} height={448}
+          className="-mb-[6%] block w-[112%] max-w-none sm:mb-0 sm:w-1/2 sm:max-w-xl" />
       </div>
     </section>
   );

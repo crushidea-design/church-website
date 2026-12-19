@@ -61,7 +61,7 @@ export default function NextGenerationHighlightBand({
   return (
     <section className={themeBg}>
       <div className={`mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 ${compact ? 'pt-2' : 'py-6'}`}>
-        <div className={compact ? 'flex items-center gap-x-1 sm:gap-x-5' : `grid gap-3 ${cols}`}>
+        <div className={compact ? 'flex items-center gap-x-1 sm:gap-x-5' : `grid grid-cols-1 gap-3 ${cols}`}>
           {entries.map((entry) => {
             const isActive = focus === entry.id;
             if (compact) {
