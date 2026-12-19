@@ -2,6 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { checkTarget, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
 
 describe('pastor weekly material checks', () => {
+  it('reports the exact family hold instead of repeating a generic Monday reminder', () => {
+    const time = '2026-12-14T01:00:00Z';
+    const week = '2026-12-13';
+    const snapshot = { checkedAt: '2026-12-13T20:15:00Z', issues: [{ week, code: 'APPROVAL_EVIDENCE_REQUIRED' }] };
+    const checks = materialChecks(time, undefined, snapshot);
+    expect(checks).toHaveLength(1);
+    const { target, issues } = checks[0];
+    const notices = materialNotices(target, ['가정예배교안 PDF'], issues, new Set());
+    expect(notices).toHaveLength(1);
+    expect(notices[0].message).toContain('검수자 계정');
+    expect(materialNotices(target, [], issues, new Set(['family_worship']))).toEqual([]);
+    expect(materialChecks('2026-12-15T01:00:00Z', undefined, snapshot)).toEqual([]);
+  });
+  it('alerts on weekday family holds and keeps undated files separate', () => {
+    const time = '2026-12-15T01:00:00Z';
+    const checks = materialChecks(time, undefined, { checkedAt: time, issues: [
+      { week: '2026-12-13', code: 'INVALID_HYMN_LINK' }, { week: null, code: 'MISSING_WEEK' },
+    ] });
+    expect(checks).toHaveLength(2);
+    const messages = checks.map(({ target, issues }) => materialNotices(target, [], issues, new Set())[0].message);
+    expect(messages[0]).toContain('유튜브');
+    expect(messages[1]).toContain('파일명');
+  });
   const issue = { week: '2026-12-20', code: 'INVALID_WEEK_DESCRIPTION', tab: null };
   const target = { week: issue.week, kind: 'school' as const };
   it('alerts on a Saturday hold even with all files present and ignores cleared or stale results', () => {

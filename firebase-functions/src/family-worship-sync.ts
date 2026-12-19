@@ -1,4 +1,5 @@
-import { FIRST_SCHOOL_WEEK, familyApprovalFloor, familyEligible, koreaDay } from './sunday-school-policy.js';
+import { FIRST_SCHOOL_WEEK, familyEligible, koreaDay } from './sunday-school-policy.js';
+import { familyApproved, type FamilySource } from './family-worship-approval.js';
 import { recordAutomationStatus } from './automation-status.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction } from 'firebase-admin/firestore';
@@ -7,29 +8,25 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { getAppDb, initializeFirebaseAdmin } from '../../netlify/functions/_shared/firebase-admin.mjs';
 import {
   googleReadRequest,
-  verifyApprovedMove,
   type ReadRequest,
 } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
 import { MCCHEYNE_AUTHOR_EMAIL, MCCHEYNE_AUTHOR_UID } from '../../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { generateSortOrder } from '../../src/lib/sortUtils.ts';
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
-import { GuideHold, PDF_LIMIT, REVIEW_FOLDER, currentGuideForWeek, hymnLink, readGuide, sundayFromName } from './family-worship-guide.js';
+import { FAMILY_CHECK, type FamilyIssue, GuideHold, PDF_LIMIT, REVIEW_FOLDER, currentGuideForWeek, hymnLink, readGuide, sundayFromName } from './family-worship-guide.js';
 
 const bucketName = 'gen-lang-client-0036445484.firebasestorage.app';
 const drive = 'https://www.googleapis.com/drive/v3/files';
-const fields = 'id,name,parents,mimeType,trashed,description,size,version,md5Checksum,modifiedTime';
+const fields = 'id,name,parents,mimeType,trashed,description,size,version,md5Checksum,modifiedTime,createdTime,lastModifyingUser(emailAddress)';
 const resource = 'family_worship';
-type File = {
-  id: string;
+type File = FamilySource & {
   name: string;
-  parents: string[];
   mimeType: string;
   trashed: boolean;
   description?: string;
   size: string;
   version: string;
   md5Checksum: string;
-  modifiedTime: string;
 };
 
 async function listPdfs(request: ReadRequest) {
@@ -136,7 +133,8 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
     checkWeek(tx, db, week, expectedTitle[0] + '월 ' + expectedTitle[1] + '일 주간 가정예배교안')))
     return 'skipped';
   const video = hymnLink(file.description || '');
-  if (!(await verifyApprovedMove(request, { id: file.id, modifiedTime: familyApprovalFloor(week, file.modifiedTime) }, REVIEW_FOLDER))) throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
+  if (!(await familyApproved(request, file, week, process.env.MCCHEYNE_APPROVER_PERSON ?? '')))
+    throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
   const assertCurrent = async (checkDuplicates = false) => {
     const current: File = checkDuplicates
       ? currentGuideForWeek(await listPdfs(request), week, file.id)
@@ -171,7 +169,7 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
   } catch (error) {
     if (Number((error as { code?: unknown }).code) !== 412) throw error;
   }
-  await assertCurrent(week >= FIRST_SCHOOL_WEEK);
+  await assertCurrent(true);
   const url =
     'https://firebasestorage.googleapis.com/v0/b/' +
     bucketName +
@@ -254,7 +252,9 @@ export const familyWorshipApprovedSync = onSchedule(
       const counts = { listed: files.length, published: 0, skipped: 0, future: 0, held: 0, failed: 0 };
       let reason: string | undefined;
       let problemWeek: string | undefined;
+      const issues: FamilyIssue[] = [];
       function report(error: unknown, week?: string) {
+        issues.push({ week: week ?? null, code: error instanceof GuideHold ? error.message : 'PROCESSING_FAILED' });
         if (!reason || !(error instanceof GuideHold)) {
           reason = error instanceof GuideHold ? error.message : 'PROCESSING_FAILED';
           problemWeek = week;
@@ -295,6 +295,7 @@ export const familyWorshipApprovedSync = onSchedule(
           report(error, week);
         }
       }
+      await db.doc(FAMILY_CHECK).set({ checkedAt: new Date().toISOString(), issues });
       const targets = activeWeeks.size ? activeWeeks : new Set(weeks.keys());
       await recordAutomationStatus('familyWorship', {
         status: counts.failed ? 'error' : counts.held || counts.future ? 'pending' : 'ok',

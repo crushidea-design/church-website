@@ -8,7 +8,7 @@ import { googleReadRequest } from '../../netlify/functions/_shared/mccheyne-driv
 import { MCCHEYNE_AUTHOR_UID } from '../../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { DEFAULT_SCHOOL_CURRICULUM } from '../../src/features/sunday-school/seedData.ts';
 import { SCHOOL_CURRICULUM_COLLECTION } from '../../src/features/sunday-school/types.ts';
-import { REVIEW_FOLDER } from './family-worship-guide.js';
+import { FAMILY_CHECK, type FamilyIssue, REVIEW_FOLDER } from './family-worship-guide.js';
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
 import { directChild, FOLDER, PDF, SCHOOL_FOLDER, SCHOOL_CHECK, type SchoolIssue } from './sunday-school-materials.js';
 import { schoolDrive } from './sunday-school-publisher.js';
@@ -111,7 +111,7 @@ async function notify(db: Firestore, target: Target, notices: Notice[]) {
   }
   try {
     const message = buildNotificationMessage({
-      title: target.week + ' 주일 자료 점검',
+      title: target.week ? target.week + ' 주일 자료 점검' : '가정예배지 파일명 점검',
       body: claimed.map((doc) => messages.get(doc.id)).join('\n'),
       targetUrl: 'https://builttogether.church/next/school' + (target.week >= FIRST_SCHOOL_WEEK ? '?date=' + target.week : ''),
     });
@@ -139,7 +139,8 @@ export const weeklyMaterialMissingAlert = onSchedule({
     if (!initializeFirebaseAdmin()) throw Error('FIREBASE_NOT_CONFIGURED');
     const db = getAppDb();
     const snapshot = (await db.doc(SCHOOL_CHECK).get()).data() as { checkedAt: string; issues: SchoolIssue[] } | undefined;
-    const checks = materialChecks(event.scheduleTime, snapshot);
+    const family = (await db.doc(FAMILY_CHECK).get()).data() as { checkedAt: string; issues: FamilyIssue[] } | undefined;
+    const checks = materialChecks(event.scheduleTime, snapshot, family);
     if (new Set(checks.map(({ target }) => target.week)).size === 1) weekKey = checks[0].target.week;
     for (const { target, regular, issues } of checks) {
       try {
@@ -152,8 +153,8 @@ export const weeklyMaterialMissingAlert = onSchedule({
           } else if (await schoolHoliday(db, week)) continue;
         }
         const verifyPublished = week >= FIRST_SCHOOL_WEEK && week < koreaDay(new Date(event.scheduleTime));
-        const posted = await publishedTabs(db, target);
-        const items = regular ? await missing(target, posted, expected, verifyPublished) : [];
+        const posted = week ? await publishedTabs(db, target) : new Set<string>();
+        const items = regular && !(kind === 'family' && issues.length) ? await missing(target, posted, expected, verifyPublished) : [];
         const notices = materialNotices(target, items, issues, posted, expected, verifyPublished);
         if (notices.length) {
           pending += notices.length;
