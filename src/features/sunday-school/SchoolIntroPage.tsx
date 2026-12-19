@@ -15,8 +15,7 @@ import {
 } from './intro/content';
 import { classColor } from './classColors';
 import type { IntroGalleryImage } from './intro/content';
-
-const HERO_IMAGE = '/next-generation-elementary-illustration.png';
+import SchoolIntroIllustration from './intro/SchoolIntroIllustration';
 
 const CLASS_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   seed: Sprout,
@@ -86,9 +85,7 @@ export default function SchoolIntroPage() {
               </a>
             </nav>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
-            <img src={HERO_IMAGE} width={1586} height={992} alt="말씀 안에서 함께 자라는 아이들 그림" className="h-full w-full object-cover" />
-          </div>
+          <SchoolIntroIllustration />
         </div>
       </section>
 
