@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { addDays, format, startOfWeek } from 'date-fns';
+import { format } from 'date-fns';
+import YouthWeekPicker from '../features/next-generation/YouthWeekPicker';
 import { ko } from 'date-fns/locale';
 import {
   BookOpen,
@@ -68,62 +69,47 @@ export default function NextGenerationTodayWord({ compact = false, weekly = fals
 
   return (
     <div className={compact ? '' : 'mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8'}>
-      <div className="rounded-2xl border border-sky-200 bg-white p-5 shadow-sm">
-        {/* Header */}
-        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-emerald-700">
-              <BookOpen size={24} />
+      <div className={weekly ? 'rounded-2xl border border-emerald-100 bg-white p-3 sm:p-5' : 'rounded-2xl border border-sky-200 bg-white p-5 shadow-sm'}>
+        {weekly ? (
+          <YouthWeekPicker selectedDate={selectedDate} onSelect={setSelectedDate} />
+        ) : (
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-emerald-700">
+                <BookOpen size={24} />
+              </div>
+              <div>
+                <h2 className="text-2xl font-black tracking-normal text-emerald-950">오늘의 말씀</h2>
+                <p className="mt-1 text-sm leading-6 text-slate-600">
+                  맥체인 성경 읽기와 묵상 가이드를 매일 함께해요.
+                </p>
+              </div>
             </div>
-            <div>
-              <h2 className="text-2xl font-black tracking-normal text-emerald-950">{weekly ? '맥체인 묵상 가이드' : '오늘의 말씀'}</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-600">
-                맥체인 성경 읽기와 묵상 가이드를 매일 함께해요.
-              </p>
+
+            {/* Date picker */}
+            <div
+              onClick={() => {
+                if (dateInputRef.current?.showPicker) {
+                  dateInputRef.current.showPicker();
+                } else {
+                  dateInputRef.current?.click();
+                }
+              }}
+              className="flex cursor-pointer items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-emerald-950 hover:bg-sky-100"
+            >
+              <CalendarIcon size={14} className="text-emerald-700" />
+              <span className="font-bold">{dateStr}</span>
+              <span className="text-xs text-slate-500">({format(selectedDate, 'EEEE', { locale: ko })})</span>
+              <input
+                ref={dateInputRef}
+                type="date"
+                value={dateStr}
+                onChange={handleDateChange}
+                max={format(new Date(), 'yyyy-MM-dd')}
+                className="sr-only"
+                aria-hidden="true"
+              />
             </div>
-          </div>
-
-          {/* Date picker */}
-          <div
-            onClick={() => {
-              if (dateInputRef.current?.showPicker) {
-                dateInputRef.current.showPicker();
-              } else {
-                dateInputRef.current?.click();
-              }
-            }}
-            className="flex cursor-pointer items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-emerald-950 hover:bg-sky-100"
-          >
-            <CalendarIcon size={14} className="text-emerald-700" />
-            <span className="font-bold">{dateStr}</span>
-            <span className="text-xs text-slate-500">({format(selectedDate, 'EEEE', { locale: ko })})</span>
-            <input
-              ref={dateInputRef}
-              type="date"
-              value={dateStr}
-              onChange={handleDateChange}
-              max={format(new Date(), 'yyyy-MM-dd')}
-              className="sr-only"
-              aria-hidden="true"
-            />
-          </div>
-        </div>
-
-        {weekly && (
-          <div role="group" aria-label="일요일부터 토요일까지 말씀 선택" className="mb-5 grid grid-cols-7 gap-1">
-            {Array.from({ length: 7 }, (_, index) => {
-              const day = addDays(startOfWeek(selectedDate, { weekStartsOn: 0 }), index);
-              const key = format(day, 'yyyy-MM-dd');
-              return (
-                <button key={key} type="button" aria-label={format(day, 'M월 d일 EEEE', { locale: ko })}
-                  aria-pressed={dateStr === key} disabled={key > format(new Date(), 'yyyy-MM-dd')}
-                  onClick={() => setSelectedDate(day)}
-                  className="grid min-h-14 place-content-center rounded-xl bg-emerald-50 text-sm font-bold text-emerald-900 hover:bg-amber-100 aria-pressed:bg-emerald-700 aria-pressed:text-white disabled:bg-slate-50 disabled:text-slate-400">
-                  <span className="text-xs">{format(day, 'E', { locale: ko })}</span>
-                  <span>{format(day, 'd')}</span>
-                </button>
-              );
-            })}
           </div>
         )}
         {isSelectedLeapDay && (
