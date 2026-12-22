@@ -7,7 +7,6 @@ const schoolLabels: Record<Tab, string> = {
   elementary_workbook: '공과',
   elementary_guide: '공과 가이드',
   family_column: '예배를 잇는 가정',
-  seed_songs_stories: '씨앗반 찬송·동화',
   workbook_jaram: '자람반 공과',
   workbook_seum: '세움반 공과',
   workbook_didim: '디딤반 공과',
@@ -79,7 +78,8 @@ export function materialNotices(target: MaterialTarget, missing: string[], issue
     message: (verifyPublished ? '실제 게시와 첨부를 확인해 주세요 · ' : '확인해 주세요 · ') + missing.join(', ') });
   if (target.kind === 'school' && missingSchoolMaterials(posted, [], expected, target.week).length) {
     for (const { week, code, tab } of issues) {
-      if (week !== target.week || (tab && posted.has(tab))) continue;
+      // An older sync snapshot may still contain retired slots.
+      if (week !== target.week || (tab && (posted.has(tab) || !Object.hasOwn(schoolLabels, tab)))) continue;
       notices.push({
         id: ['hold', week, tab || 'folder', code].join('-'),
         message: (tab ? schoolLabels[tab] + ' ' : '') + '게시 보류 · ' + holdMessage(week, code),

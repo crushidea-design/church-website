@@ -38,6 +38,8 @@ describe('selectSchoolLibraryTabs', () => {
     expect(ids).not.toContain('elementary_workbook');
     expect(ids).not.toContain('summer_bible_school');
     expect(ids).not.toContain('elementary_weekly');
+    expect(ids).not.toContain('seed_songs_stories');
+    expect(selectSchoolLibraryTabs([tab('seed_songs_stories', { isVisible: true })])).toEqual([]);
     expect(ids).not.toContain('custom_hidden');
     expect(ids).not.toContain('pilgrim_lecture');
   });
@@ -48,7 +50,6 @@ describe('selectSchoolLibraryTabs', () => {
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',
-      'seed_songs_stories',
       'elementary_guide',
       'family_column',
       'family_worship',

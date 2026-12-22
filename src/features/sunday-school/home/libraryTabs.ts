@@ -13,7 +13,6 @@ export const PREPARATION_TAB_IDS = [
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
-  'seed_songs_stories',
   'parent_guide',
   'school_events',
 ] as const;
@@ -21,15 +20,14 @@ export const PREPARATION_TAB_IDS = [
 /** 2025-26 tabs: not in the tab bar, listed under "지난 자료" instead. */
 export const ARCHIVED_TAB_IDS = ['elementary_workbook', 'summer_bible_school'] as const;
 
-/** Replaced by the "이번 주 자료" section. */
-export const REPLACED_TAB_IDS = ['elementary_weekly'] as const;
+/** Replaced by the weekly materials section and the standalone seed storybook player. */
+export const REPLACED_TAB_IDS = ['elementary_weekly', 'seed_songs_stories'] as const;
 
 export const SCHOOL_TAB_ORDER = [
   'elementary_script',
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
-  'seed_songs_stories',
   'elementary_guide',
   'family_column',
   'family_worship',
@@ -94,7 +92,7 @@ export function schoolStudentTabIds(groupId?: string): readonly string[] {
 export const WORKBOOK_RESOURCE = 'class_workbooks';
 const workbookIds = [CLASS_TAB_IDS.jaram, CLASS_TAB_IDS.seum, CLASS_TAB_IDS.didim];
 export const isWorkbook = (id: string) => workbookIds.includes(id);
-const omittedResources = ['parent_guide', CLASS_TAB_IDS.seed, ...REPLACED_TAB_IDS];
+const omittedResources = ['parent_guide', ...REPLACED_TAB_IDS];
 
 export function libraryNavigation<T extends TabLike>(
   tabs: T[], requested: string | null, preferredWorkbook?: string,

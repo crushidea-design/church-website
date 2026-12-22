@@ -54,6 +54,7 @@ describe('bulk publish scope', () => {
     expect(isSchoolTransitionPost({ tabSlug: 'pilgrim_lecture' })).toBe(false);
     expect(isSchoolTransitionPost({ subCategory: 'retreat_materials' })).toBe(false);
     expect(isSchoolTransitionPost({ tabSlug: 'elementary_workbook' })).toBe(false);
+    expect(isSchoolTransitionPost({ tabSlug: 'seed_songs_stories' })).toBe(false);
     expect(isSchoolTransitionPost({ tabSlug: '' })).toBe(false);
     expect(isSchoolTransitionPost({})).toBe(false);
   });

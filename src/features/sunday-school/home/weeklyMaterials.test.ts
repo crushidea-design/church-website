@@ -4,17 +4,16 @@ import { currentWeekLinks, preferredClass, getWeeklyTabIds, groupWeeklyMaterials
 const post = (id: string, tab: string, week?: string) => ({ id, nextGenerationTabSlug: tab, nextGenerationWeekKey: week });
 
 describe('weeklyMaterials', () => {
-  it('maps each class to its own tab after the script', () => {
-    expect(getWeeklyTabIds('seed')).toEqual(['elementary_script', 'seed_songs_stories', 'elementary_guide', 'family_column', 'family_worship']);
+  it('only maps classes with a workbook to a lesson tab', () => {
+    expect(getWeeklyTabIds('seed')).toEqual(['elementary_script', 'elementary_guide', 'family_column', 'family_worship']);
     expect(getWeeklyTabIds('jaram').at(1)).toBe('workbook_jaram');
     expect(getWeeklyTabIds('seum').at(1)).toBe('workbook_seum');
     expect(getWeeklyTabIds('didim').at(1)).toBe('workbook_didim');
   });
 
-  it('includes all four class tabs for 전체', () => {
+  it('includes the three workbook tabs for 전체', () => {
     expect(getWeeklyTabIds('all')).toEqual([
       'elementary_script',
-      'seed_songs_stories',
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',

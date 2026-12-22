@@ -9,7 +9,7 @@ vi.mock('firebase/firestore', () => ({ collection: vi.fn(), query: vi.fn(), wher
 
 const week = '2027-01-10';
 const tabs = ['elementary_script', 'family_column', 'family_worship',
-  'seed_songs_stories', 'workbook_jaram', 'workbook_seum', 'workbook_didim'];
+  'workbook_jaram', 'workbook_seum', 'workbook_didim'];
 const post = (id: string, subCategory: string, options = {}) => ({
   id, data: () => ({ subCategory, isPublished: false, ...options }),
 });
@@ -31,7 +31,7 @@ describe('weekly school upload conflicts', () => {
   });
 
   it('skips repeatable notices, old guides, legacy workbooks and other departments', async () => {
-    const others = ['school_events', 'parent_guide', 'elementary_guide', 'elementary_workbook', 'pilgrim_lecture'];
+    const others = ['seed_songs_stories', 'school_events', 'parent_guide', 'elementary_guide', 'elementary_workbook', 'pilgrim_lecture'];
     expect(await existingWeeklyMaterials(week, others, true)).toEqual([]);
     expect(getDocsFromServer).not.toHaveBeenCalled();
   });
