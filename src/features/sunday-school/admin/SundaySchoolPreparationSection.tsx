@@ -12,7 +12,7 @@ export default function SundaySchoolPreparationSection() {
   const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
-    if (!window.confirm('2027용 자료 탭 6개와 하이델베르크 주제 52개 중 아직 없는 것만 숨김 상태로 만듭니다. 이미 있는 탭·주제는 수정하지 않습니다. 진행할까요?')) return;
+    if (!window.confirm(`2027용 자료 탭 ${tabs.length}개와 하이델베르크 주제 ${buildHeidelbergTopics().length}개 중 아직 없는 것만 숨김 상태로 만듭니다. 이미 있는 탭·주제는 수정하지 않습니다. 진행할까요?`)) return;
     setBusy(true);
     setError(null);
     try {

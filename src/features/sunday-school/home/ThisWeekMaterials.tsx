@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import type { WeekLinks, WeeklyMaterialGroup } from './weeklyMaterials';
@@ -16,7 +16,6 @@ const materials: Record<string, typeof workbook> = {
   elementary_guide: { Icon: ClipboardList, color: 'bg-sky-100 text-sky-700' },
   family_column: { Icon: HeartHandshake, color: 'bg-orange-100 text-orange-800' },
   family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
-  seed_songs_stories: { Icon: Sparkles, color: 'bg-amber-100 text-amber-800' },
 };
 
 export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, guest, guestMessage, loading, error, onRetry }: {

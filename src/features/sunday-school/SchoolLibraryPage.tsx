@@ -140,8 +140,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
 
   // Both lists share the same role filter. Selecting a class never grants a workbook.
   const weeklyAllowed = getWeeklyTabIds('all').filter(id =>
-    roleTabs.some(tab => tab.id === id) && (!isGuest || GUEST_WEEKLY_TAB_IDS.includes(id))
-    && (id !== CLASS_TAB_IDS.seed || classFilter === 'seed'));
+    roleTabs.some(tab => tab.id === id) && (!isGuest || GUEST_WEEKLY_TAB_IDS.includes(id)));
   const fetchTabIds = Array.from(new Set([
     ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
     ...weeklyAllowed,

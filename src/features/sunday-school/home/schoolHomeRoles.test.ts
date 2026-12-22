@@ -46,7 +46,7 @@ vi.mock('../journey/useJourneyChildren', () => ({
 vi.mock('./useSchoolPosts', () => ({
   useSchoolPosts: () => ({
     posts: ['2027-01-03', '2027-01-10'].flatMap(week =>
-      Object.keys(WEEKLY_TAB_NAMES)
+      [...Object.keys(WEEKLY_TAB_NAMES), 'seed_songs_stories']
         .filter(tab => !(example.waiting && tab === 'family_worship' && week === example.sunday))
         .map(tab => ({
           id: week + '-' + tab, nextGenerationTabSlug: tab, nextGenerationWeekKey: week,
@@ -61,7 +61,7 @@ vi.mock('../reading/ReadingPanel', () => ({ default: () => null }));
 vi.mock('../../word-fruit/FamilyWorshipSharePanel', () => ({ default: () => '가정 이야기 작성 양식' }));
 vi.mock('../../../pages/NextGenerationQA', () => ({ default: () => '질문 작성' }));
 
-const tabs = Object.entries({ ...WEEKLY_TAB_NAMES, elementary_guide: '교사용 공과 가이드', parent_guide: '부모 안내', school_events: '수련회' })
+const tabs = Object.entries({ ...WEEKLY_TAB_NAMES, seed_songs_stories: '씨앗반 찬송·동화', elementary_guide: '교사용 공과 가이드', parent_guide: '부모 안내', school_events: '수련회' })
   .map(([id, name]) => ({ id, name, slug: id, description: '', icon: () => null, departmentSlug: 'elementary' }));
 
 function renderHome(search = '') {
@@ -177,7 +177,10 @@ describe('2027 school home by viewer', () => {
   it.each(['학부모', '교사'])('shows the player only on the seed class card for %s', role => {
     example.role = role;
     const link = 'href="/next/school/storybooks"';
-    expect(renderHome('?class=seed').split(link)).toHaveLength(2);
+    const seed = renderHome('?class=seed');
+    expect(seed.split(link)).toHaveLength(2);
+    expect(seed).not.toMatch(/seed_songs_stories|씨앗반 찬송·동화/);
+    expect(seed).toContain('/next/post/2027-01-10-elementary_script');
     for (const id of ['all', 'jaram', 'seum', 'didim']) {
       expect(renderHome('?class=' + id)).not.toContain(link);
     }

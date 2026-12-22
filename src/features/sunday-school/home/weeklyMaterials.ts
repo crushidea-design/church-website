@@ -7,19 +7,18 @@ export const CLASS_FILTER_IDS: SchoolClassId[] = ['seed', 'jaram', 'seum', 'didi
 /** Tabs shown for every class. */
 export const COMMON_WEEKLY_TAB_IDS = ['elementary_script', 'elementary_guide', 'family_column', 'family_worship'] as const;
 
-export const CLASS_TAB_IDS: Record<SchoolClassId, string> = {
-  seed: 'seed_songs_stories',
+export const CLASS_TAB_IDS = {
+  seed: undefined,
   jaram: 'workbook_jaram',
   seum: 'workbook_seum',
   didim: 'workbook_didim',
-};
+} satisfies Record<SchoolClassId, string | undefined>;
 
 export const WEEKLY_TAB_NAMES: Record<string, string> = {
   elementary_script: '수업원고',
   elementary_guide: '공과 가이드',
   family_column: '예배를 잇는 가정',
   family_worship: '가정예배',
-  seed_songs_stories: '씨앗반 찬송·동화',
   workbook_jaram: '자람반 공과',
   workbook_seum: '세움반 공과',
   workbook_didim: '디딤반 공과',
@@ -31,7 +30,8 @@ export function parseClassFilter(value: string | null | undefined): ClassFilter 
 
 /** Tab ids for the "이번 주 자료" section: place the class lesson right after the script. */
 export function getWeeklyTabIds(classFilter: ClassFilter): string[] {
-  const classTabs = classFilter === 'all' ? CLASS_FILTER_IDS.map((id) => CLASS_TAB_IDS[id]) : [CLASS_TAB_IDS[classFilter]];
+  const classes = classFilter === 'all' ? CLASS_FILTER_IDS : [classFilter];
+  const classTabs = classes.map(id => CLASS_TAB_IDS[id]).filter(id => id !== undefined);
   const [script, ...other] = COMMON_WEEKLY_TAB_IDS;
   return [script, ...classTabs, ...other];
 }
@@ -83,7 +83,8 @@ export type WeekLinks = { worship?: string; column?: string; workbook?: string }
 export function currentWeekLinks<T extends { id: string; isPublished?: boolean }>(
   groups: WeeklyMaterialGroup<T>[], classFilter: ClassFilter,
 ): WeekLinks {
-  const href = (tab: string) => {
+  const href = (tab?: string) => {
+    if (!tab) return undefined;
     const post = groups.find(group => group.tabId === tab)?.posts.find(post => post.isPublished === true);
     return post ? '/next/post/' + encodeURIComponent(post.id) : undefined;
   };

@@ -5,7 +5,8 @@ import { NEXT_GENERATION_UNASSIGNED_TOPIC_ID } from '../../src/lib/nextGeneratio
 export const FIRST_SCHOOL_WEEK = '2027-01-03';
 export const LEGACY_TABS = ['elementary_script', 'elementary_workbook', 'elementary_guide', 'family_column'] as const;
 const common = ['elementary_script', 'family_column'] as const;
-const lessons = [...common, 'seed_songs_stories', 'workbook_jaram', 'workbook_seum', 'workbook_didim'] as const;
+// Seed uses the separately scheduled storybook player, not the Drive PDF pipeline.
+const lessons = [...common, 'workbook_jaram', 'workbook_seum', 'workbook_didim'] as const;
 export type Tab = typeof LEGACY_TABS[number] | typeof lessons[number];
 export class MaterialHold extends Error {}
 export type SchoolPlan = {

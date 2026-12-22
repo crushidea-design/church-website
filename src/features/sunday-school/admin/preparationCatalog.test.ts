@@ -28,16 +28,15 @@ describe('buildHeidelbergTopics', () => {
 describe('buildPreparationTabs', () => {
   const tabs = buildPreparationTabs();
 
-  it('builds six hidden elementary tabs ordered from 101', () => {
+  it('builds five hidden tabs without reusing the retired order 104', () => {
     expect(tabs.map((tab) => tab.slug)).toEqual([
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',
-      'seed_songs_stories',
       'parent_guide',
       'school_events',
     ]);
-    expect(tabs.map((tab) => tab.order)).toEqual([101, 102, 103, 104, 105, 106]);
+    expect(tabs.map((tab) => tab.order)).toEqual([101, 102, 103, 105, 106]);
     expect(tabs.every((tab) => !tab.isVisible && !tab.isGuestOpen && !tab.isWeeklyGroup)).toBe(true);
     expect(tabs.every((tab) => tab.departmentSlug === 'elementary')).toBe(true);
   });
@@ -47,7 +46,7 @@ describe('buildPreparationTabs', () => {
     expect(bySlug.parent_guide).toMatchObject({ useWeekKey: false, useTopic: false, iconName: 'HeartHandshake' });
     expect(bySlug.school_events).toMatchObject({ useWeekKey: false, useTopic: false, iconName: 'CalendarDays' });
     expect(bySlug.workbook_jaram).toMatchObject({ useWeekKey: true, useTopic: true, iconName: 'BookMarked' });
-    expect(bySlug.seed_songs_stories).toMatchObject({ useWeekKey: true, useTopic: true, iconName: 'Sparkles' });
+    expect(bySlug.seed_songs_stories).toBeUndefined();
   });
 });
 
@@ -61,7 +60,7 @@ describe('pickMissing', () => {
 
   it('returns everything when nothing exists and nothing when all exist', () => {
     const tabs = buildPreparationTabs();
-    expect(pickMissing([], tabs)).toHaveLength(6);
+    expect(pickMissing([], tabs)).toHaveLength(5);
     expect(pickMissing(tabs.map((tab) => tab.slug), tabs)).toHaveLength(0);
   });
 });

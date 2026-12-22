@@ -54,6 +54,7 @@ export default function WeekPreparation({ sunday, catalog, tabIds }: {
               <span className={row.label === '공개' ? 'text-emerald-700' : 'text-sky-700'}>{row.label}</span>
           </li>)}
         </ul>}
+        <p className="mt-3 text-sm text-emerald-900">씨앗반은 구연동화가 매주 한 편씩 열립니다. 별도 PDF는 필요하지 않습니다.</p>
         <div className="flex flex-wrap items-center justify-between gap-x-4 py-2 text-xs text-sky-900">
           <p>홈페이지에 등록된 글 기준입니다. 자동 게시를 기다리는 파일은 중복 등록하지 마세요.</p>
           <button type="button" className="min-h-11 font-bold underline" disabled={!posts && !error}
