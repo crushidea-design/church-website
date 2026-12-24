@@ -25,7 +25,13 @@ describe('주차별 게시·누락 점검', () => {
   it('checks each opening and regular week nine days in advance and respects holidays', () => {
     expect(checkTarget('2026-12-25T01:00:00Z')?.week).toBe(opening);
     expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe(week);
-    expect(plan(opening).tabs).toEqual(['elementary_script', 'family_column']);
+    expect(plan(opening)).toEqual({ tabs: plan(week).tabs, topicId: 'unassigned', label: '개강' });
+    for (const date of ['2027-03-28', '2027-06-20', '2027-06-27']) {
+      expect(plan(date).tabs).toEqual(['elementary_script', 'family_column']);
+    }
+    const later = DEFAULT_SCHOOL_CURRICULUM.find(e => e.date === week)!;
+    expect(planForSunday(week, DEFAULT_SCHOOL_TERMS, { ...later, kind: 'opening' }).tabs)
+      .toEqual(['elementary_script', 'family_column']);
     expect(plan(week).tabs).toEqual(['elementary_script', 'family_column', 'workbook_jaram', 'workbook_seum', 'workbook_didim',
       'guide_jaram', 'guide_seum', 'guide_didim']);
     expect(plan('2027-02-07').tabs).toEqual([]);
@@ -71,7 +77,9 @@ describe('주차별 게시·누락 점검', () => {
     expect(diagnostic).toHaveBeenCalledWith(week, 'MULTIPLE_FILES_FOR_TAB', 'guide_seum');
     expect(published).toContain('workbook_seum');
     expect(published).not.toContain('guide_seum');
-    expect(plan(opening).tabs).not.toContain('guide_seum');
+    expect(missingSchoolMaterials(new Set(), names, plan(opening).tabs, opening)).toEqual([]);
+    expect(missingSchoolMaterials(new Set(), names.slice(0, 2), plan(opening).tabs, opening))
+      .toEqual(['자람반 공과', '세움반 공과', '디딤반 공과', '자람반 공과 가이드', '세움반 공과 가이드', '디딤반 공과 가이드']);
   });
 
   it('ignores retired slots in earlier snapshots but keeps real holds', () => {
@@ -168,6 +176,30 @@ function fixture() {
 
 describe('게시 직전 보호', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+  it('publishes the eight approved opening PDFs only from January 3 KST, once per slot', async () => {
+    const { publisher, rows, upload } = fixture();
+    vi.useFakeTimers();
+    rows.set('next_generation_school_curriculum/' + opening, { ...DEFAULT_SCHOOL_CURRICULUM.find(e => e.date === opening) });
+    const first = { ...folder, name: opening, description: '[개강] 그 안에서 행하라\n골로새서 2장 6–7절' };
+    const run = () => syncSchoolMaterials({
+      publish: publisher.publish, plan: async date => plan(date), topics: async () => [],
+      list: async id => id === SCHOOL_FOLDER ? [first] : names.map(file), diagnostic: vi.fn(),
+    });
+    vi.setSystemTime(new Date('2027-01-02T14:59:59Z'));
+    expect(await run()).toMatchObject({ pending: 8, published: 0, held: 0, failed: 0 });
+    expect(upload).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date('2027-01-03T05:25:00+09:00'));
+    expect(await run()).toMatchObject({ published: 8, held: 0, failed: 0 });
+    expect(await run()).toMatchObject({ published: 0, skipped: 8 });
+    expect(upload).toHaveBeenCalledTimes(8);
+    for (const tab of plan(week).tabs) {
+      expect(rows.get('posts/school-' + opening + '-' + tab)).toMatchObject({
+        title: '[개강] 그 안에서 행하라', nextGenerationTopicId: 'unassigned',
+        nextGenerationWeekKey: opening, nextGenerationTabSlug: tab, isPublished: true,
+      });
+    }
+  });
+
   it('requires the designated approver to move the exact PDF after the last description and file edits', async () => {
     const personName = 'people/test_approver';
     vi.stubEnv('MCCHEYNE_APPROVER_PERSON', personName);
