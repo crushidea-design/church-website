@@ -22,6 +22,31 @@ const file = (name: string, i: number): DriveItem => ({
 const topics = [{ id: 'heidelberg-ld-01', name: '하이델베르크 제1주일 (1~2문)', departmentSlug: 'elementary', isVisible: false }];
 
 describe('주차별 게시·누락 점검', () => {
+  it('keeps the family hold separate from all eight opening-week materials on the same Monday', () => {
+    const time = '2027-01-04T01:00:00Z';
+    const checkedAt = '2027-01-03T20:15:00Z';
+    const held = { week: opening, code: 'INVALID_HYMN_LINK' };
+    const checks = materialChecks(time, {
+      checkedAt, issues: [{ week: opening, tab: 'guide_didim', code: 'MULTIPLE_FILES_FOR_TAB' }],
+    }, { checkedAt, issues: [held, held] });
+    expect(checks.map(c => c.target.kind)).toEqual(['family', 'school']);
+    const [family, school] = checks;
+    const tabs = plan(opening).tabs;
+    expect(tabs).toHaveLength(8);
+    const notices = materialNotices(family.target, ['가정예배교안 PDF와 찬송 링크'], family.issues, new Set(), tabs, true);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].message).toContain('유튜브');
+    expect(materialNotices(family.target, [], family.issues, new Set(['family_worship']), tabs, true)).toEqual([]);
+    const posted = new Set(tabs.filter(tab => tab !== 'guide_didim'));
+    expect(missingSchoolMaterials(posted, [], tabs, opening)).toEqual(['디딤반 공과 가이드']);
+    expect(materialNotices(school.target, [], school.issues, posted, tabs, true)[0].message).toContain('디딤반 공과 가이드');
+    const next = materialChecks('2027-01-05T01:00:00Z', undefined, {
+      checkedAt: '2027-01-04T20:15:00Z', issues: [held],
+    });
+    expect(next).toHaveLength(1);
+    expect(materialNotices(next[0].target, [], next[0].issues, new Set())[0].id).toBe(notices[0].id);
+  });
+
   it('checks each opening and regular week nine days in advance and respects holidays', () => {
     expect(checkTarget('2026-12-25T01:00:00Z')?.week).toBe(opening);
     expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe(week);
