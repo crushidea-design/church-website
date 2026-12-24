@@ -46,6 +46,9 @@ describe('가정예배 게시 형식', () => {
     const link = 'https://www.youtube.com/watch?v=abcdefghijk';
     expect(hymnLink('https://youtu.be/abcdefghijk?si=example')).toBe(link);
     expect(hymnLink(link)).toBe(link);
+    expect(hymnLink('<div><a href="' + link + '">' + link + '</a><br></div>')).toBe(link);
+    expect(() => hymnLink('<a href="https://youtu.be/12345678901">' + link + '</a>')).toThrow('INVALID_HYMN_LINK');
+    expect(() => hymnLink(link + '<br>' + link)).toThrow('INVALID_HYMN_LINK');
     for (const value of ['', 'https://example.org/?v=abcdefghijk', link + '\n' + link])
       expect(() => hymnLink(value)).toThrow('INVALID_HYMN_LINK');
   });

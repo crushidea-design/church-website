@@ -1,5 +1,5 @@
 import { FIRST_SCHOOL_WEEK, LEGACY_TABS } from './sunday-school-policy.js';
-import { GuideHold, hymnLink, sundayFromName } from './family-worship-guide.js';
+import { GuideHold, hymnLink, sundayFromName, type FamilyIssue } from './family-worship-guide.js';
 import { tabFromName, type Tab, type SchoolIssue } from './sunday-school-materials.js';
 
 const schoolLabels: Record<Tab, string> = {
@@ -57,7 +57,8 @@ function holdMessage(week: string, code: string) {
 export type Notice = { id: string; message: string };
 export type MaterialTarget = NonNullable<ReturnType<typeof checkTarget>>;
 
-export function materialChecks(time: string, snapshot?: { checkedAt: string; issues: SchoolIssue[] }) {
+export function materialChecks(time: string, snapshot?: { checkedAt: string; issues: SchoolIssue[] },
+  family?: { checkedAt: string; issues: FamilyIssue[] }) {
   const regular = checkTarget(time);
   const checks: { target: MaterialTarget; regular: boolean; issues: SchoolIssue[] }[] = [];
   if (regular) checks.push({ target: regular, regular: true, issues: [] });
@@ -72,11 +73,41 @@ export function materialChecks(time: string, snapshot?: { checkedAt: string; iss
       else checks.push({ target: { kind: 'school', week: issue.week }, regular: false, issues: [issue] });
     }
   }
+  if (family && seoulDate(family.checkedAt) === seoulDate(time)) {
+    for (const { week, code } of family.issues) {
+      // A malformed filename has no reliable Sunday. Never assign it to another week.
+      const key = week ?? '';
+      const check = checks.find(({ target }) => target.kind === 'family' && target.week === key);
+      const issue = { week: key, code, tab: null };
+      if (check) check.issues.push(issue);
+      else checks.push({ target: { kind: 'family', week: key }, regular: false, issues: [issue] });
+    }
+  }
   return checks;
 }
 
+const familyReasons: Record<string, string> = {
+  APPROVAL_EVIDENCE_REQUIRED: '검수자 계정으로 PDF를 검수완료 폴더에 직접 올리거나 옮겨 주세요',
+  INVALID_HYMN_LINK: 'PDF 설명에 찬송 유튜브 링크 한 개를 넣어 주세요',
+  MULTIPLE_PDFS_FOR_WEEK: '같은 주일의 PDF가 여러 개입니다',
+  MISSING_WEEK: 'PDF 파일명에 주일 날짜를 적어 주세요',
+  INVALID_SUNDAY: 'PDF 파일명 날짜가 주일인지 확인해 주세요',
+  PDF_WEEK_MISMATCH: '파일명과 PDF에 적힌 주일이 다릅니다',
+  UNRECOGNIZED_PDF_HEADING: 'PDF 첫 페이지의 설교 제목과 성경 본문을 확인해 주세요',
+  OUTSIDE_APPROVED_FOLDER: '검수완료 폴더의 PDF 위치를 확인해 주세요',
+  PDF_SIZE_CHANGED: '게시 중 PDF 크기가 변경됐습니다',
+};
+
 export function materialNotices(target: MaterialTarget, missing: string[], issues: SchoolIssue[], posted: Set<string>, expected: readonly Tab[] = LEGACY_TABS, verifyPublished = false) {
   const notices: Notice[] = [];
+  if (target.kind === 'family') {
+    if (posted.has('family_worship')) return [];
+    const holds = issues.filter(i => i.week === target.week).map(({ code }) => ({
+      id: ['family-hold', target.week || 'undated', code].join('-'),
+      message: '가정예배지 게시 보류 · ' + (familyReasons[code] || reasons[code] || '자동 게시 처리 중 오류가 발생했습니다'),
+    }));
+    if (holds.length) return [...new Map(holds.map(n => [n.id, n])).values()];
+  }
   if (missing.length) notices.push({ id: (verifyPublished ? 'published-' : '') + target.kind + '-' + target.week,
     message: (verifyPublished ? '실제 게시와 첨부를 확인해 주세요 · ' : '확인해 주세요 · ') + missing.join(', ') });
   if (target.kind === 'school' && missingSchoolMaterials(posted, [], expected, target.week).length) {
