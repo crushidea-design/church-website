@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Sparkles, Users, X } from 'lucide-react';
 import { NextGenerationIntroSection } from '../../lib/nextGenerationCms';
+import SchoolIntroIllustration from '../sunday-school/intro/SchoolIntroIllustration';
 import SchoolIdentityHeroCopy from '../sunday-school/SchoolIdentityHeroCopy';
 import {
   DepartmentCardItem,
@@ -227,13 +228,17 @@ export default function IntroPage({
             )}
           </div>
 
-          <div className="overflow-hidden rounded-lg border border-sky-100 shadow-sm">
-            <img
-              src={introImage}
-              alt="밝은 교실에서 함께 배우는 아이들"
-              className="h-[220px] w-full object-cover sm:h-[340px] md:h-[420px]"
-            />
-          </div>
+          {schoolMode ? (
+            <SchoolIntroIllustration />
+          ) : (
+            <div className="overflow-hidden rounded-lg border border-sky-100 shadow-sm">
+              <img
+                src={introImage}
+                alt="밝은 교실에서 함께 배우는 아이들"
+                className="h-[220px] w-full object-cover sm:h-[340px] md:h-[420px]"
+              />
+            </div>
+          )}
         </div>
       </section>
 

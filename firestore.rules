@@ -742,6 +742,23 @@ service cloud.firestore {
           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
     }
 
+    // The private player reads individual files. Publishing is a separate IAM operation.
+    match /next_generation_storybooks/{assetId} {
+      function canReadStorybooks() {
+        let member = ngMemberData();
+        return member.role == 'member' && (
+          member.get('isNextGenerationAdmin', false) == true ||
+          ((ngHasDepartment('교사') || ngHasDepartment('학부모')) &&
+            resource.data.releaseAt is timestamp && request.time >= resource.data.releaseAt)
+        );
+      }
+      allow get: if isAuthenticated() && (
+        (request.auth.token.get('email_verified', false) == true && request.auth.token.get('email', '') == "crushidea@gmail.com") ||
+        canReadStorybooks()
+      );
+      allow list, write: if false;
+    }
+
     match /next_generation_departments/{departmentId} {
       allow read: if true;
       allow write: if isAdmin();

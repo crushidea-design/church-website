@@ -10,15 +10,16 @@ describe('buildWeekHeroModel', () => {
   it('builds a lesson with communion', () => {
     const m = model('2027-02-28');
     expect(m.tone).toBe('lesson');
-    expect(m.title).toBe('하이델베르크 제6주일 · 16~17문');
-    expect(m.subtitle).toBe('참 사람이시며 참 하나님이신 중보자');
+    expect(m.subtitle).toBe('하이델베르크 제6주일 · 16~17문');
+    expect(m.title).toBe('참 사람이시며 참 하나님이신 중보자');
     expect(m.badges).toEqual(['2027 1학기', '7회', '성찬 주일 · 2교시 단축']);
     expect(m.eventLine).toBeUndefined();
   });
 
   it('adds the Saturday retreat event line', () => {
     const m = model('2027-01-10');
-    expect(m.title).toBe('하이델베르크 제1주일 · 1문');
+    expect(m.title).toBe('유일한 위로 정리');
+    expect(m.subtitle).toBe('하이델베르크 제1주일 · 1문');
     expect(m.eventLine).toBe('토 1/9 개강 수련회');
     expect(m.badges).toContain('1회');
   });
@@ -31,7 +32,7 @@ describe('buildWeekHeroModel', () => {
 
   it('labels special lessons', () => {
     const m = model('2027-03-28');
-    expect(m.title).toBe('하이델베르크 제17주일 · 45문');
+    expect(m.subtitle).toBe('하이델베르크 제17주일 · 45문');
     expect(m.badges).toContain('특강');
   });
 
@@ -42,15 +43,12 @@ describe('buildWeekHeroModel', () => {
     expect(m.subtitle).toBe('설 연휴 휴강. 공예배는 부모님과 함께 드립니다.');
   });
 
-  it('handles vacation weeks with family links', () => {
+  it('leaves vacation resources to the role-filtered weekly list', () => {
     const m = model('2027-07-18');
     expect(m.tone).toBe('vacation');
     expect(m.title).toBe('2027 여름방학 3주차 (6주 중)');
     expect(m.subtitle).toBe('공예배와 가정 신앙교육 집중 기간입니다.');
-    expect(m.links.map((l) => l.to)).toEqual([
-      '/next/school?resource=family_column#school-library',
-      '/next/school?resource=family_worship#school-library',
-    ]);
+    expect(m.subtitle).toContain('가정 신앙교육');
   });
 
   it('handles a term without a schedule', () => {

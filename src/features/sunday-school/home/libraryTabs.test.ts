@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SCHOOL_STUDENT_TAB_IDS,
+  schoolStudentTabIds,
   buildTopicChips,
   getSchoolTopics,
   selectSchoolLibraryTabs,
@@ -38,6 +38,8 @@ describe('selectSchoolLibraryTabs', () => {
     expect(ids).not.toContain('elementary_workbook');
     expect(ids).not.toContain('summer_bible_school');
     expect(ids).not.toContain('elementary_weekly');
+    expect(ids).not.toContain('seed_songs_stories');
+    expect(selectSchoolLibraryTabs([tab('seed_songs_stories', { isVisible: true })])).toEqual([]);
     expect(ids).not.toContain('custom_hidden');
     expect(ids).not.toContain('pilgrim_lecture');
   });
@@ -48,7 +50,6 @@ describe('selectSchoolLibraryTabs', () => {
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',
-      'seed_songs_stories',
       'elementary_guide',
       'family_column',
       'family_worship',
@@ -59,7 +60,7 @@ describe('selectSchoolLibraryTabs', () => {
 
   it('overrides the script tab name without touching others', () => {
     const result = selectSchoolLibraryTabs(tabs);
-    expect(result[0].name).toBe('공통 강해 원고');
+    expect(result[0].name).toBe('수업원고');
     expect(result.find((t) => t.id === 'family_column')?.name).toBe('family_column');
     expect(tabs[1].name).toBe('강의원고');
   });
@@ -69,12 +70,15 @@ describe('selectSchoolLibraryTabs', () => {
     expect(ids).toEqual(['family_column', 'extra']);
   });
 
-  it('lets students open the 2027 class workbooks and the script', () => {
-    expect(SCHOOL_STUDENT_TAB_IDS).toEqual(
-      expect.arrayContaining(['elementary_workbook', 'workbook_seum', 'workbook_didim', 'elementary_script']),
-    );
-    expect(SCHOOL_STUDENT_TAB_IDS).not.toContain('elementary_guide');
+  it.each(['jaram', 'seum', 'didim'])('limits %s students to their approved workbook, the script and the archive', (groupId) => {
+    expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script', 'workbook_' + groupId]);
   });
+
+  it.each([undefined, '', 'seed', 'previous-group', 'constructor'])(
+    'does not grant a new workbook for group %s', (groupId) => {
+      expect(schoolStudentTabIds(groupId)).toEqual(['elementary_workbook', 'elementary_script']);
+    },
+  );
 });
 
 describe('topic chips', () => {

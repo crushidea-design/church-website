@@ -1,11 +1,6 @@
 import type { SchoolWeekStatus } from '../schedule';
 import type { CurriculumEntry, SchoolTerm } from '../types';
 
-export interface WeekHeroLink {
-  label: string;
-  to: string;
-}
-
 export interface WeekHeroModel {
   tone: 'lesson' | 'holiday' | 'vacation' | 'unscheduled' | 'off';
   title: string;
@@ -13,7 +8,6 @@ export interface WeekHeroModel {
   badges: string[];
   /** e.g. "토 1/9 개강 수련회" */
   eventLine?: string;
-  links: WeekHeroLink[];
 }
 
 const KIND_LABELS: Partial<Record<CurriculumEntry['kind'], string>> = {
@@ -30,7 +24,7 @@ const parseKey = (key: string) => {
   return { year, month, day };
 };
 
-const formatQuestions = (questions: [number, number]) =>
+export const formatQuestions = (questions: [number, number]) =>
   questions[0] === questions[1] ? `${questions[0]}문` : `${questions[0]}~${questions[1]}문`;
 
 const formatEvent = (event: CurriculumEntry) => {
@@ -53,18 +47,15 @@ export function buildWeekHeroModel(
       const kindLabel = KIND_LABELS[entry.kind];
       if (kindLabel) badges.push(kindLabel);
 
-      const hasLordsDay = !!entry.lordsDay;
-      const title = hasLordsDay
+      const subtitle = entry.lordsDay
         ? `하이델베르크 제${entry.lordsDay}주일${entry.questions ? ` · ${formatQuestions(entry.questions)}` : ''}`
-        : entry.title;
-      const subtitle = hasLordsDay ? entry.title : entry.note || '';
+        : entry.note || '';
       return {
         tone: 'lesson',
-        title,
+        title: entry.title,
         subtitle,
         badges,
         eventLine: events.length > 0 ? events.map(formatEvent).join(' · ') : undefined,
-        links: [],
       };
     }
     case 'holiday':
@@ -73,7 +64,6 @@ export function buildWeekHeroModel(
         title: '이번 주일은 주일학교 수업이 없습니다',
         subtitle: `${status.entry.title}. 공예배는 부모님과 함께 드립니다.`,
         badges: [status.term.name],
-        links: [],
       };
     case 'vacation':
       return {
@@ -81,10 +71,6 @@ export function buildWeekHeroModel(
         title: `${status.term.name} ${status.weekIndex}주차 (${status.totalWeeks}주 중)`,
         subtitle: '공예배와 가정 신앙교육 집중 기간입니다.',
         badges: [],
-        links: [
-          { label: '이번 주 예배를 잇는 가정', to: '/next/school?resource=family_column#school-library' },
-          { label: '이번 주 가정예배', to: '/next/school?resource=family_worship#school-library' },
-        ],
       };
     case 'unscheduled':
       return {
@@ -92,7 +78,6 @@ export function buildWeekHeroModel(
         title: status.term.name,
         subtitle: '이번 주 진도는 준비 중입니다.',
         badges: [],
-        links: [],
       };
     case 'off': {
       const nextTerm = [...catalog.terms]
@@ -105,10 +90,25 @@ export function buildWeekHeroModel(
           title: `${nextTerm.name} 개강 ${month}월 ${day}일`,
           subtitle: '새 주일학교가 곧 시작합니다.',
           badges: [],
-          links: [],
         };
       }
-      return { tone: 'off', title: '학사 일정 준비 중', subtitle: '', badges: [], links: [] };
+      return { tone: 'off', title: '학사 일정 준비 중', subtitle: '', badges: [] };
     }
   }
+}
+
+/** Display by actual date, without moving a retreat away from its linked lesson. */
+export function upcomingSchoolEvents(curriculum: CurriculumEntry[], sunday: string, today: string) {
+  const end = new Date(sunday + 'T12:00:00Z');
+  end.setUTCDate(end.getUTCDate() + 7);
+  const nextSunday = end.toISOString().slice(0, 10);
+  return curriculum
+    .filter(item => item.date > sunday && item.date >= today && item.date < nextSunday)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map(item => ({
+      id: item.id, title: item.note || item.title, detail: item.title,
+      date: new Intl.DateTimeFormat('ko-KR', {
+        timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'long',
+      }).format(new Date(item.date + 'T12:00:00+09:00')),
+    }));
 }

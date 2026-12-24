@@ -20,6 +20,7 @@ import NextGenerationLoginModal from '../../pages/NextGenerationLoginModal';
 import NextGenerationAdmin from '../../pages/NextGenerationAdmin';
 import NextGenerationTutorialModal from '../next-generation/NextGenerationTutorialModal';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
+import { SCHOOL_NAME } from './identity';
 import { canUseClassScreen } from './classScreen';
 import { getRejectedNoticeVersion } from '../next-generation/sharedConstants';
 
@@ -69,10 +70,10 @@ export default function SchoolHeader() {
   };
 
   const navItems = [
-    { name: '다음세대 소개', path: `${SCHOOL_PATH}/intro` },
+    { name: '다음세대 소개', shortName: '소개', path: `${SCHOOL_PATH}/intro` },
     { name: '주일학교', path: SCHOOL_PATH },
     { name: '청년부', path: `${NEXT_GENERATION_PATH}/young-adults` },
-    { name: '문의하기', path: `${NEXT_GENERATION_PATH}/contact` },
+    { name: '문의하기', shortName: '문의', path: `${NEXT_GENERATION_PATH}/contact` },
   ];
   // 반 화면은 교역자와 교사에게만 보인다. 한 목록이라 데스크톱·모바일 메뉴가 함께 바뀐다.
   if (!authLoading && canUseClassScreen({ isPastor, isMember, isTeacher: hasDepartment(member, '교사') })) {
@@ -153,44 +154,26 @@ export default function SchoolHeader() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-emerald-100 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-emerald-100 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:px-6 sm:gap-3 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-4">
-          <div className="flex items-center justify-between gap-4">
-            <Link to={SCHOOL_PATH} className="flex items-center gap-3" data-next-tour="app-home">
-              <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg shadow-sm">
-                <img src="/sunday-school-logo.svg" alt="" className="h-12 w-12" />
-              </span>
-              <span className="flex w-[160px] flex-col sm:w-[198px]">
-                <span className="flex justify-between text-lg font-black leading-tight tracking-normal text-emerald-950">
-                  {Array.from('한우리교회 다음세대').map((char, index) => (
-                    <span key={`${char}-${index}`} className={char === ' ' ? 'w-2' : ''}>
-                      {char}
-                    </span>
-                  ))}
-                </span>
-                <span className="mt-1 flex justify-between text-[10px] font-bold uppercase leading-none text-amber-700 sm:hidden">
-                  <span>GROWING</span>
-                  <span>IN</span>
-                  <span>THE</span>
-                  <span>COVENANT</span>
-                </span>
-                <span className="mt-1 flex max-sm:hidden justify-between text-xs font-bold uppercase leading-none tracking-normal text-amber-700">
-                  {Array.from('GROWING IN THE COVENANT').map((char, index) => (
-                    <span key={`${char}-${index}`} className={char === ' ' ? 'w-1.5' : ''}>
-                      {char}
-                    </span>
-                  ))}
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <Link to={SCHOOL_PATH} className="flex min-w-0 items-center gap-2.5" data-next-tour="app-home">
+              <img src="/sunday-school-logo.svg" alt="" className="size-10 shrink-0 sm:size-12" />
+              <span className="w-[9.5rem] min-w-0 whitespace-nowrap [container-type:inline-size] [text-align-last:justify] sm:w-[11.25rem]">
+                <span className="block text-[length:14cqi] leading-tight font-black tracking-[0.075em] text-emerald-950">{SCHOOL_NAME.ko}</span>
+                <span lang="en" className="mt-1 block text-[length:6.5cqi] leading-none font-bold tracking-[0.06em] text-[#c84032]">
+                  GROWING IN THE COVENANT
                 </span>
               </span>
             </Link>
 
             {/* Auth controls (mobile: inline with logo) */}
-            <div className="flex items-center gap-2 lg:hidden">
+            <div className="flex shrink-0 items-center gap-1 lg:hidden">
               {!authLoading && !user && (
                 <button
                   onClick={() => setShowLoginModal(true)}
                   data-next-tour="profile-entry"
-                  className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-amber-600 transition"
+                  className="flex items-center gap-1.5 rounded-lg min-h-11 bg-emerald-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-emerald-800 transition"
                 >
                   <LogIn size={15} /> 로그인
                 </button>
@@ -198,14 +181,14 @@ export default function SchoolHeader() {
               {!authLoading && isPastor && (
                 <>
                   <button
-                    onClick={() => setShowAdminModal(true)}
-                    className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"
+                    data-school-leave aria-label="다음세대 관리" onClick={() => setShowAdminModal(true)}
+                    className="flex size-11 items-center justify-center rounded-lg bg-amber-100 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"
                   >
                     <Settings size={14} />
                   </button>
                   <button
-                    onClick={() => signOut()}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
+                    data-school-leave aria-label="로그아웃" onClick={() => signOut()}
+                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
                   >
                     <LogOut size={14} />
                   </button>
@@ -214,9 +197,9 @@ export default function SchoolHeader() {
               {!authLoading && user && !isPastor && (
                 <>
                   <button
-                    onClick={() => navigate(`${NEXT_GENERATION_PATH}/me`)}
+                    data-school-leave onClick={() => navigate(`${NEXT_GENERATION_PATH}/me`)}
                     data-next-tour="profile-entry"
-                    className="relative flex h-9 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-black text-emerald-900 hover:bg-emerald-100 transition"
+                    className="relative flex h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-black text-emerald-900 hover:bg-emerald-100 transition"
                   >
                     <span>{member?.department || '내 역할'}</span>
                     <Bell size={14} />
@@ -227,8 +210,8 @@ export default function SchoolHeader() {
                     )}
                   </button>
                   <button
-                    onClick={() => signOut()}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
+                    data-school-leave aria-label="로그아웃" onClick={() => signOut()}
+                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
                   >
                     <LogOut size={14} />
                   </button>
@@ -237,15 +220,16 @@ export default function SchoolHeader() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3" data-next-tour="guide-actions">
-            <nav className="flex gap-2 overflow-x-auto pb-1 lg:pb-0" aria-label="다음세대">
+          <div className="flex min-w-0 items-center gap-3" data-next-tour="guide-actions">
+            <nav className="flex min-w-0 flex-1 items-center justify-between gap-y-1 max-sm:flex-wrap sm:justify-start sm:gap-2 lg:flex-initial" aria-label="다음세대">
               <button
                 type="button"
                 onClick={openTutorial}
-                className="order-last inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-200"
+                aria-label="이용 안내"
+                className="order-last inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-100 text-sm font-bold text-amber-900 transition hover:bg-amber-200 sm:px-3"
               >
-                <HelpCircle size={15} />
-                이용 안내
+                <HelpCircle size={18} aria-hidden="true" />
+                <span className="hidden sm:inline">이용 안내</span>
               </button>
               {navItems.map((item) => {
                 const isActive =
@@ -257,13 +241,16 @@ export default function SchoolHeader() {
                   <Link
                     key={item.path}
                     to={item.path}
-                    className={`whitespace-nowrap border-b-2 px-2 py-3 text-sm font-bold transition ${
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`inline-flex min-h-11 min-w-11 items-center justify-center whitespace-nowrap border-b-2 text-[13px] font-bold transition sm:px-2 sm:text-sm ${
                       isActive
                         ? 'border-emerald-700 text-emerald-800'
                         : 'border-transparent text-slate-600 hover:text-emerald-800'
                     }`}
                   >
-                    {item.name}
+                    {item.shortName ? (
+                      <><span className="sm:hidden">{item.shortName}</span><span className="hidden sm:inline">{item.name}</span></>
+                    ) : item.name}
                   </Link>
                 );
               })}
@@ -275,7 +262,7 @@ export default function SchoolHeader() {
                 <button
                   onClick={() => setShowLoginModal(true)}
                   data-next-tour="profile-entry"
-                  className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-2 text-sm font-bold text-white hover:bg-amber-600 transition"
+                  className="flex items-center gap-1.5 rounded-lg min-h-11 bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800 transition"
                 >
                   <LogIn size={15} /> 로그인
                 </button>
@@ -283,13 +270,13 @@ export default function SchoolHeader() {
               {!authLoading && isPastor && (
                 <>
                   <button
-                    onClick={() => setShowAdminModal(true)}
+                    data-school-leave aria-label="다음세대 관리" onClick={() => setShowAdminModal(true)}
                     className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"
                   >
                     <Settings size={14} /> 관리
                   </button>
                   <button
-                    onClick={() => signOut()}
+                    data-school-leave aria-label="로그아웃" onClick={() => signOut()}
                     className="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 transition"
                   >
                     <LogOut size={14} />
@@ -299,9 +286,9 @@ export default function SchoolHeader() {
               {!authLoading && user && !isPastor && (
                 <>
                   <button
-                    onClick={() => navigate(`${NEXT_GENERATION_PATH}/me`)}
+                    data-school-leave onClick={() => navigate(`${NEXT_GENERATION_PATH}/me`)}
                     data-next-tour="profile-entry"
-                    className="relative flex h-9 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-sm font-black text-emerald-900 hover:bg-emerald-100 transition"
+                    className="relative flex h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-sm font-black text-emerald-900 hover:bg-emerald-100 transition"
                   >
                     <span>{member?.department || '내 역할'}</span>
                     <Bell size={15} />
@@ -318,7 +305,7 @@ export default function SchoolHeader() {
                     </span>
                   )}
                   <button
-                    onClick={() => signOut()}
+                    data-school-leave aria-label="로그아웃" onClick={() => signOut()}
                     className="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 transition"
                   >
                     <LogOut size={14} />
@@ -342,7 +329,7 @@ export default function SchoolHeader() {
           >
             <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
               <p className="text-sm font-bold text-gray-900">알림</p>
-              <button onClick={() => setShowNotifications(false)} className="text-gray-400 hover:text-gray-600">
+              <button aria-label="알림 닫기" onClick={() => setShowNotifications(false)} className="text-gray-400 hover:text-gray-600">
                 <X size={16} />
               </button>
             </div>

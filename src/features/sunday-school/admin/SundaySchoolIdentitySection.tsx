@@ -1,14 +1,11 @@
 import React, { useState } from 'react';
-import { saveSchoolIdentity, useSchoolIdentity } from '../identity';
+import { SCHOOL_NAME, saveSchoolIdentity, useSchoolIdentity } from '../identity';
 import type { SchoolIdentity } from '../identity';
 import { cardClass, inputClass, primaryButtonClass } from './ui';
 
 const FIELDS: Array<{ key: keyof SchoolIdentity; label: string; multiline?: boolean }> = [
-  { key: 'name', label: '이름' },
-  { key: 'nameEn', label: '영문 이름' },
-  { key: 'period', label: '기간' },
-  { key: 'verseRef', label: '근거 구절' },
-  { key: 'motto', label: '구절 문구' },
+  { key: 'verseRef', label: '성경 구절' },
+  { key: 'motto', label: '표어' },
   { key: 'description', label: '소개 문장', multiline: true },
 ];
 
@@ -20,10 +17,6 @@ export default function SundaySchoolIdentitySection() {
   const current = draft ?? identity;
 
   const save = async () => {
-    if (!current.name.trim()) {
-      setMessage('이름을 입력해 주세요.');
-      return;
-    }
     setBusy(true);
     setMessage(null);
     try {
@@ -41,9 +34,9 @@ export default function SundaySchoolIdentitySection() {
 
   return (
     <div className={cardClass}>
-      <h3 className="text-lg font-bold text-wood-900">주일학교 이름</h3>
+      <h3 className="text-lg font-bold text-wood-900">{SCHOOL_NAME.ko} 표어와 소개</h3>
       <p className="mt-1 text-sm text-wood-600">
-        한 교육 과정 동안 쓰는 이름입니다. 과정이 바뀌면 여기서 새 이름으로 바꿉니다. 주일학교 화면과, 전환 후 다음세대 소개 첫머리에 쓰입니다.
+        주일학교와 다음세대 소개 화면에 표시할 표어와 성경 구절, 소개 문장을 관리합니다.
         {!loading && !stored && ' (아직 저장 전이라 기본값을 보여 줍니다.)'}
       </p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">

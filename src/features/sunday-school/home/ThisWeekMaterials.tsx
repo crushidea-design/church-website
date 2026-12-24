@@ -1,90 +1,135 @@
-import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowUpRight, Loader2, Lock } from 'lucide-react';
-import { FAMILY_WORSHIP_RESOURCE_ID, NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
+import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw } from 'lucide-react';
+import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
-import type { WeeklyMaterialGroup } from './weeklyMaterials';
+import { guideClass, type WeekLinks, type WeeklyMaterialGroup } from './weeklyMaterials';
+import type { upcomingSchoolEvents } from './weekHero';
 
 export function UnpublishedBadge() {
-  return (
-    <span className="inline-flex rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-black text-rose-800">비공개</span>
-  );
+  return <span className="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">비공개</span>;
 }
 
-export default function ThisWeekMaterials({
-  groups,
-  loading,
-  guestNotice,
-  canRecordWorship,
-}: {
+const secondary = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-emerald-700 underline-offset-4 hover:underline';
+const workbook = { Icon: NotebookPen, color: 'bg-amber-100 text-amber-800' };
+const materials: Record<string, typeof workbook> = {
+  elementary_script: { Icon: BookOpenText, color: 'bg-emerald-100 text-emerald-800' },
+  elementary_guide: { Icon: ClipboardList, color: 'bg-sky-100 text-sky-700' },
+  family_column: { Icon: HeartHandshake, color: 'bg-orange-100 text-orange-800' },
+  family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
+};
+
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
+  links: WeekLinks;
+  events: ReturnType<typeof upcomingSchoolEvents>;
+  sundayKey: string;
+  teacher: boolean;
+  student: boolean;
+  guest: boolean;
+  guestMessage: string;
   loading: boolean;
-  guestNotice?: string | null;
-  canRecordWorship: boolean;
+  error: string | null;
+  onRetry: () => void;
 }) {
   const location = useLocation();
-  const listPath = `${location.pathname}${location.search}`;
-  const recordSearch = new URLSearchParams(location.search);
-  recordSearch.set('highlight', 'family-worship');
-  recordSearch.delete('scrollTop');
-  const total = groups.reduce((sum, group) => sum + group.posts.length, 0);
+  const state = { nextGenerationBackPath: location.pathname + location.search };
+  const [, month, day] = sundayKey.split('-').map(Number);
+  const date = month + '월 ' + day + '일';
+  const family = !guest && !student;
+  const items = groups.flatMap(group => group.posts.map(post => ({
+    post, tabId: group.tabId, name: group.tabId === 'family_worship' ? '가정예배지' : group.name,
+    title: post.title?.trim() ?? '', multiple: group.posts.length > 1,
+  })));
+  // Only promote a title shared by the lesson materials. The worship sheet
+  // follows Sunday's sermon and can have a different title.
+  const lessons = items.filter(item => item.tabId !== 'family_worship');
+  const firstTitle = lessons[0]?.title;
+  const sharedTitle = firstTitle && !lessons[0].multiple &&
+    (lessons.length === 1 || lessons.slice(1).some(item => item.title === firstTitle))
+    ? firstTitle : '';
+  const params = new URLSearchParams(location.search);
+  const classPath = NEXT_GENERATION_PATH + '/school/class' + (params.has('date') ? '?date=' + encodeURIComponent(params.get('date')!) : '');
+  params.set('resource', 'school_events');
+  params.delete('topic');
+
+  const retry = (
+    <button type="button" className={secondary} onClick={onRetry}>
+      <RefreshCw size={15} aria-hidden="true" />다시 확인
+    </button>
+  );
 
   return (
-    <section className="bg-white py-8" data-next-tour="school-week">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <h2 className="text-2xl font-black tracking-normal text-emerald-950">이번 주 자료</h2>
-        {loading ? (
-          <div className="flex min-h-32 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-700" />
-          </div>
-        ) : total === 0 ? (
-          <p className="mt-4 rounded-lg border border-dashed border-sky-200 bg-sky-50 p-6 text-center text-sm font-bold text-slate-600">
-            이번 주 자료가 준비되면 이곳에 올라옵니다.
-          </p>
-        ) : (
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {groups
-              .filter((group) => group.posts.length > 0)
-              .map((group) => (
-                <div key={group.tabId} className="border border-[#DADFDD] bg-white p-4">
-                  <h3 className="text-sm font-black text-emerald-800">{group.name}</h3>
-                  <ul className="mt-3 space-y-2">
-                    {group.posts.map((post) => (
-                      <li key={post.id}>
-                        <Link
-                          to={`${NEXT_GENERATION_PATH}/post/${post.id}`}
-                          state={{ nextGenerationBackPath: listPath }}
-                          className="flex flex-wrap items-center gap-2 text-base font-black leading-7 text-emerald-950 hover:text-emerald-700"
-                        >
-                          <span className="line-clamp-2">{post.title}</span>
-                          {post.isPublished === false && <UnpublishedBadge />}
-                          {group.tabId === FAMILY_WORSHIP_RESOURCE_ID && (
-                            <span className="inline-flex min-h-[44px] shrink-0 items-center gap-1 text-sm font-bold text-emerald-700 underline underline-offset-4">
-                              예배지 열기 <ArrowUpRight size={15} aria-hidden="true" />
-                            </span>
-                          )}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                  {group.tabId === FAMILY_WORSHIP_RESOURCE_ID && canRecordWorship && (
-                    <Link
-                      to={{ pathname: location.pathname, search: recordSearch.toString(), hash: '#family-worship-record' }}
-                      className="mt-2 inline-flex min-h-[44px] items-center rounded-lg border border-emerald-200 px-3 text-sm font-bold text-emerald-800 hover:bg-emerald-50"
-                    >
-                      가정 이야기 남기기 (선택)
-                    </Link>
-                  )}
-                </div>
-              ))}
-          </div>
-        )}
-        {guestNotice && (
-          <p className="mt-4 flex items-center gap-2 text-sm font-bold text-slate-500">
-            <Lock size={14} /> {guestNotice}
-          </p>
-        )}
+    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="school-week" className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
+          <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
+          이번 주 강의자료
+          <time dateTime={sundayKey} className="text-sm font-medium text-slate-500">{date}</time>
+        </h2>
+        {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
       </div>
+      {loading ? (
+        <p role="status" className="flex items-center gap-2 py-5 text-sm text-emerald-800"><Loader2 size={18} className="animate-spin" />자료를 확인하고 있어요.</p>
+      ) : error ? (
+        <div role="alert" className="my-4 flex flex-wrap items-center gap-3 text-rose-800">
+          {error}{retry}
+        </div>
+      ) : (
+        <>
+          {sharedTitle && <h3 className="mt-1 text-xl font-black leading-snug tracking-tight text-emerald-950 sm:text-2xl">{sharedTitle}</h3>}
+          {items.length > 0 && (
+            <ul className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
+              {items.map(({ post, name, title, tabId, multiple }) => {
+                const worship = tabId === 'family_worship';
+                const { Icon, color } = materials[guideClass(tabId) ? 'elementary_guide' : tabId] ?? workbook;
+                const showTitle = title && (multiple || (title !== sharedTitle && (!worship || !post.isPublished)));
+                return (
+                  <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
+                    <Link state={state} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}
+                      className="group flex h-full min-h-14 items-center gap-3 px-4 py-2.5 text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
+                      <span className={`grid size-9 shrink-0 place-items-center rounded-full motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 sm:size-11 ${color}`}>
+                        <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 sm:flex-initial">
+                        <span className="break-keep text-[15px] font-bold tracking-tight">{name}</span>
+                        {showTitle && <span className="mt-1 block text-sm text-slate-600">{title}</span>}
+                      </span>
+                      {post.isPublished === false && <UnpublishedBadge />}
+                      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-emerald-700 sm:hidden" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {family && !links.worship ? (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
+              {date} 주일 말씀으로 예배지를 준비하고 있어요.{retry}
+            </div>
+          ) : !items.length && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
+              {date} 주일 자료를 준비하고 있어요.{retry}
+            </div>
+          )}
+        </>
+      )}
+      {events.map(event => (
+        <details key={event.id} className="group mt-2 text-emerald-800">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 py-2 text-sm font-bold">
+            <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
+            {event.date} · {event.title}
+            <ChevronDown size={17} className="ml-auto shrink-0 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="pb-4 pl-6 text-sm text-emerald-900">
+            <p>{event.detail}</p>
+            {!student && !guest && <Link className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4" to={{ search: '?' + params.toString(), hash: '#school-library' }}>수련회·캠프 안내 보기</Link>}
+          </div>
+        </details>
+      ))}
+      {guest && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm font-semibold text-slate-600">
+        <Lock size={16} aria-hidden="true" />{guestMessage}
+        <Link className={secondary} to="/next/school/intro#school-schedule">시간과 장소</Link>
+      </div>}
     </section>
   );
 }

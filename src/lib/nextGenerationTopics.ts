@@ -8,9 +8,14 @@ export interface NextGenerationTopicOption {
   order?: number;
 }
 
+// Editing a class post must preserve the week and topic used for matching.
+const classResources = ['workbook_jaram', 'workbook_seum', 'workbook_didim',
+  'guide_jaram', 'guide_seum', 'guide_didim'] as const;
+
 export const NEXT_GENERATION_WEEKLY_RESOURCE_IDS = [
   'elementary_script',
   'elementary_workbook',
+  ...classResources,
   'elementary_guide',
   'family_column',
 ] as const;
@@ -22,6 +27,7 @@ export const isNextGenerationWeeklyResource = (resourceId?: string) => {
 export const NEXT_GENERATION_TOPICABLE_RESOURCE_IDS = [
   'elementary_script',
   'elementary_workbook',
+  ...classResources,
   'elementary_guide',
   'family_column',
 ] as const;

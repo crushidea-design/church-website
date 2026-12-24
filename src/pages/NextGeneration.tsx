@@ -241,6 +241,7 @@ function NextGenerationInner() {
   const currentSection = pathParts[1];
   const postId = currentSection === 'post' ? pathParts[2] : null;
   const editId = currentSection === 'edit' ? pathParts[2] : null;
+  const youthRenewal = currentSection === 'young-adults' && (schoolFlag.enabled || isPastor);
   const currentDepartment = mappedDepartments.find((department) => department.slug === currentSection);
   // Memoize these so their array identity is stable across renders. They are
   // passed as props into ResourceLibraryPage, whose fetch effect depends on
@@ -282,6 +283,7 @@ function NextGenerationInner() {
     const guestTabId = departmentTabs.find((tab) => tab.isGuestOpen)?.id;
     content = (
       <ResourceLibraryPage
+        youthRenewal={youthRenewal}
         departmentSlug={currentDepartment.slug}
         departmentName={currentDepartment.name}
         image={currentDepartment.image}
@@ -308,17 +310,18 @@ function NextGenerationInner() {
               {
                 id: 'today',
                 icon: <BookOpen size={18} />,
-                label: '오늘의 말씀',
-                summary: '맥체인 성경 읽기와 묵상 가이드',
+                label: youthRenewal ? '맥체인 성경 읽기' : '오늘의 말씀',
+                summary: youthRenewal ? '이번 주 본문과 묵상 가이드' : '맥체인 성경 읽기와 묵상 가이드',
                 tourTarget: 'today-word',
-                content: <NextGenerationTodayWord compact />,
+                content: <NextGenerationTodayWord compact weekly={youthRenewal} />,
               },
             ];
             return (
               <NextGenerationHighlightBand
-                themeBg="bg-gradient-to-b from-sky-50 to-white border-y border-sky-100"
+                themeBg={youthRenewal ? 'bg-white' : 'bg-gradient-to-b from-sky-50 to-white border-y border-sky-100'}
                 activeRing="border-emerald-400 bg-emerald-50"
-                entries={entries}
+                defaultEntryId={youthRenewal && !requestedResource ? 'today' : undefined}
+                entries={youthRenewal ? [entries[1], entries[0]] : entries}
               />
             );
           }
@@ -370,7 +373,8 @@ function NextGenerationInner() {
   }
 
   return (
-    <div className="min-h-screen bg-white font-sans text-slate-900">
+    <div className={`${youthRenewal ? 'school-theme ' : ''}min-h-screen bg-white font-sans text-slate-900`}>
+      {youthRenewal && !schoolFlag.enabled && <p className="bg-amber-100 p-2 text-center text-xs font-bold text-amber-900">교역자 전용 미리보기 · 청년부</p>}
       <NextGenerationHeader />
       {content}
       <footer className="border-t border-emerald-100 bg-emerald-700 py-8 text-white">

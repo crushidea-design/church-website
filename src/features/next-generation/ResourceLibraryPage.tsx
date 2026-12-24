@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { motion } from 'motion/react';
+import bibleLandscape from '../sunday-school/home/assets/bible-landscape.webp';
 import { handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../../lib/auth';
 import {
@@ -61,6 +62,7 @@ interface ResourceLibraryPageProps {
   description: React.ReactNode;
   tabs: ResourceTabItem[];
   midSection?: React.ReactNode;
+  youthRenewal?: boolean;
   weeklyResourceIds?: string[];
   /** If set, non-members only see this one tab */
   guestTabId?: string;
@@ -79,6 +81,7 @@ export default function ResourceLibraryPage({
   description,
   tabs,
   midSection,
+  youthRenewal = false,
   weeklyResourceIds = EMPTY_RESOURCE_IDS,
   guestTabId,
   guestPostLimit,
@@ -265,6 +268,20 @@ export default function ResourceLibraryPage({
     return [...posts].sort(byName);
   }, [posts, activeTopicId, selectedWeekKey, departmentTopics, isWeeklyTab, usesTopicFolders, sortDir, weeklyResourceIds]);
 
+  const youthIntro = youthRenewal && (
+    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
+      <div className="flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-emerald-50 pt-5 text-center sm:flex-row sm:pt-0 sm:text-left">
+        <div className="px-4 sm:py-6 sm:pl-8">
+          <span className="inline-flex rounded-lg bg-amber-400 px-3 py-1 text-sm font-black text-amber-900">{departmentName}</span>
+          <h1 className="mt-2 text-2xl font-black tracking-tight text-emerald-950 sm:text-4xl">함께 읽는 말씀</h1>
+          <a href="#young-resources" className="inline-flex min-h-11 items-center text-sm font-bold text-emerald-800 underline underline-offset-4">강의와 모임 자료 보기</a>
+        </div>
+        <img src={bibleLandscape} alt="" width={1120} height={448}
+          className="-mb-[6%] block w-[112%] max-w-none sm:mb-0 sm:w-1/2 sm:max-w-xl" />
+      </div>
+    </section>
+  );
+  if (youthRenewal && !visibleTabs.length) return <>{youthIntro}{midSection}<p id="young-resources" className="p-6 text-center">현재 열람할 수 있는 강의 자료가 없습니다.</p></>;
   if (visibleTabs.length === 0) {
     return (
       <div>
@@ -296,6 +313,7 @@ export default function ResourceLibraryPage({
 
   return (
     <div>
+      {youthIntro || (
       <section className={heroClassName}>
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:px-8">
           <img
@@ -316,13 +334,15 @@ export default function ResourceLibraryPage({
           </div>
         </div>
       </section>
+      )}
 
       {demoReturnBanner}
 
       {midSection}
 
-      <section className="bg-white py-10">
+      <section id={youthRenewal ? 'young-resources' : undefined} className="scroll-mt-44 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {youthRenewal && <h2 className="mb-4 text-xl font-black text-emerald-950">강의와 모임 자료</h2>}
           <div className="relative mb-8">
             <div
               className="flex gap-1.5 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-2"

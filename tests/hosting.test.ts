@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { readdir, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -50,6 +50,11 @@ describe('Hosting surface selection', () => {
 });
 
 describe('Hosting build preparation', () => {
+  it('ships just the storybook player shell, without original slides or scripts', async () => {
+    const names = await readdir(new URL('public/storybooks/', root));
+    expect(names.sort()).toEqual(['books.css', 'books.js', 'index.html']);
+  });
+
   it('isolates RAAH entry and manifest, retains assets, and is repeatable without changing the Netlify build', async () => {
     const dist = await mkdtemp(path.join(tmpdir(), 'church-hosting-'));
     temporary.push(dist);

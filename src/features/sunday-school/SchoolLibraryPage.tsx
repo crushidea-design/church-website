@@ -1,20 +1,14 @@
-// Sunday school home for the 2027 renewal. Copy of the original
-// ResourceLibraryPage, reworked: week hero, progress bar, class chips, this
-// week's materials, then the tabbed library. The original stays untouched.
-import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { ArrowDown01, ArrowUp10, CalendarDays, ChevronDown, Download, FileText, Loader2, Lock, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight, LibraryBig, Loader2, Lock, Paperclip, Plus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
 import {
   NEXT_GENERATION_PATH,
-  getActiveSundayKey,
-  getContentPreview,
-  getResourceLabel,
+  getCreatedAtTime,
 } from '../../lib/nextGenerationResources';
 import {
-  getNextGenerationTopicLabel,
   inferNextGenerationTopicId,
   supportsNextGenerationTopic,
 } from '../../lib/nextGenerationTopics';
@@ -31,55 +25,66 @@ import CurriculumProgress from './home/CurriculumProgress';
 import ClassChips from './home/ClassChips';
 import SchoolWeekHero from './home/SchoolWeekHero';
 import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
-import { buildWeekHeroModel } from './home/weekHero';
+import { useSchoolDay } from './home/useSchoolDay';
+import { useJourneyChildren } from './journey/useJourneyChildren';
+import { canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
+import SchoolParticipation from './home/SchoolParticipation';
+import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
-  SCHOOL_STUDENT_TAB_IDS,
+  GUIDE_RESOURCE,
+  isGuide,
+  isWorkbook,
+  libraryNavigation,
+  WORKBOOK_RESOURCE,
+  schoolStudentTabIds,
   buildTopicChips,
   getSchoolTopics,
   selectSchoolLibraryTabs,
 } from './home/libraryTabs';
 import {
+  CLASS_TAB_IDS,
+  guideClass,
   GUEST_WEEKLY_TAB_IDS,
   getWeeklyTabIds,
   groupWeeklyMaterials,
-  parseClassFilter,
+  currentWeekLinks,
+  preferredClass,
 } from './home/weeklyMaterials';
+import WeekPreparation from './admin/WeekPreparation';
 import { useSchoolPosts } from './home/useSchoolPosts';
 
-const RESOURCE_PAGE_SIZE = 12;
-const DATE_PARAM = /^\d{4}-\d{2}-\d{2}$/;
-
-/** `?date=YYYY-MM-DD` -> the Sunday key of that week, or null when invalid. */
-function sundayKeyFromDateParam(value: string | null): string | null {
-  if (!value || !DATE_PARAM.test(value)) return null;
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime())) return null;
-  return getActiveSundayKey(date);
-}
-
+const RESOURCE_PAGE_SIZE = 8;
+const selectStyle = 'min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-2 sm:max-w-72';
 interface SchoolLibraryPageProps {
   /** Elementary tabs mapped by the page shell; hidden ones carry isVisible: false. */
   tabs: ResourceTabItem[];
-  midSection?: React.ReactNode;
   guestPostLimit?: number;
 }
 
-export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: SchoolLibraryPageProps) {
+export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibraryPageProps) {
   const { role, loading: authLoading } = useAuth();
-  const { user: ngUser, member, isPastor, hasAccess } = useNextGenerationAuth();
+  const { user: ngUser, member, isPastor, hasAccess, isMember } = useNextGenerationAuth();
   const { identity } = useSchoolIdentity();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const catalog = useSundaySchoolCatalog();
   const cmsTopics = useNextGenerationTopics();
 
   const isAdmin = !authLoading && role === 'admin';
-  const isGuest = !ngUser;
-  const isRestricted = hasDepartment(member, '학생');
+  const isGuest = !hasAccess;
+  const accessHint = !ngUser ? '로그인하면 회원용 자료를 볼 수 있어요.'
+    : member?.role === 'pending' ? '가입 승인을 기다리고 있어요. 지금은 공개 자료만 볼 수 있어요.'
+    : '회원 등록과 승인 상태를 확인해 주세요.';
+  const viewer = useJourneyChildren();
+  const teacher = canUseClassScreen({ isPastor, isMember, isTeacher: hasDepartment(member, '교사') });
+  const isRestricted = !isPastor && !isAdmin && hasDepartment(member, '학생');
+  const assignedClass = isRestricted && isMember ? member?.groupId : undefined;
+  const studentTabs = isRestricted ? schoolStudentTabIds(assignedClass) : null;
 
   // ---- week hero ----
-  const defaultSundayKey = useMemo(() => getActiveSundayKey(), []);
+  const { today, sunday: defaultSundayKey } = useSchoolDay();
   const overrideKey = isPastor ? sundayKeyFromDateParam(searchParams.get('date')) : null;
   const sundayKey = overrideKey || defaultSundayKey;
   const heroModel = useMemo(() => {
@@ -97,53 +102,87 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   );
 
   // ---- class chips ----
-  const classFilter = parseClassFilter(searchParams.get('class'));
+  const classes = isRestricted ? catalog.classes.filter(item => item.id === assignedClass && item.isVisible) : catalog.classes;
+  const visibleClasses = classes.filter(item => item.isVisible);
+  const myClasses = [
+    ...viewer.children.map(child => child.classId),
+    ...manageableClassIds(false, teacher && isMember ? member?.groupIds : undefined),
+  ];
+  const classFilter = isRestricted ? (classes[0]?.id ?? 'all')
+    : preferredClass(searchParams.get('class'), myClasses, visibleClasses.map(item => item.id));
   const setClassFilter = (next: string) => {
     const params = new URLSearchParams(searchParams);
-    if (next === 'all') params.delete('class');
-    else params.set('class', next);
+    params.set('class', next);
+    const resource = params.get('resource');
+    if (resource && (resource === WORKBOOK_RESOURCE || isWorkbook(resource))) {
+      params.set('resource', WORKBOOK_RESOURCE);
+      params.delete('topic');
+    } else if (resource && (resource === GUIDE_RESOURCE || isGuide(resource))) {
+      params.set('resource', GUIDE_RESOURCE);
+      params.delete('topic');
+    }
     setSearchParams(params, { replace: true });
   };
 
   // ---- library tabs ----
   const schoolTabs = useMemo(() => selectSchoolLibraryTabs(tabs), [tabs]);
-  const allowedTabs = useMemo(
-    () => (isRestricted ? schoolTabs.filter((tab) => SCHOOL_STUDENT_TAB_IDS.includes(tab.id)) : schoolTabs),
-    [isRestricted, schoolTabs],
+  const workbookIds = visibleClasses
+    .filter(item => isPastor || isAdmin || (isMember && (isRestricted
+      ? item.id === assignedClass : myClasses.includes(item.id))))
+    .map(item => CLASS_TAB_IDS[item.id]);
+  const roleTabs = schoolTabs.filter(tab => {
+    if (studentTabs && !studentTabs.includes(tab.id)) return false;
+    if (isWorkbook(tab.id)) return workbookIds.includes(tab.id);
+    if (isGuide(tab.id)) {
+      const id = guideClass(tab.id);
+      const adult = teacher || isAdmin || (isMember && hasDepartment(member, '학부모'));
+      return adult && (!id || workbookIds.includes(CLASS_TAB_IDS[id]));
+    }
+    return true;
+  });
+  const { visible: allowedTabs, workbooks, guides, activeTab, unavailable } = libraryNavigation(
+    roleTabs, searchParams.get('resource'), classFilter === 'all' ? undefined : CLASS_TAB_IDS[classFilter],
   );
-  const guestTabId = schoolTabs.find((tab) => tab.isGuestOpen)?.id;
-  const requestedResource = searchParams.get('resource');
-  const activeTab =
-    allowedTabs.find((tab) => tab.id === requestedResource) ?? allowedTabs[0];
-  const isActiveLocked = isGuest && !!activeTab && activeTab.id !== guestTabId;
+  const workbookClasses = visibleClasses.filter(item => workbooks.some(tab => tab.id === CLASS_TAB_IDS[item.id]));
+  const workbookClass = workbookClasses.find(item => CLASS_TAB_IDS[item.id] === activeTab?.id);
+  const guestTabId = allowedTabs.find(tab => tab.isGuestOpen)?.id;
+  const isActiveLocked = unavailable || (isGuest && !!activeTab && activeTab.id !== guestTabId);
 
-  // ---- posts (one fetch serves the weekly section and the tab list) ----
-  const fetchTabIds = useMemo(
-    () => Array.from(new Set([...schoolTabs.map((tab) => tab.id), ...getWeeklyTabIds('all')])),
-    [schoolTabs],
-  );
-  const { posts, loading, error } = useSchoolPosts(fetchTabIds, isAdmin, ngUser?.uid);
+  // Both lists share the same role filter. Selecting a class never grants a workbook.
+  const weeklyAllowed = getWeeklyTabIds('all').filter(id =>
+    roleTabs.some(tab => tab.id === id) && (!isGuest || GUEST_WEEKLY_TAB_IDS.includes(id)));
+  const fetchTabIds = Array.from(new Set([
+    ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
+    ...weeklyAllowed,
+  ])).sort();
+  const { posts, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
 
-  const weeklyAllowed = isRestricted ? SCHOOL_STUDENT_TAB_IDS : isGuest ? GUEST_WEEKLY_TAB_IDS : undefined;
-  const weeklyGroups = useMemo(() => {
-    const groups = groupWeeklyMaterials({ posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed });
-    if (!isGuest || !guestPostLimit) return groups;
-    let remaining = guestPostLimit;
-    return groups.map((group) => {
-      const slice = group.posts.slice(0, Math.max(0, remaining));
-      remaining -= slice.length;
-      return { ...group, posts: slice };
-    });
-  }, [posts, sundayKey, classFilter, weeklyAllowed, isGuest, guestPostLimit]);
+  const weeklyGroups = groupWeeklyMaterials({
+    posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed,
+    postLimit: isGuest ? guestPostLimit : undefined,
+  });
+  const links = currentWeekLinks(weeklyGroups, classFilter);
+  const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
+  const uploadSearch = new URLSearchParams();
+  if (activeTab) uploadSearch.set('resource', activeTab.id);
 
   // ---- tab content ----
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('asc');
+  const [sortDir, setSortDir] = useState('recent');
+  const libraryOpen = searchParams.has('resource') || searchParams.has('topic') || location.hash === '#school-library';
+  const toggleLibrary = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('topic');
+    if (libraryOpen) next.delete('resource');
+    else next.set('resource', allowedTabs[0]?.id ?? '');
+    setAccessNotice(null);
+    navigate({ search: next.toString(), hash: libraryOpen ? '' : '#school-library' }, { replace: true });
+  };
   const [currentPage, setCurrentPage] = useState(1);
   const schoolTopics = useMemo(() => getSchoolTopics(cmsTopics), [cmsTopics]);
   const tabPosts = useMemo(
-    () => (activeTab ? posts.filter((post) => (post.nextGenerationTabSlug || post.subCategory) === activeTab.id) : []),
-    [posts, activeTab],
+    () => (libraryOpen && activeTab && !isActiveLocked ? posts.filter((post) => (post.nextGenerationTabSlug || post.subCategory) === activeTab.id) : []),
+    [posts, activeTab, libraryOpen, isActiveLocked],
   );
   const usesTopicFolders = !!activeTab && (!!activeTab.useTopic || supportsNextGenerationTopic(activeTab.id));
   const topicChips = useMemo(
@@ -152,28 +191,28 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   );
   const requestedTopic = searchParams.get('topic');
   const allChips = [...topicChips.current, ...topicChips.past];
-  const activeTopicId = usesTopicFolders
-    ? allChips.find((chip) => chip.id === requestedTopic)?.id ?? allChips[0]?.id ?? null
-    : null;
+  const activeTopicId = allChips.find(chip => chip.id === requestedTopic)?.id;
+  if (activeTopicId) uploadSearch.set('topic', activeTopicId);
   const filteredPosts = useMemo(() => {
-    const byName = (a: NextGenerationPost, b: NextGenerationPost) => {
+    const compare = (a: NextGenerationPost, b: NextGenerationPost) => {
+      if (sortDir === 'recent') return getCreatedAtTime(b.createdAt) - getCreatedAtTime(a.createdAt);
       const cmp = (a.title || '').trim().localeCompare((b.title || '').trim(), 'ko', { numeric: true, sensitivity: 'base' });
       return sortDir === 'asc' ? cmp : -cmp;
     };
     const base =
-      usesTopicFolders && activeTopicId
+      activeTopicId
         ? tabPosts.filter((post) => inferNextGenerationTopicId(post, schoolTopics) === activeTopicId)
         : tabPosts;
-    return [...base].sort(byName);
-  }, [tabPosts, usesTopicFolders, activeTopicId, schoolTopics, sortDir]);
+    return [...base].sort(compare);
+  }, [tabPosts, activeTopicId, schoolTopics, sortDir]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab?.id, activeTopicId, sortDir]);
+  }, [activeTab?.id, activeTopicId, sortDir, libraryOpen]);
 
   // Scroll after the linked section has rendered, including repeated visits to the open form.
   useEffect(() => {
-    if (!location.hash) return;
+    if (!location.hash || loading) return;
     const target = document.getElementById(location.hash.slice(1));
     if (!target) return;
     target.focus({ preventScroll: true });
@@ -182,35 +221,17 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
   }, [location.hash, location.key, loading]);
 
   const listPath = `${location.pathname}${location.search}`;
-  const pastLinks = isRestricted
-    ? ARCHIVED_TAB_LINKS.filter((link) => (SCHOOL_STUDENT_TAB_IDS as readonly string[]).includes(link.id))
+  const pastLinks = studentTabs
+    ? ARCHIVED_TAB_LINKS.filter(link => studentTabs.includes(link.id))
     : ARCHIVED_TAB_LINKS;
 
   const selectTopic = (topicId: string) => {
     if (!activeTab) return;
     const next = new URLSearchParams(searchParams);
     next.set('resource', activeTab.id);
-    next.set('topic', topicId);
+    if (topicId) next.set('topic', topicId);
+    else next.delete('topic');
     setSearchParams(next, { replace: true });
-  };
-
-  const renderChip = (chip: { id: string; name: string; count: number }) => {
-    const isActive = chip.id === activeTopicId;
-    return (
-      <button
-        key={chip.id}
-        type="button"
-        onClick={() => selectTopic(chip.id)}
-        className={`shrink-0 rounded-lg border px-4 py-2.5 text-left text-sm font-black transition ${
-          isActive
-            ? 'border-emerald-600 bg-emerald-600 text-white shadow-sm'
-            : 'border-sky-100 bg-sky-50 text-emerald-950 hover:border-emerald-200 hover:bg-white'
-        }`}
-      >
-        {chip.name}
-        <span className={`ml-2 text-xs ${isActive ? 'text-emerald-50' : 'text-slate-500'}`}>{chip.count}</span>
-      </button>
-    );
   };
 
   const pageCount = Math.max(1, Math.ceil(filteredPosts.length / RESOURCE_PAGE_SIZE));
@@ -218,260 +239,181 @@ export default function SchoolLibraryPage({ tabs, midSection, guestPostLimit }: 
 
   return (
     <div>
-      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} schoolName={identity.name} schoolNameEn={identity.nameEn} />
-      <CurriculumProgress progress={progress} />
-      <ClassChips classes={catalog.classes} value={classFilter} onChange={setClassFilter} />
-      <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />
+      <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
+      {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
+        <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
+      )}
+      {isRestricted && !classes.length ? (
+        <p className="mx-auto max-w-7xl px-4 pt-4 text-sm font-bold text-emerald-950 sm:px-6 lg:px-8">
+          {isMember ? '배정된 반이 보이지 않으면 선생님께 반을 확인해 주세요.' : '가입 승인과 반 배정이 끝나면 우리 반 자료가 보여요.'}
+        </p>
+      ) : (
+        <ClassChips
+          classes={classes} value={classFilter} ownClassOnly={isRestricted} onChange={setClassFilter}
+          canViewStorybooks={teacher || (isMember && hasDepartment(member, '학부모'))}
+          previewDate={overrideKey}
+        />
+      )}
       <ThisWeekMaterials
-        groups={weeklyGroups}
-        canRecordWorship={hasAccess}
-        loading={loading}
-        guestNotice={isGuest ? '로그인하면 더 많은 자료를 확인할 수 있습니다.' : null}
+        groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}
+        teacher={teacher} student={isRestricted}
+        loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
+      {(!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
+      <SchoolParticipation canShareFamily={hasAccess && !isRestricted} sundayKey={sundayKey} todayKey={today} viewer={viewer} links={links} />
+      <CurriculumProgress progress={progress} />
 
-      {midSection}
-
-      <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="scroll-mt-44 bg-white py-10 lg:scroll-mt-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          {allowedTabs.length === 0 || !activeTab ? (
-            <div className="rounded-lg border border-dashed border-sky-200 bg-sky-50 px-6 py-12 text-center">
-              <Lock className="mx-auto mb-4 h-10 w-10 text-sky-500" />
-              <h3 className="text-xl font-black text-emerald-950">열람 가능한 자료가 없습니다</h3>
-            </div>
-          ) : (
-            <>
-              <div className="relative mb-8">
-                <div
-                  className="flex gap-1.5 overflow-x-auto pb-2 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:gap-2 sm:overflow-visible"
-                  data-next-tour="resource-tabs"
-                >
-                  {allowedTabs.map((tab) => {
-                    const isActive = tab.id === activeTab.id;
-                    const isTabLocked = isGuest && tab.id !== guestTabId;
-                    const Icon = tab.icon;
+      <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-7 sm:px-6 lg:scroll-mt-24 lg:px-8">
+        <h2 data-next-tour={libraryOpen ? undefined : 'resource-tabs'}>
+          <button type="button" aria-expanded={libraryOpen} aria-controls="school-library-content" onClick={toggleLibrary}
+            className="flex w-full items-center gap-3 border-y border-slate-200 py-5 text-left text-emerald-950 hover:bg-slate-50">
+            <LibraryBig size={21} className="shrink-0 text-emerald-700" aria-hidden="true" />
+            <span className="text-lg font-bold">전체 자료실</span>
+            <span className="hidden text-sm font-medium text-slate-500 sm:block">종류와 주제별로 지난 자료 찾기</span>
+            <span className="ml-auto text-sm font-bold text-emerald-700">{libraryOpen ? '접기' : '펼치기'}</span>
+            <ChevronDown size={18} className={libraryOpen ? 'rotate-180' : ''} aria-hidden="true" />
+          </button>
+        </h2>
+        <div id="school-library-content" hidden={!libraryOpen}>
+          {libraryOpen && <>
+            {!activeTab ? (
+              <p className="py-6 text-sm text-slate-600">열람 가능한 자료가 없습니다.</p>
+            ) : (
+              <>
+                <div data-next-tour="resource-tabs" role="group" aria-label="자료 종류"
+                  className={`grid ${allowedTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} border-b border-slate-200 pt-3 sm:flex sm:flex-wrap sm:gap-x-7`}>
+                  {allowedTabs.map(tab => {
+                    const selected = !unavailable && tab.id === activeTab.id;
+                    const locked = isGuest && tab.id !== guestTabId;
                     return (
-                      <button
-                        key={tab.id}
+                      <button type="button" key={tab.id} aria-pressed={selected}
                         onClick={() => {
-                          if (isTabLocked) {
-                            setAccessNotice('로그인하시면 이 자료를 확인하실 수 있습니다.');
+                          if (locked) {
+                            setAccessNotice(accessHint);
                             return;
                           }
                           setAccessNotice(null);
                           const next = new URLSearchParams(searchParams);
-                          next.set('resource', tab.id);
+                          next.set('resource', isWorkbook(tab.id) ? WORKBOOK_RESOURCE : isGuide(tab.id) ? GUIDE_RESOURCE : tab.id);
                           next.delete('topic');
                           setSearchParams(next, { replace: true });
                         }}
-                        title={isTabLocked ? '로그인 후 이용할 수 있습니다' : undefined}
-                        className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-black transition sm:px-4 sm:py-3 ${
-                          isActive
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : isTabLocked
-                            ? 'bg-gray-100 text-gray-400 hover:bg-gray-200'
-                            : 'bg-sky-50 text-emerald-950 hover:bg-sky-100'
-                        }`}
-                      >
-                        {isTabLocked ? <Lock size={16} /> : <Icon size={16} />}
-                        {tab.name}
+                        title={locked ? accessHint : undefined}
+                        className={`inline-flex min-h-11 items-center justify-center gap-1 border-b-2 py-2 text-[13px] font-bold sm:text-base ${selected
+                          ? 'border-emerald-700 bg-emerald-50 text-emerald-800 sm:bg-transparent' : 'border-transparent text-slate-500 hover:text-emerald-800'}`}>
+                        {locked && <Lock size={14} aria-hidden="true" />}
+                        {isWorkbook(tab.id) ? '반별공과' : isGuide(tab.id) ? '공과 가이드' : tab.name}
                       </button>
                     );
                   })}
                 </div>
-                <div className="pointer-events-none absolute right-0 top-0 h-full w-6 bg-gradient-to-l from-white to-transparent sm:hidden" />
-              </div>
-
-              {accessNotice && (
-                <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
-                  {accessNotice}
-                </div>
-              )}
-
-              <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <h2 className="flex items-center gap-3 text-2xl font-black tracking-normal text-emerald-950">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-200 text-emerald-950">
-                      <activeTab.icon size={22} />
-                    </span>
-                    {activeTab.name}
-                  </h2>
-                  {activeTab.description && (
-                    <p className="mt-3 text-base leading-7 text-slate-700">{activeTab.description}</p>
-                  )}
-                </div>
-                {!isActiveLocked && (
-                  <div className="flex shrink-0 items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'))}
-                      className="inline-flex items-center gap-2 rounded-lg border border-sky-200 bg-white px-4 py-3 text-sm font-bold text-emerald-950 transition hover:bg-sky-50"
-                    >
-                      {sortDir === 'asc' ? <ArrowDown01 size={16} /> : <ArrowUp10 size={16} />}
-                      {sortDir === 'asc' ? '이름 오름차순' : '이름 내림차순'}
-                    </button>
-                    {isAdmin && (
-                      <Link
-                        to={
-                          usesTopicFolders && activeTopicId
-                            ? `${NEXT_GENERATION_PATH}/create?resource=${activeTab.id}&topic=${activeTopicId}`
-                            : `${NEXT_GENERATION_PATH}/create?resource=${activeTab.id}`
-                        }
-                        className="inline-flex items-center justify-center rounded-lg bg-coral-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-coral-700"
-                      >
-                        <Plus size={18} className="mr-2" />
-                        자료 올리기
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {isActiveLocked ? (
-                <div className="rounded-xl border border-sky-200 bg-sky-50 px-6 py-10 text-center">
-                  <Lock className="mx-auto mb-3 h-8 w-8 text-sky-400" />
-                  <p className="text-sm font-bold text-emerald-950">로그인하면 이 자료를 확인할 수 있습니다.</p>
-                </div>
-              ) : (
-                <>
-                  {usesTopicFolders && allChips.length > 0 && (
-                    <div className="mb-6">
-                      <h3 className="text-sm font-black text-emerald-950">주제</h3>
-                      <div className="mt-3 flex gap-2 overflow-x-auto pb-2">{topicChips.current.map(renderChip)}</div>
-                      {topicChips.past.length > 0 && (
-                        <>
-                          <h3 className="mt-3 text-sm font-black text-slate-500">지난 주제</h3>
-                          <div className="mt-3 flex gap-2 overflow-x-auto pb-2">{topicChips.past.map(renderChip)}</div>
-                        </>
+                {isActiveLocked ? (
+                  <p className="py-5 text-sm text-slate-600">
+                    {unavailable ? '이 계정에서 열 수 없는 자료입니다. 위에서 다른 자료를 선택해 주세요.' : accessHint}
+                  </p>
+                ) : (
+                  <>
+                    {accessNotice && isGuest && <p role="status" className="pt-3 text-sm text-amber-800">{accessNotice}</p>}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 text-sm font-semibold text-slate-600">
+                      {isWorkbook(activeTab.id) && (workbooks.length > 1 ? (
+                        <select aria-label="공과 반 선택" value={workbookClass?.id} className={selectStyle}
+                          onChange={event => {
+                            const item = workbookClasses.find(item => item.id === event.target.value);
+                            if (item) setClassFilter(item.id);
+                          }}>
+                          {workbookClasses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      ) : <span className="text-emerald-800">{activeTab.name}</span>)}
+                      {isGuide(activeTab.id) && (guides.length > 1 ? (
+                        <select className={selectStyle} aria-label="공과 가이드 반 선택" value={activeTab.id}
+                          onChange={event => {
+                            const next = new URLSearchParams(searchParams);
+                            const id = guideClass(event.target.value);
+                            if (id) next.set('class', id);
+                            next.set('resource', event.target.value);
+                            next.delete('topic');
+                            setSearchParams(next, { replace: true });
+                          }}>
+                          {guides.map(item => <option key={item.id} value={item.id}>
+                            {item.id === 'elementary_guide' ? '공통·지난 가이드' : item.name}
+                          </option>)}
+                        </select>
+                      ) : <span className="text-emerald-800">{activeTab.name}</span>)}
+                      {allChips.length > 0 && (
+                        <select className={selectStyle} aria-label="주제 선택" value={activeTopicId ?? ''} onChange={event => selectTopic(event.target.value)}>
+                          <option value="">전체 주제</option>
+                          {allChips.map(chip => <option key={chip.id} value={chip.id}>{chip.name} ({chip.count})</option>)}
+                        </select>
+                      )}
+                      {tabPosts.length > 1 && (
+                        <select className={selectStyle} aria-label="자료 정렬" value={sortDir} onChange={event => setSortDir(event.target.value)}>
+                          <option value="recent">최신순</option>
+                          <option value="asc">이름 오름차순</option>
+                          <option value="desc">이름 내림차순</option>
+                        </select>
+                      )}
+                      {!loading && !error && filteredPosts.length > 0 && <span aria-live="polite">총 {filteredPosts.length}건</span>}
+                      {isAdmin && !overrideKey && (
+                        <Link to={`${NEXT_GENERATION_PATH}/create?${uploadSearch}`}
+                          className="ml-auto inline-flex min-h-11 items-center gap-1 font-bold text-emerald-700 hover:underline">
+                          <Plus size={16} aria-hidden="true" />자료 올리기
+                        </Link>
                       )}
                     </div>
-                  )}
-
-                  {error && (
-                    <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-center text-sm font-bold text-red-700">
-                      {error}
-                    </div>
-                  )}
-
-                  {loading ? (
-                    <div className="flex min-h-64 items-center justify-center">
-                      <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
-                    </div>
-                  ) : filteredPosts.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-sky-200 bg-sky-50 p-10 text-center">
-                      <CalendarDays className="mx-auto mb-4 h-12 w-12 text-sky-500" />
-                      <h3 className="text-xl font-black text-emerald-950">아직 등록된 자료가 없습니다</h3>
-                      <p className="mt-3 text-slate-700">
-                        {usesTopicFolders && activeTopicId
-                          ? `${getNextGenerationTopicLabel(activeTopicId, schoolTopics)} 주제 자료가 준비되면 이곳에 올라옵니다.`
-                          : '자료가 준비되면 이곳에 올라옵니다.'}
-                      </p>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-                        {pagePosts.map((post) => {
-                          const attachmentCount =
-                            typeof post.attachmentCount === 'number' ? post.attachmentCount : getPostAttachments(post).length;
-                          return (
-                            <article
-                              key={post.id}
-                              className="rounded-lg border border-sky-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                            >
-                              <Link
-                                to={`${NEXT_GENERATION_PATH}/post/${post.id}`}
-                                state={{ nextGenerationBackPath: listPath }}
-                                className="block"
-                              >
-                                <div className="mb-4 flex flex-wrap gap-2">
-                                  <span className="inline-flex rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-black text-emerald-950">
-                                    {getResourceLabel(post.nextGenerationTabSlug || post.subCategory, allowedTabs as any)}
+                    {error ? (
+                      <p role="alert" className="py-4 text-sm text-red-800">{error} <button type="button" className="underline" onClick={retry}>다시 확인</button></p>
+                    ) : loading ? (
+                      <p role="status" className="flex items-center gap-2 py-5 text-sm text-emerald-800"><Loader2 size={17} className="animate-spin" />자료를 확인하고 있어요.</p>
+                    ) : !filteredPosts.length ? (
+                      <p className="pb-5 text-sm text-slate-600">아직 등록된 자료가 없습니다.</p>
+                    ) : (
+                      <>
+                        <ul className="divide-y divide-slate-100 border-y border-slate-100">
+                          {pagePosts.map(post => {
+                            const count = post.attachmentCount ?? getPostAttachments(post).length;
+                            return (
+                              <li key={post.id}>
+                                <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)} state={{ nextGenerationBackPath: listPath }}
+                                  className="flex items-center gap-3 py-3 text-emerald-950 hover:bg-emerald-50/50 sm:gap-6 sm:px-2">
+                                  <span className="flex min-w-0 flex-1 flex-col-reverse gap-1 sm:flex-row sm:items-center sm:gap-6">
+                                    <span className="shrink-0 text-sm tabular-nums text-slate-500">{formatDate(post.createdAt)}</span>
+                                    <span className="font-bold">{post.title || activeTab.name}</span>
                                   </span>
-                                  {usesTopicFolders && (
-                                    <span className="inline-flex rounded-lg bg-sky-50 px-3 py-1.5 text-xs font-black text-emerald-950">
-                                      {getNextGenerationTopicLabel(inferNextGenerationTopicId(post, schoolTopics), schoolTopics)}
-                                    </span>
-                                  )}
                                   {post.isPublished === false && <UnpublishedBadge />}
-                                </div>
-                                <h3 className="line-clamp-2 text-xl font-black leading-7 tracking-normal text-emerald-950">
-                                  {post.title}
-                                </h3>
-                                <p className="mt-3 line-clamp-3 min-h-16 text-sm leading-6 text-slate-700">
-                                  {getContentPreview(post.content)}
-                                </p>
-                                <div className="mt-5 flex items-center justify-between gap-3 border-t border-sky-50 pt-4 text-sm text-slate-600">
-                                  <span>{formatDate(post.createdAt)}</span>
-                                  {attachmentCount > 0 && (
-                                    <span className="inline-flex items-center gap-1 font-bold text-coral-700">
-                                      <Download size={16} />
-                                      자료 {attachmentCount}
-                                    </span>
-                                  )}
-                                </div>
-                              </Link>
-                            </article>
-                          );
-                        })}
-                      </div>
-                      {pageCount > 1 && (
-                        <div className="mt-8 flex items-center justify-between gap-4">
-                          <p className="text-sm font-bold text-slate-500">
-                            전체 {filteredPosts.length}개 중 {(currentPage - 1) * RESOURCE_PAGE_SIZE + 1}–
-                            {Math.min(currentPage * RESOURCE_PAGE_SIZE, filteredPosts.length)}번째
-                          </p>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setCurrentPage((p) => p - 1)}
-                              disabled={currentPage === 1}
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-sky-100 bg-white text-sm font-bold text-emerald-950 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
-                              aria-label="이전 페이지"
-                            >
-                              ‹
-                            </button>
-                            <span className="px-2 text-sm font-bold text-slate-600">
-                              {currentPage} / {pageCount}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setCurrentPage((p) => p + 1)}
-                              disabled={currentPage === pageCount}
-                              className="flex h-9 w-9 items-center justify-center rounded-lg border border-sky-100 bg-white text-sm font-bold text-emerald-950 transition hover:bg-sky-50 disabled:cursor-not-allowed disabled:opacity-40"
-                              aria-label="다음 페이지"
-                            >
-                              ›
-                            </button>
+                                  {count > 0 && <span className="flex items-center gap-1 text-sm text-slate-500">
+                                    <Paperclip size={15} aria-hidden="true" /><span className="sr-only">첨부파일 </span>{count}
+                                  </span>}
+                                  <ChevronRight size={17} className="shrink-0 text-emerald-700" aria-hidden="true" />
+                                </Link>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        {pageCount > 1 && (
+                          <div className="mt-3 flex items-center justify-center gap-4 text-sm font-bold text-emerald-800">
+                            <button type="button" disabled={currentPage <= 1} onClick={() => setCurrentPage(currentPage - 1)} className="min-h-11 px-2 disabled:text-slate-400">이전</button>
+                            <span aria-live="polite">{currentPage} / {pageCount}</span>
+                            <button type="button" disabled={currentPage >= pageCount} onClick={() => setCurrentPage(currentPage + 1)} className="min-h-11 px-2 disabled:text-slate-400">다음</button>
                           </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          )}
-
-          {pastLinks.length > 0 && (
-            <details className="group mt-12 rounded-lg border border-slate-200 bg-slate-50">
-              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-4 text-sm font-black text-slate-700">
-                지난 자료 (2025–26)
-                <ChevronDown size={18} className="transition group-open:rotate-180" />
-              </summary>
-              <ul className="space-y-1 border-t border-slate-200 px-3 py-2">
-                {pastLinks.map((link) => (
-                  <li key={link.id}>
-                    <Link
-                      to={`${NEXT_GENERATION_PATH}/elementary?resource=${link.id}`}
-                      className="flex min-h-[44px] items-center gap-2 rounded-lg px-2 text-sm font-bold text-emerald-800 hover:bg-emerald-50 hover:underline"
-                    >
-                      <FileText size={15} />
-                      {link.name}
-                    </Link>
-                  </li>
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+            {pastLinks.length > 0 && (
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 text-sm text-slate-500">
+                <span className="font-bold">지난 자료</span>
+                {pastLinks.map(link => (
+                  <Link key={link.id} to={`${NEXT_GENERATION_PATH}/elementary?resource=${link.id}`}
+                    className="inline-flex min-h-11 items-center gap-1 text-emerald-800 hover:underline">
+                    {link.name}<ChevronRight size={15} aria-hidden="true" />
+                  </Link>
                 ))}
-              </ul>
-            </details>
-          )}
+              </div>
+            )}
+          </>}
         </div>
       </section>
     </div>

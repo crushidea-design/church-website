@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Clock, Leaf, MapPin, Sparkles, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
 import { useSundaySchoolCatalog } from './api';
-import { useSchoolIdentity } from './identity';
+import { SCHOOL_NAME, useSchoolIdentity } from './identity';
 import {
   INTRO_CURRICULUM,
   INTRO_HERO,
@@ -15,8 +15,7 @@ import {
 } from './intro/content';
 import { classColor } from './classColors';
 import type { IntroGalleryImage } from './intro/content';
-
-const HERO_IMAGE = '/next-generation-elementary-illustration.png';
+import SchoolIntroIllustration from './intro/SchoolIntroIllustration';
 
 const CLASS_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   seed: Sprout,
@@ -68,10 +67,10 @@ export default function SchoolIntroPage() {
           <div>
             <span className="mb-5 inline-flex items-center gap-2 rounded-lg bg-amber-100 px-3 py-2 text-sm font-black text-emerald-950">
               <Sparkles size={18} />
-              {identity.nameEn} · {identity.period}
+              {SCHOOL_NAME.en}
             </span>
             <h1 className="text-4xl font-black leading-tight tracking-normal text-emerald-950 sm:text-5xl">
-              {identity.name}
+              {SCHOOL_NAME.ko}
             </h1>
             <p className="mt-4 text-base font-black text-emerald-800">
               “{identity.motto}” <span className="font-bold text-emerald-700">({identity.verseRef})</span>
@@ -86,9 +85,7 @@ export default function SchoolIntroPage() {
               </a>
             </nav>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-amber-100 bg-white shadow-sm">
-            <img src={HERO_IMAGE} width={1586} height={992} alt="말씀 안에서 함께 자라는 아이들 그림" className="h-full w-full object-cover" />
-          </div>
+          <SchoolIntroIllustration />
         </div>
       </section>
 

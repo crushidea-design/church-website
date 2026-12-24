@@ -48,6 +48,29 @@ describe('getSchoolWeekStatus', () => {
 });
 
 describe('getHeidelbergProgress', () => {
+  it.each([
+    ['2027-01-10', 1, 1],
+    ['2027-01-17', 2, 2],
+    ['2027-01-24', 3, 5],
+    ['2027-02-07', 6, 8],
+    ['2027-02-28', 16, 17],
+    ['2027-03-07', 18, 19],
+    ['2027-03-28', 22, 23],
+    ['2027-06-20', 35, 36],
+  ] as const)('tracks the actual lesson range through %s even in reverse order', (date, first, last) => {
+    const progress = getHeidelbergProgress([...curriculum].reverse(), date);
+    expect(progress?.questions).toEqual([first, last]);
+    expect(progress?.total).toBe(129);
+    expect(progress?.percent).toBeCloseTo(last / 129 * 100);
+  });
+
+  it('uses the canonical range for an unsplit lesson with only a Lord’s Day', () => {
+    const last = { ...curriculum[2], lordsDay: 52, questions: undefined };
+    expect(getHeidelbergProgress([last], last.sundayKey)).toMatchObject({
+      questions: [127, 129], percent: 100, part: 'gratitude',
+    });
+  });
+
   it('reports LD2 as misery', () => {
     const p = getHeidelbergProgress(curriculum, '2027-01-24');
     expect(p?.lordsDay).toBe(2);

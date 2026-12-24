@@ -29,6 +29,7 @@ export default function NextGenerationHeader() {
     hasAccess, needsSignUp, notifications, unreadCount, markNotificationRead, signOut,
   } = useNextGenerationAuth();
   const schoolFlag = useSundaySchool2027Flag();
+  const renewal = schoolFlag.enabled || isPastor;
 
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -66,12 +67,12 @@ export default function NextGenerationHeader() {
   };
 
   const navItems = [
-    { name: '다음세대 소개', path: NEXT_GENERATION_PATH },
+    { name: '다음세대 소개', short: '소개', path: NEXT_GENERATION_PATH },
     schoolFlag.enabled
       ? { name: '주일학교', path: `${NEXT_GENERATION_PATH}/school` }
       : { name: '유초등부', path: `${NEXT_GENERATION_PATH}/elementary` },
     { name: '청년부', path: `${NEXT_GENERATION_PATH}/young-adults` },
-    { name: '문의하기', path: `${NEXT_GENERATION_PATH}/contact` },
+    { name: '문의하기', short: '문의', path: `${NEXT_GENERATION_PATH}/contact` },
   ];
 
   const openTutorial = () => setShowTutorial(true);
@@ -149,21 +150,21 @@ export default function NextGenerationHeader() {
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-emerald-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-3 sm:px-6 sm:gap-3 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-4">
-          <div className="flex items-center justify-between gap-4">
-            <Link to={NEXT_GENERATION_PATH} className="flex items-center gap-3" data-next-tour="app-home">
-              <span className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg bg-amber-100 shadow-sm">
-                <img src="/next-generation-favicon.svg" alt="" className="h-12 w-12" />
+        <div className={`mx-auto flex max-w-7xl flex-col gap-2 ${renewal ? 'px-3' : 'px-4'} py-3 sm:px-6 sm:gap-3 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-4`}>
+          <div className={`flex items-center justify-between ${renewal ? 'gap-1 sm:gap-4' : 'gap-4'}`}>
+            <Link to={NEXT_GENERATION_PATH} aria-label="한우리교회 다음세대" className={`flex items-center ${renewal ? 'gap-1.5 sm:gap-3' : 'gap-3'}`} data-next-tour="app-home">
+              <span className={`flex ${renewal ? 'size-9 sm:size-12' : 'h-12 w-12'} items-center justify-center overflow-hidden rounded-lg bg-amber-100 shadow-sm`}>
+                <img src="/next-generation-favicon.svg" alt="" className="size-full" />
               </span>
-              <span className="flex w-[160px] flex-col sm:w-[198px]">
-                <span className="flex justify-between text-lg font-black leading-tight tracking-normal text-emerald-950">
+              <span className={`flex ${renewal ? 'w-[140px] min-[400px]:w-[160px]' : 'w-[160px]'} flex-col sm:w-[198px]`}>
+                <span className={`flex justify-between ${renewal ? 'text-[15px] min-[400px]:text-lg' : 'text-lg'} font-black leading-tight tracking-normal text-emerald-950`}>
                   {Array.from('한우리교회 다음세대').map((char, index) => (
                     <span key={`${char}-${index}`} className={char === ' ' ? 'w-2' : ''}>
                       {char}
                     </span>
                   ))}
                 </span>
-                <span className="mt-1 flex justify-between text-[10px] font-bold uppercase leading-none text-coral-700 sm:hidden">
+                <span className={`mt-1 flex justify-between ${renewal ? 'text-[9px] min-[400px]:text-[10px]' : 'text-[10px]'} font-bold uppercase leading-none text-coral-700 sm:hidden`}>
                   <span>GROWING</span>
                   <span>IN</span>
                   <span>THE</span>
@@ -180,12 +181,12 @@ export default function NextGenerationHeader() {
             </Link>
 
             {/* Auth controls (mobile: inline with logo) */}
-            <div className="flex items-center gap-2 lg:hidden">
+            <div className={`flex items-center ${renewal ? 'shrink-0 whitespace-nowrap gap-1' : 'gap-2'} lg:hidden`}>
               {!authLoading && !user && (
                 <button
                   onClick={() => setShowLoginModal(true)}
                   data-next-tour="profile-entry"
-                  className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-amber-600 transition"
+                  className={`flex items-center gap-1.5 rounded-lg bg-amber-500 ${renewal ? 'px-2' : 'px-3'} py-1.5 text-sm font-bold text-white hover:bg-amber-600 transition`}
                 >
                   <LogIn size={15} /> 로그인
                 </button>
@@ -193,14 +194,16 @@ export default function NextGenerationHeader() {
               {!authLoading && isPastor && (
                 <>
                   <button
+                    aria-label="다음세대 관리"
                     onClick={() => setShowAdminModal(true)}
-                    className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"
+                    className={`flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 ${renewal ? 'min-h-10' : 'py-1.5'} text-sm font-bold text-amber-800 hover:bg-amber-200 transition`}
                   >
                     <Settings size={14} />
                   </button>
                   <button
+                    aria-label="로그아웃"
                     onClick={() => signOut()}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
+                    className={`flex ${renewal ? 'size-10' : 'h-9 w-9'} items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition`}
                   >
                     <LogOut size={14} />
                   </button>
@@ -211,9 +214,10 @@ export default function NextGenerationHeader() {
                   <button
                     onClick={() => navigate(`${NEXT_GENERATION_PATH}/me`)}
                     data-next-tour="profile-entry"
-                    className="relative flex h-9 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 text-xs font-black text-emerald-900 hover:bg-emerald-100 transition"
+                    className={`relative flex items-center gap-1.5 rounded-lg bg-emerald-50 ${renewal ? 'h-10 min-w-10 justify-center px-2' : 'h-9 px-3'} text-xs font-black text-emerald-900 hover:bg-emerald-100 transition`}
                   >
-                    <span>{member?.department || '내 역할'}</span>
+                    <span className={renewal ? 'max-[400px]:sr-only' : undefined}>{member?.department || '내 역할'}</span>
+                    <span className="sr-only">내 정보</span>
                     <Bell size={14} />
                     {unreadCount > 0 && (
                       <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
@@ -222,8 +226,9 @@ export default function NextGenerationHeader() {
                     )}
                   </button>
                   <button
+                    aria-label="로그아웃"
                     onClick={() => signOut()}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition"
+                    className={`flex ${renewal ? 'size-10' : 'h-9 w-9'} items-center justify-center rounded-lg bg-gray-100 hover:bg-gray-200 transition`}
                   >
                     <LogOut size={14} />
                   </button>
@@ -233,14 +238,15 @@ export default function NextGenerationHeader() {
           </div>
 
           <div className="flex items-center gap-3" data-next-tour="guide-actions">
-            <nav className="flex gap-2 overflow-x-auto pb-1 lg:pb-0" aria-label="다음세대">
+            <nav className={`flex overflow-x-auto ${renewal ? 'max-sm:w-full max-sm:justify-between gap-1 sm:gap-2' : 'gap-2 pb-1'} lg:pb-0`} aria-label="다음세대">
               <button
                 type="button"
+                aria-label="이용 안내"
                 onClick={openTutorial}
-                className="order-last inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm font-bold text-amber-900 transition hover:bg-amber-200"
+                className={`order-last inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-100 ${renewal ? 'px-3 py-3 sm:py-2' : 'px-3 py-2'} text-sm font-bold text-amber-900 transition hover:bg-amber-200`}
               >
                 <HelpCircle size={15} />
-                이용 안내
+                <span className={renewal ? 'max-sm:sr-only' : undefined}>이용 안내</span>
               </button>
               {navItems.map((item) => {
                 const isActive =
@@ -252,13 +258,19 @@ export default function NextGenerationHeader() {
                   <Link
                     key={item.path}
                     to={item.path}
-                    className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold transition ${
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`whitespace-nowrap rounded-lg ${renewal ? 'px-1.5 py-2.5 text-[13px] sm:px-4 sm:py-2 sm:text-sm lg:max-xl:px-2' : 'px-4 py-2 text-sm'} font-bold transition ${
                       isActive
                         ? 'bg-emerald-600 text-white shadow-sm'
                         : 'bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
                     }`}
                   >
-                    {item.name}
+                    {renewal && item.short ? (
+                      <>
+                        <span className="sm:hidden">{item.short}</span>
+                        <span className="max-sm:hidden">{item.name}</span>
+                      </>
+                    ) : item.name}
                   </Link>
                 );
               })}
@@ -284,6 +296,7 @@ export default function NextGenerationHeader() {
                     <Settings size={14} /> 관리
                   </button>
                   <button
+                    aria-label="로그아웃"
                     onClick={() => signOut()}
                     className="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 transition"
                   >
@@ -313,6 +326,7 @@ export default function NextGenerationHeader() {
                     </span>
                   )}
                   <button
+                    aria-label="로그아웃"
                     onClick={() => signOut()}
                     className="flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-600 hover:bg-gray-200 transition"
                   >

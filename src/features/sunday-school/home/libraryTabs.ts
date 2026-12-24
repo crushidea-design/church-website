@@ -1,3 +1,4 @@
+import { CLASS_TAB_IDS, guideClass, WEEKLY_TAB_NAMES } from './weeklyMaterials';
 import { STUDENT_ACCESSIBLE_TAB_SLUGS } from '../../../lib/nextGenerationAuth';
 import { HEIDELBERG_TOPIC_PREFIX } from '../admin/preparationCatalog';
 import {
@@ -12,7 +13,9 @@ export const PREPARATION_TAB_IDS = [
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
-  'seed_songs_stories',
+  'guide_jaram',
+  'guide_seum',
+  'guide_didim',
   'parent_guide',
   'school_events',
 ] as const;
@@ -20,15 +23,17 @@ export const PREPARATION_TAB_IDS = [
 /** 2025-26 tabs: not in the tab bar, listed under "지난 자료" instead. */
 export const ARCHIVED_TAB_IDS = ['elementary_workbook', 'summer_bible_school'] as const;
 
-/** Replaced by the "이번 주 자료" section. */
-export const REPLACED_TAB_IDS = ['elementary_weekly'] as const;
+/** Replaced by the weekly materials section and the standalone seed storybook player. */
+export const REPLACED_TAB_IDS = ['elementary_weekly', 'seed_songs_stories'] as const;
 
 export const SCHOOL_TAB_ORDER = [
   'elementary_script',
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
-  'seed_songs_stories',
+  'guide_jaram',
+  'guide_seum',
+  'guide_didim',
   'elementary_guide',
   'family_column',
   'family_worship',
@@ -38,7 +43,7 @@ export const SCHOOL_TAB_ORDER = [
 
 /** Display names that differ from the CMS docs (school page only). */
 export const SCHOOL_TAB_NAME_OVERRIDES: Record<string, string> = {
-  elementary_script: '공통 강해 원고',
+  elementary_script: WEEKLY_TAB_NAMES.elementary_script,
 };
 
 export const ARCHIVED_TAB_LINKS: Array<{ id: string; name: string }> = [
@@ -75,13 +80,47 @@ export function selectSchoolLibraryTabs<T extends TabLike>(tabs: T[]): T[] {
     );
 }
 
-/** Tabs a 학생 account may open: the original one plus the 2027 class workbooks and the common script. */
-export const SCHOOL_STUDENT_TAB_IDS: readonly string[] = [
-  ...STUDENT_ACCESSIBLE_TAB_SLUGS,
-  'workbook_seum',
-  'workbook_didim',
-  'elementary_script',
-];
+// Only the approved groupId determines access. A requested class, an old
+// assignment or a URL filter must not grant access to another class's workbook.
+const commonStudentTabs: readonly string[] = [...STUDENT_ACCESSIBLE_TAB_SLUGS, 'elementary_script'];
+const studentTabsByClass = {
+  jaram: [...commonStudentTabs, CLASS_TAB_IDS.jaram],
+  seum: [...commonStudentTabs, CLASS_TAB_IDS.seum],
+  didim: [...commonStudentTabs, CLASS_TAB_IDS.didim],
+};
+
+export function schoolStudentTabIds(groupId?: string): readonly string[] {
+  return groupId === 'jaram' || groupId === 'seum' || groupId === 'didim' ? studentTabsByClass[groupId] : commonStudentTabs;
+}
+
+// The public library groups existing CMS tabs. Uploads, topics and old links
+// always use the actual tab id, never the synthetic navigation id.
+export const GUIDE_RESOURCE = 'class_guides';
+export const isGuide = (id: string) => id === 'elementary_guide' || !!guideClass(id);
+export const WORKBOOK_RESOURCE = 'class_workbooks';
+const workbookIds = [CLASS_TAB_IDS.jaram, CLASS_TAB_IDS.seum, CLASS_TAB_IDS.didim];
+export const isWorkbook = (id: string) => workbookIds.includes(id);
+const omittedResources = ['parent_guide', ...REPLACED_TAB_IDS];
+
+export function libraryNavigation<T extends TabLike>(
+  tabs: T[], requested: string | null, preferredWorkbook?: string,
+) {
+  const available = tabs.filter(tab => !omittedResources.includes(tab.id));
+  const workbooks = available.filter(tab => isWorkbook(tab.id));
+  const workbook = workbooks.find(tab => tab.id === requested)
+    ?? workbooks.find(tab => tab.id === preferredWorkbook) ?? workbooks[0];
+  const guides = available.filter(tab => isGuide(tab.id));
+  const guide = guides.find(tab => tab.id === requested)
+    ?? guides.find(tab => {
+      const id = guideClass(tab.id);
+      return id && CLASS_TAB_IDS[id] === (preferredWorkbook ?? workbook?.id);
+    }) ?? guides[0];
+  const visible = available.filter(tab => (!isWorkbook(tab.id) || tab === workbook) && (!isGuide(tab.id) || tab === guide));
+  const target = requested === WORKBOOK_RESOURCE ? workbook : requested === GUIDE_RESOURCE ? guide
+    : visible.find(tab => tab.id === requested);
+  const unavailable = !!requested && !target && !omittedResources.includes(requested);
+  return { visible, workbooks, guides, activeTab: target ?? visible[0], unavailable };
+}
 
 /** Topics usable for chips: department topics, including hidden Heidelberg ones. */
 export function getSchoolTopics(topics: NextGenerationTopicOption[]): NextGenerationTopicOption[] {
