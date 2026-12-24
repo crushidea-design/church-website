@@ -9,7 +9,7 @@ vi.mock('firebase/firestore', () => ({ collection: vi.fn(), query: vi.fn(), wher
 
 const week = '2027-01-10';
 const tabs = ['elementary_script', 'family_column', 'family_worship',
-  'workbook_jaram', 'workbook_seum', 'workbook_didim'];
+  'workbook_jaram', 'workbook_seum', 'workbook_didim', 'guide_jaram', 'guide_seum', 'guide_didim'];
 const post = (id: string, subCategory: string, options = {}) => ({
   id, data: () => ({ subCategory, isPublished: false, ...options }),
 });

@@ -1,4 +1,4 @@
-import type { NextGenerationIconName } from '../../../lib/nextGenerationCms';
+import type { NextGenerationIconName, NextGenerationResourceTab } from '../../../lib/nextGenerationCms';
 import { HEIDELBERG_LORDS_DAYS } from '../heidelberg';
 
 // Hidden 2027 resource tabs and Heidelberg topics. Pure builders: the
@@ -43,6 +43,9 @@ const TAB_SPECS: Array<{
   { order: 103, slug: 'workbook_didim', name: '디딤반 공과', description: '디딤반(고등학생) 주일 공과 자료입니다.', iconName: 'BookMarked', useWeekKey: true, useTopic: true },
   { order: 105, slug: 'parent_guide', name: '부모 안내', description: '주일학교 개편 안내와 가정 신앙교육 길잡이입니다.', iconName: 'HeartHandshake', useWeekKey: false, useTopic: false },
   { order: 106, slug: 'school_events', name: '수련회·캠프', description: '개강 수련회와 여름방학캠프 안내 및 자료입니다.', iconName: 'CalendarDays', useWeekKey: false, useTopic: false },
+  { order: 107, slug: 'guide_jaram', name: '자람반 공과 가이드', description: '자람반 공과 지도 자료입니다.', iconName: 'ClipboardList', useWeekKey: true, useTopic: true },
+  { order: 108, slug: 'guide_seum', name: '세움반 공과 가이드', description: '세움반 공과 지도 자료입니다.', iconName: 'ClipboardList', useWeekKey: true, useTopic: true },
+  { order: 109, slug: 'guide_didim', name: '디딤반 공과 가이드', description: '디딤반 공과 지도 자료입니다.', iconName: 'ClipboardList', useWeekKey: true, useTopic: true },
 ];
 
 export const HEIDELBERG_TOPIC_PREFIX = 'heidelberg-ld-';
@@ -58,6 +61,14 @@ export function buildPreparationTabs(): PreparationTabDoc[] {
     isGuestOpen: false,
     isWeeklyGroup: false,
   }));
+}
+
+// Deployments can already have a complete 2026 catalog. Do not require a
+// Firestore migration before links to the first automated guides work.
+export function withClassGuideTabs(tabs: NextGenerationResourceTab[]) {
+  const guides = buildPreparationTabs().filter(tab => tab.slug.startsWith('guide_'));
+  const missing = pickMissing(tabs.map(tab => tab.slug || tab.id), guides);
+  return [...tabs, ...missing.map(tab => ({ ...tab, id: tab.slug }))];
 }
 
 export function buildHeidelbergTopics(): PreparationTopicDoc[] {

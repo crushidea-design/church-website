@@ -32,6 +32,8 @@ import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
+  GUIDE_RESOURCE,
+  isGuide,
   isWorkbook,
   libraryNavigation,
   WORKBOOK_RESOURCE,
@@ -42,6 +44,7 @@ import {
 } from './home/libraryTabs';
 import {
   CLASS_TAB_IDS,
+  guideClass,
   GUEST_WEEKLY_TAB_IDS,
   getWeeklyTabIds,
   groupWeeklyMaterials,
@@ -114,6 +117,9 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     if (resource && (resource === WORKBOOK_RESOURCE || isWorkbook(resource))) {
       params.set('resource', WORKBOOK_RESOURCE);
       params.delete('topic');
+    } else if (resource && (resource === GUIDE_RESOURCE || isGuide(resource))) {
+      params.set('resource', GUIDE_RESOURCE);
+      params.delete('topic');
     }
     setSearchParams(params, { replace: true });
   };
@@ -127,10 +133,14 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const roleTabs = schoolTabs.filter(tab => {
     if (studentTabs && !studentTabs.includes(tab.id)) return false;
     if (isWorkbook(tab.id)) return workbookIds.includes(tab.id);
-    if (tab.id === 'elementary_guide') return teacher || isAdmin || (isMember && hasDepartment(member, '학부모'));
+    if (isGuide(tab.id)) {
+      const id = guideClass(tab.id);
+      const adult = teacher || isAdmin || (isMember && hasDepartment(member, '학부모'));
+      return adult && (!id || workbookIds.includes(CLASS_TAB_IDS[id]));
+    }
     return true;
   });
-  const { visible: allowedTabs, workbooks, activeTab, unavailable } = libraryNavigation(
+  const { visible: allowedTabs, workbooks, guides, activeTab, unavailable } = libraryNavigation(
     roleTabs, searchParams.get('resource'), classFilter === 'all' ? undefined : CLASS_TAB_IDS[classFilter],
   );
   const workbookClasses = visibleClasses.filter(item => workbooks.some(tab => tab.id === CLASS_TAB_IDS[item.id]));
@@ -284,7 +294,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                           }
                           setAccessNotice(null);
                           const next = new URLSearchParams(searchParams);
-                          next.set('resource', isWorkbook(tab.id) ? WORKBOOK_RESOURCE : tab.id);
+                          next.set('resource', isWorkbook(tab.id) ? WORKBOOK_RESOURCE : isGuide(tab.id) ? GUIDE_RESOURCE : tab.id);
                           next.delete('topic');
                           setSearchParams(next, { replace: true });
                         }}
@@ -292,7 +302,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                         className={`inline-flex min-h-11 items-center justify-center gap-1 border-b-2 py-2 text-[13px] font-bold sm:text-base ${selected
                           ? 'border-emerald-700 bg-emerald-50 text-emerald-800 sm:bg-transparent' : 'border-transparent text-slate-500 hover:text-emerald-800'}`}>
                         {locked && <Lock size={14} aria-hidden="true" />}
-                        {isWorkbook(tab.id) ? '반별공과' : tab.name}
+                        {isWorkbook(tab.id) ? '반별공과' : isGuide(tab.id) ? '공과 가이드' : tab.name}
                       </button>
                     );
                   })}
@@ -312,6 +322,21 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                             if (item) setClassFilter(item.id);
                           }}>
                           {workbookClasses.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                        </select>
+                      ) : <span className="text-emerald-800">{activeTab.name}</span>)}
+                      {isGuide(activeTab.id) && (guides.length > 1 ? (
+                        <select className={selectStyle} aria-label="공과 가이드 반 선택" value={activeTab.id}
+                          onChange={event => {
+                            const next = new URLSearchParams(searchParams);
+                            const id = guideClass(event.target.value);
+                            if (id) next.set('class', id);
+                            next.set('resource', event.target.value);
+                            next.delete('topic');
+                            setSearchParams(next, { replace: true });
+                          }}>
+                          {guides.map(item => <option key={item.id} value={item.id}>
+                            {item.id === 'elementary_guide' ? '공통·지난 가이드' : item.name}
+                          </option>)}
                         </select>
                       ) : <span className="text-emerald-800">{activeTab.name}</span>)}
                       {allChips.length > 0 && (

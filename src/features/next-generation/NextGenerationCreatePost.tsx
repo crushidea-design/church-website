@@ -7,6 +7,7 @@ import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/fires
 import { ArrowLeft, FileText, Loader2, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, storage } from '../../lib/firebase';
 import { useAuth } from '../../lib/auth';
+import { withClassGuideTabs } from '../sunday-school/admin/preparationCatalog';
 import { useNextGenerationCms } from '../../lib/nextGenerationCms';
 import {
   MATERIAL_FILE_ACCEPT,
@@ -53,7 +54,7 @@ export default function NextGenerationCreatePost() {
   const [searchParams] = useSearchParams();
   const mergedTabs: ResourceTabItem[] = useMemo(
     () =>
-      (cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
+      withClassGuideTabs(cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
         id: tab.slug || tab.id,
         slug: tab.slug || tab.id,
         name: tab.name,

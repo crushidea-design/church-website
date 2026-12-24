@@ -14,9 +14,9 @@ describe('weeklyMaterials', () => {
   it('includes the three workbook tabs for 전체', () => {
     expect(getWeeklyTabIds('all')).toEqual([
       'elementary_script',
-      'workbook_jaram',
-      'workbook_seum',
-      'workbook_didim',
+      'workbook_jaram', 'guide_jaram',
+      'workbook_seum', 'guide_seum',
+      'workbook_didim', 'guide_didim',
       'elementary_guide',
       'family_column',
       'family_worship',
@@ -39,7 +39,7 @@ describe('weeklyMaterials', () => {
       post('f', 'family_column'),
     ];
     const groups = groupWeeklyMaterials({ posts, sundayKey: '2027-01-10', classFilter: 'jaram' });
-    expect(groups.map((g) => g.tabId)).toEqual(['elementary_script', 'workbook_jaram', 'elementary_guide', 'family_column', 'family_worship']);
+    expect(groups.map((g) => g.tabId)).toEqual(['elementary_script', 'workbook_jaram', 'guide_jaram', 'elementary_guide', 'family_column', 'family_worship']);
     expect(groups.find((g) => g.tabId === 'elementary_script')?.posts.map((p) => p.id)).toEqual(['a']);
     expect(groups.find((g) => g.tabId === 'workbook_jaram')?.posts.map((p) => p.id)).toEqual(['c']);
     expect(groups.find((g) => g.tabId === 'family_column')?.posts).toEqual([]);
