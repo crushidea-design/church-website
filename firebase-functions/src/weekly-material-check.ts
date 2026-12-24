@@ -10,6 +10,9 @@ const schoolLabels: Record<Tab, string> = {
   workbook_jaram: '자람반 공과',
   workbook_seum: '세움반 공과',
   workbook_didim: '디딤반 공과',
+  guide_jaram: '자람반 공과 가이드',
+  guide_seum: '세움반 공과 가이드',
+  guide_didim: '디딤반 공과 가이드',
 };
 
 function seoulDate(time: string) {

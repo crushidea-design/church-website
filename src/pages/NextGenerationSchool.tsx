@@ -18,6 +18,7 @@ import {
 import { useNextGenerationAppBadge, useNextGenerationHead } from './NextGeneration';
 import { hasDepartment } from '../lib/nextGenerationRoles';
 import SchoolHeader from '../features/sunday-school/SchoolHeader';
+import { withClassGuideTabs } from '../features/sunday-school/admin/preparationCatalog';
 import SchoolLibraryPage from '../features/sunday-school/SchoolLibraryPage';
 import SchoolIntroPage from '../features/sunday-school/SchoolIntroPage';
 import SchoolClassPage from '../features/sunday-school/class/SchoolClassPage';
@@ -71,7 +72,7 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
   // Hidden preparation tabs are kept (isVisible: false); the library page decides what to show.
   const mappedTabs: ResourceTabItem[] = useMemo(
     () =>
-      mergeTabsWithRequiredDefaults(cmsTabs as any)
+      withClassGuideTabs(mergeTabsWithRequiredDefaults(cmsTabs))
         .sort((a: any, b: any) => (a.order || 0) - (b.order || 0))
         .map((tab: any) => ({
           id: tab.slug || tab.id,

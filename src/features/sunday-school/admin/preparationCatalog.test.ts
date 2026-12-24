@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildHeidelbergTopics, buildPreparationTabs, pickMissing } from './preparationCatalog';
+import { buildHeidelbergTopics, buildPreparationTabs, pickMissing, withClassGuideTabs } from './preparationCatalog';
 
 describe('buildHeidelbergTopics', () => {
   const topics = buildHeidelbergTopics();
@@ -28,20 +28,28 @@ describe('buildHeidelbergTopics', () => {
 describe('buildPreparationTabs', () => {
   const tabs = buildPreparationTabs();
 
-  it('builds five hidden tabs without reusing the retired order 104', () => {
+  it('builds eight hidden tabs without reusing the retired order 104', () => {
     expect(tabs.map((tab) => tab.slug)).toEqual([
       'workbook_jaram',
       'workbook_seum',
       'workbook_didim',
       'parent_guide',
       'school_events',
+      'guide_jaram', 'guide_seum', 'guide_didim',
     ]);
-    expect(tabs.map((tab) => tab.order)).toEqual([101, 102, 103, 105, 106]);
+    expect(tabs.map((tab) => tab.order)).toEqual([101, 102, 103, 105, 106, 107, 108, 109]);
     expect(tabs.every((tab) => !tab.isVisible && !tab.isGuestOpen && !tab.isWeeklyGroup)).toBe(true);
     expect(tabs.every((tab) => tab.departmentSlug === 'elementary')).toBe(true);
   });
 
-  it('only the guide and events tabs skip week key and topic', () => {
+  it('supplies guide tabs before a catalog update without replacing existing ones', () => {
+    const defaults = withClassGuideTabs([]);
+    expect(defaults).toHaveLength(3);
+    const existing = { ...defaults[0], name: '기존 이름' };
+    expect(withClassGuideTabs([existing])).toEqual([existing, ...defaults.slice(1)]);
+  });
+
+  it('only the parent guide and events tabs skip week key and topic', () => {
     const bySlug = Object.fromEntries(tabs.map((tab) => [tab.slug, tab]));
     expect(bySlug.parent_guide).toMatchObject({ useWeekKey: false, useTopic: false, iconName: 'HeartHandshake' });
     expect(bySlug.school_events).toMatchObject({ useWeekKey: false, useTopic: false, iconName: 'CalendarDays' });
@@ -60,7 +68,7 @@ describe('pickMissing', () => {
 
   it('returns everything when nothing exists and nothing when all exist', () => {
     const tabs = buildPreparationTabs();
-    expect(pickMissing([], tabs)).toHaveLength(5);
+    expect(pickMissing([], tabs)).toHaveLength(8);
     expect(pickMissing(tabs.map((tab) => tab.slug), tabs)).toHaveLength(0);
   });
 });

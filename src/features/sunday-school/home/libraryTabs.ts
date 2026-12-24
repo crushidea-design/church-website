@@ -1,4 +1,4 @@
-import { CLASS_TAB_IDS, WEEKLY_TAB_NAMES } from './weeklyMaterials';
+import { CLASS_TAB_IDS, guideClass, WEEKLY_TAB_NAMES } from './weeklyMaterials';
 import { STUDENT_ACCESSIBLE_TAB_SLUGS } from '../../../lib/nextGenerationAuth';
 import { HEIDELBERG_TOPIC_PREFIX } from '../admin/preparationCatalog';
 import {
@@ -13,6 +13,9 @@ export const PREPARATION_TAB_IDS = [
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
+  'guide_jaram',
+  'guide_seum',
+  'guide_didim',
   'parent_guide',
   'school_events',
 ] as const;
@@ -28,6 +31,9 @@ export const SCHOOL_TAB_ORDER = [
   'workbook_jaram',
   'workbook_seum',
   'workbook_didim',
+  'guide_jaram',
+  'guide_seum',
+  'guide_didim',
   'elementary_guide',
   'family_column',
   'family_worship',
@@ -89,6 +95,8 @@ export function schoolStudentTabIds(groupId?: string): readonly string[] {
 
 // The public library groups existing CMS tabs. Uploads, topics and old links
 // always use the actual tab id, never the synthetic navigation id.
+export const GUIDE_RESOURCE = 'class_guides';
+export const isGuide = (id: string) => id === 'elementary_guide' || !!guideClass(id);
 export const WORKBOOK_RESOURCE = 'class_workbooks';
 const workbookIds = [CLASS_TAB_IDS.jaram, CLASS_TAB_IDS.seum, CLASS_TAB_IDS.didim];
 export const isWorkbook = (id: string) => workbookIds.includes(id);
@@ -101,10 +109,17 @@ export function libraryNavigation<T extends TabLike>(
   const workbooks = available.filter(tab => isWorkbook(tab.id));
   const workbook = workbooks.find(tab => tab.id === requested)
     ?? workbooks.find(tab => tab.id === preferredWorkbook) ?? workbooks[0];
-  const visible = available.filter(tab => !isWorkbook(tab.id) || tab === workbook);
-  const target = requested === WORKBOOK_RESOURCE ? workbook : visible.find(tab => tab.id === requested);
+  const guides = available.filter(tab => isGuide(tab.id));
+  const guide = guides.find(tab => tab.id === requested)
+    ?? guides.find(tab => {
+      const id = guideClass(tab.id);
+      return id && CLASS_TAB_IDS[id] === (preferredWorkbook ?? workbook?.id);
+    }) ?? guides[0];
+  const visible = available.filter(tab => (!isWorkbook(tab.id) || tab === workbook) && (!isGuide(tab.id) || tab === guide));
+  const target = requested === WORKBOOK_RESOURCE ? workbook : requested === GUIDE_RESOURCE ? guide
+    : visible.find(tab => tab.id === requested);
   const unavailable = !!requested && !target && !omittedResources.includes(requested);
-  return { visible, workbooks, activeTab: target ?? visible[0], unavailable };
+  return { visible, workbooks, guides, activeTab: target ?? visible[0], unavailable };
 }
 
 /** Topics usable for chips: department topics, including hidden Heidelberg ones. */

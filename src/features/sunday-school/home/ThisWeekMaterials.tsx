@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
-import type { WeekLinks, WeeklyMaterialGroup } from './weeklyMaterials';
+import { guideClass, type WeekLinks, type WeeklyMaterialGroup } from './weeklyMaterials';
 import type { upcomingSchoolEvents } from './weekHero';
 
 export function UnpublishedBadge() {
@@ -81,7 +81,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
             <ul className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
               {items.map(({ post, name, title, tabId, multiple }) => {
                 const worship = tabId === 'family_worship';
-                const { Icon, color } = materials[tabId] ?? workbook;
+                const { Icon, color } = materials[guideClass(tabId) ? 'elementary_guide' : tabId] ?? workbook;
                 const showTitle = title && (multiple || (title !== sharedTitle && (!worship || !post.isPublished)));
                 return (
                   <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
@@ -91,7 +91,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
                         <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1 sm:flex-initial">
-                        <span className="text-[15px] font-bold tracking-tight">{name}</span>
+                        <span className="break-keep text-[15px] font-bold tracking-tight">{name}</span>
                         {showTitle && <span className="mt-1 block text-sm text-slate-600">{title}</span>}
                       </span>
                       {post.isPublished === false && <UnpublishedBadge />}

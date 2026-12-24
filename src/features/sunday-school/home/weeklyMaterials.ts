@@ -14,6 +14,17 @@ export const CLASS_TAB_IDS = {
   didim: 'workbook_didim',
 } satisfies Record<SchoolClassId, string | undefined>;
 
+export const GUIDE_TAB_IDS = {
+  seed: undefined,
+  jaram: 'guide_jaram',
+  seum: 'guide_seum',
+  didim: 'guide_didim',
+} as const;
+
+export function guideClass(tabId?: string) {
+  return tabId ? CLASS_FILTER_IDS.find(id => GUIDE_TAB_IDS[id] === tabId) : undefined;
+}
+
 export const WEEKLY_TAB_NAMES: Record<string, string> = {
   elementary_script: '수업원고',
   elementary_guide: '공과 가이드',
@@ -22,6 +33,9 @@ export const WEEKLY_TAB_NAMES: Record<string, string> = {
   workbook_jaram: '자람반 공과',
   workbook_seum: '세움반 공과',
   workbook_didim: '디딤반 공과',
+  guide_jaram: '자람반 공과 가이드',
+  guide_seum: '세움반 공과 가이드',
+  guide_didim: '디딤반 공과 가이드',
 };
 
 export function parseClassFilter(value: string | null | undefined): ClassFilter {
@@ -31,7 +45,7 @@ export function parseClassFilter(value: string | null | undefined): ClassFilter 
 /** Tab ids for the "이번 주 자료" section: place the class lesson right after the script. */
 export function getWeeklyTabIds(classFilter: ClassFilter): string[] {
   const classes = classFilter === 'all' ? CLASS_FILTER_IDS : [classFilter];
-  const classTabs = classes.map(id => CLASS_TAB_IDS[id]).filter(id => id !== undefined);
+  const classTabs = classes.flatMap(id => [CLASS_TAB_IDS[id], GUIDE_TAB_IDS[id]]).filter(id => id !== undefined);
   const [script, ...other] = COMMON_WEEKLY_TAB_IDS;
   return [script, ...classTabs, ...other];
 }

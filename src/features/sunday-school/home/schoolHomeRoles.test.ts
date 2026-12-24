@@ -91,7 +91,7 @@ describe('2027 school home by viewer', () => {
     example.commonTitle = '물과 떡과 잔';
     const html = renderHome();
     expect(html.split(example.commonTitle)).toHaveLength(2);
-    for (const tab of ['elementary_script', 'workbook_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+    for (const tab of ['elementary_script', 'workbook_seum', 'guide_seum', 'elementary_guide', 'family_column', 'family_worship']) {
       expect(html.split('/next/post/2027-01-10-' + tab)).toHaveLength(2);
     }
     expect(html).not.toContain('/next/post/2027-01-03-');
@@ -117,7 +117,7 @@ describe('2027 school home by viewer', () => {
     const html = renderHome('?class=seum&resource=class_workbooks');
     const weekly = html.split('id="school-week"')[1].split('</section>')[0];
     expect(weekly).toContain('이번 주 강의자료');
-    for (const tab of ['elementary_script', 'workbook_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+    for (const tab of ['elementary_script', 'workbook_seum', 'guide_seum', 'elementary_guide', 'family_column', 'family_worship']) {
       expect(weekly).toContain('/next/post/2027-01-10-' + tab);
     }
     expect(weekly).not.toContain('/next/post/2027-01-03-');
@@ -154,6 +154,30 @@ describe('2027 school home by viewer', () => {
       expect(library).toContain('/next/post/2027-01-10-workbook_jaram');
       expect(library).not.toContain('/next/post/2027-01-10-workbook_seum');
     }
+  });
+
+  it.each(['교사', '학부모'])('shows only the assigned guide for %s and keeps the common archive', role => {
+    example.role = role;
+    const html = renderHome('?class=all&resource=class_guides');
+    const library = html.split('id="school-library"')[1];
+    expect(library).toContain('/next/post/2027-01-10-guide_seum');
+    expect(library).toContain('공통·지난 가이드');
+    expect(html).not.toMatch(/post[^"]*guide_(didim|jaram)/);
+    expect(renderHome('?resource=guide_didim')).toContain('이 계정에서 열 수 없는 자료입니다');
+    expect(renderHome('?resource=elementary_guide')).toContain('/next/post/2027-01-03-elementary_guide');
+    example.groupId = '';
+    expect(renderHome('?resource=guide_seum')).not.toMatch(/post[^"]*guide_seum/);
+  });
+
+  it('pairs a workbook with its guide in multi-class families and the pastor view', () => {
+    example.sibling = 'didim';
+    const html = renderHome('?class=didim&resource=class_guides');
+    expect(html).toContain('/next/post/2027-01-10-workbook_didim');
+    expect(html.split('/next/post/2027-01-10-guide_didim')).toHaveLength(3);
+    expect(html).not.toContain('/next/post/2027-01-10-guide_seum');
+    example.role = '교역자';
+    const all = renderHome('?class=all');
+    for (const id of ['jaram', 'seum', 'didim']) expect(all).toContain('/next/post/2027-01-10-guide_' + id);
   });
 
   it.each(['parent_guide', 'seed_songs_stories'])('opens the first available tab for retired bookmark %s', resource => {

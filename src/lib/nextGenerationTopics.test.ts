@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   NEXT_GENERATION_UNASSIGNED_TOPIC_ID,
   NextGenerationTopicOption,
+  isNextGenerationWeeklyResource,
+  supportsNextGenerationTopic,
   getDepartmentTopics,
   getNextGenerationTopicLabel,
   getNextGenerationTopicFolderOptions,
@@ -19,6 +21,13 @@ const catalog: NextGenerationTopicOption[] = [
 ];
 
 describe('next generation topic catalog', () => {
+  it.each(['jaram', 'seum', 'didim'])('preserves the Sunday and topic when editing %s resources', id => {
+    for (const tab of ['workbook_' + id, 'guide_' + id]) {
+      expect(isNextGenerationWeeklyResource(tab)).toBe(true);
+      expect(supportsNextGenerationTopic(tab)).toBe(true);
+    }
+  });
+
   it('keeps a department to its own topics plus the shared ones, in order', () => {
     expect(getDepartmentTopics(catalog, 'elementary').map((topic) => topic.id)).toEqual([
       'ten-commandments',

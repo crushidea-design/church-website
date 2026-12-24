@@ -14,7 +14,8 @@ const folder: DriveItem = {
   id: 'school_week_2027', parents: [SCHOOL_FOLDER], trashed: false, mimeType: FOLDER, name: week,
   description: '[하이델베르크 제1주일] 유일한 위로\n제1문',
 };
-const names = ['공통 강해 원고.pdf', '예배를 잇는 가정.pdf', '자람반 공과.pdf', '공과_세움.pdf', '디딤반_공과.pdf'];
+const names = ['공통 강해 원고.pdf', '예배를 잇는 가정.pdf', '자람반 공과.pdf', '공과_세움.pdf', '디딤반_공과.pdf',
+  '자람반 공과 가이드.pdf', '세움반 공과가이드.pdf', '디딤반_공과_가이드.pdf'];
 const file = (name: string, i: number): DriveItem => ({
   name, id: 'school_material_' + i, parents: [folder.id], trashed: false, mimeType: PDF,
 });
@@ -25,13 +26,14 @@ describe('주차별 게시·누락 점검', () => {
     expect(checkTarget('2026-12-25T01:00:00Z')?.week).toBe(opening);
     expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe(week);
     expect(plan(opening).tabs).toEqual(['elementary_script', 'family_column']);
-    expect(plan(week).tabs).toEqual(['elementary_script', 'family_column', 'workbook_jaram', 'workbook_seum', 'workbook_didim']);
+    expect(plan(week).tabs).toEqual(['elementary_script', 'family_column', 'workbook_jaram', 'workbook_seum', 'workbook_didim',
+      'guide_jaram', 'guide_seum', 'guide_didim']);
     expect(plan('2027-02-07').tabs).toEqual([]);
     expect(plan('2027-07-04').tabs).toEqual(['family_column']);
     expect(() => planForSunday(week, DEFAULT_SCHOOL_TERMS)).toThrow('CHECK_FAILED');
-    expect(missingSchoolMaterials(new Set(), names.slice(0, -1), plan(week).tabs, week)).toEqual(['디딤반 공과']);
+    expect(missingSchoolMaterials(new Set(), names.filter((_, i) => i !== 4), plan(week).tabs, week)).toEqual(['디딤반 공과']);
   });
-  it('publishes five regular PDFs and skips retired seed PDFs without generating holds', async () => {
+  it('publishes eight regular PDFs and skips retired seed PDFs without generating holds', async () => {
     const oldFiles = ['씨앗반 찬송·동화.pdf', '씨앗반_동화.pdf', '씨앗반 구연동화.pdf'];
     const published: string[] = [];
     const diagnostic = vi.fn();
@@ -40,13 +42,36 @@ describe('주차별 게시·누락 점검', () => {
       plan: async () => plan(week), topics: async () => topics,
       publish: async c => { published.push(c.tab); return 'published'; }, diagnostic,
     });
-    expect(result).toMatchObject({ published: 5, skipped: 3, held: 0, failed: 0 });
+    expect(result).toMatchObject({ published: 8, skipped: 3, held: 0, failed: 0 });
     expect(published).toEqual(plan(week).tabs);
     expect(diagnostic).not.toHaveBeenCalled();
     for (const name of oldFiles) expect(tabFromName(name, week)).toBeUndefined();
     expect(missingSchoolMaterials(new Set(), names, plan(week).tabs, week)).toEqual([]);
     expect(missingSchoolMaterials(new Set(published), [], plan(week).tabs, week)).toEqual([]);
-    expect(missingSchoolMaterials(new Set(), oldFiles, plan(week).tabs, week)).toHaveLength(5);
+    expect(missingSchoolMaterials(new Set(), oldFiles, plan(week).tabs, week)).toHaveLength(8);
+  });
+
+  it('keeps guides distinct from worksheets, missing, duplicate and out-of-plan materials', async () => {
+    expect(tabFromName('공과가이드.pdf', '2026-12-27')).toBe('elementary_guide');
+    expect(tabFromName('공과 가이드_세움반.pdf'.normalize('NFD'), week)).toBe('guide_seum');
+    expect(tabFromName('자람반 공과 세움반 가이드.pdf', week)).toBeUndefined();
+    expect(tabFromName('디딤반 공과 교사용 가이드.pdf', week)).toBeUndefined();
+    expect(tabFromName('디딤반 공과 가 이 드.pdf', week)).toBeUndefined();
+    expect(tabFromName('씨앗반 공과 가이드.pdf', week)).toBeUndefined();
+    expect(missingSchoolMaterials(new Set(['elementary_guide']), names.slice(0, -1), plan(week).tabs, week))
+      .toEqual(['디딤반 공과 가이드']);
+    const diagnostic = vi.fn();
+    const published: string[] = [];
+    const result = await syncSchoolMaterials({
+      list: async id => id === SCHOOL_FOLDER ? [folder] : [...names, '세움반 공과 가이드.pdf'].map(file),
+      plan: async () => plan(week), topics: async () => topics,
+      publish: async c => { published.push(c.tab); return 'published'; }, diagnostic,
+    });
+    expect(result).toMatchObject({ published: 7, held: 1 });
+    expect(diagnostic).toHaveBeenCalledWith(week, 'MULTIPLE_FILES_FOR_TAB', 'guide_seum');
+    expect(published).toContain('workbook_seum');
+    expect(published).not.toContain('guide_seum');
+    expect(plan(opening).tabs).not.toContain('guide_seum');
   });
 
   it('ignores retired slots in earlier snapshots but keeps real holds', () => {
@@ -63,7 +88,7 @@ describe('주차별 게시·누락 점검', () => {
     expect(() => parseWeek({ ...folder, description: '[개강] 제목\n소개' }, topics, plan(week))).toThrow('UNKNOWN_TOPIC');
     expect(parseWeek({ ...folder, name: opening, description: '[개강] 첫 주\n소개' }, topics, plan(opening)).topicId).toBe('unassigned');
   });
-  it('keeps 2026 assignments, isolates groups and refuses ambiguous, legacy and teacher materials', async () => {
+  it('keeps 2026 assignments, isolates groups and refuses ambiguous and unassigned materials', async () => {
     expect(tabFromName('공과_자람.pdf', '2026-12-27')).toBe('elementary_workbook');
     const candidates: Candidate[] = [];
     const all = [...names, '공과.pdf', '공과가이드.pdf', '공과_디딤_자람.pdf', '세움반 공과.pdf'];
@@ -72,7 +97,7 @@ describe('주차별 게시·누락 점검', () => {
       plan: async () => plan(week), topics: async () => topics,
       publish: async c => { candidates.push(c); return 'published'; }, diagnostic: vi.fn(),
     });
-    expect(result).toMatchObject({ published: 4, held: 4 });
+    expect(result).toMatchObject({ published: 7, held: 4 });
     expect(candidates.map(c => c.tab)).toEqual(plan(week).tabs.filter(id => id !== 'workbook_seum'));
   });
   it('uses Korean civil midnight and reserves Sunday for the manual family path', () => {
@@ -205,7 +230,17 @@ describe('게시 직전 보호', () => {
     expect(upload.mock.calls[1]).toEqual(upload.mock.calls[0]);
     expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(1);
   });
-  it('atomically rechecks the screen switch and does not publish duplicate workbooks on retry', async () => {
+  it('does not convert a guide to a student workbook or accept another class during publication', async () => {
+    const { publisher, rows, candidates } = fixture();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    for (const tab of ['workbook_jaram', 'guide_seum'] as const) {
+      await expect(publisher.publish({ ...candidates[5], tab })).rejects.toThrow('INVALID_CLASS');
+    }
+    expect([...rows.keys()].some(k => k.startsWith('posts/'))).toBe(false);
+  });
+
+  it('atomically rechecks the screen switch and does not publish duplicate workbooks or guides on retry', async () => {
     const { publisher, upload, rows, candidates } = fixture();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
@@ -220,6 +255,6 @@ describe('게시 직전 보호', () => {
         isPublished: true, nextGenerationWeekKey: week, nextGenerationTabSlug: candidate.tab,
       });
     }
-    expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(3);
+    expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(6);
   });
 });

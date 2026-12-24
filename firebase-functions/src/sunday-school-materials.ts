@@ -33,6 +33,10 @@ export function sunday(date: string) {
   return value.getUTCDay() === 0 && value.toISOString().slice(0, 10) === date;
 }
 
+const lessonClasses = new Map<string, 'jaram' | 'seum' | 'didim'>([
+  ['자람', 'jaram'], ['세움', 'seum'], ['디딤', 'didim'],
+]);
+
 function classifyPdf(name: string, week: string): Tab | 'retired' | undefined {
   const normalized = name
     .normalize('NFC')
@@ -45,9 +49,16 @@ function classifyPdf(name: string, week: string): Tab | 'retired' | undefined {
     if (classes.length > 1) return undefined;
     if (classes.length === 1) {
       if (/^씨앗(?:반)?\s*(?:찬송|동화|구연동화)(?:\s|·|$)/.test(words)) return 'retired';
-      if (!/^(?:(?:자람|세움|디딤)(?:반)?\s+공과|공과\s+(?:자람|세움|디딤)(?:반)?)(?=\s|$)/.test(words) || words.includes('가이드'))
-        return undefined;
-      return ({ 자람: 'workbook_jaram', 세움: 'workbook_seum', 디딤: 'workbook_didim' } as Record<string, Tab>)[classes[0][1]];
+      // A misplaced guide label must not turn a guide into a student worksheet.
+      const classId = lessonClasses.get(classes[0][1]);
+      if (!classId) return undefined;
+      if (/가\s*이\s*드/.test(words)) {
+        if (!/^(?:(?:자람|세움|디딤)반?\s+공과\s*가이드|공과\s*가이드\s+(?:자람|세움|디딤)반?)(?=\s|$)/.test(words))
+          return undefined;
+        return `guide_${classId}`;
+      }
+      if (!/^(?:(?:자람|세움|디딤)반?\s+공과|공과\s+(?:자람|세움|디딤)반?)(?=\s|$)/.test(words)) return undefined;
+      return `workbook_${classId}`;
     }
     if (/^공통\s*강해(?:\s*원고)?(?=\s|$)/.test(words)) return 'elementary_script';
   }

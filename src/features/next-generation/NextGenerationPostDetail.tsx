@@ -10,6 +10,7 @@ import {
   useNextGenerationAuth,
 } from '../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
+import { withClassGuideTabs } from '../sunday-school/admin/preparationCatalog';
 import { useNextGenerationCms } from '../../lib/nextGenerationCms';
 import {
   NEXT_GENERATION_PATH,
@@ -33,6 +34,7 @@ import {
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
+import { guideClass } from '../sunday-school/home/weeklyMaterials';
 import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
@@ -112,6 +114,23 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
           }
         }
 
+        // Check bookmarked guides before loading their files. The selected
+        // class in the URL is never a source of membership.
+        const guideFor = guideClass(data.nextGenerationTabSlug || data.subCategory);
+        if (guideFor && !isAdmin && !isPastor) {
+          const assigned = isMember && hasDepartment(member, '교사') && member?.groupIds?.includes(guideFor);
+          const children = !assigned && isMember && hasDepartment(member, '학부모') ? [
+            ...(member?.childIds ?? []).map(uid => doc(db, 'next_generation_members', uid)),
+            ...(member?.proxyChildren ?? []).map(child => doc(db, 'next_generation_children', child.id)),
+          ] : [];
+          const linked = await Promise.allSettled(children.map(ref => getDoc(ref)));
+          if (cancelled) return;
+          if (!assigned && !linked.some(row => row.status === 'fulfilled' && row.value.data()?.groupId === guideFor)) {
+            navigate(NEXT_GENERATION_PATH + '/school', { replace: true });
+            return;
+          }
+        }
+
         setPost(data);
         setLoading(false);
         setContentLoading(!!data.isLongContent);
@@ -169,7 +188,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
 
     void fetchPost();
     return () => { cancelled = true; };
-  }, [id, navigate, isRestricted, assignedClass, isAdmin, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
+  }, [id, navigate, isRestricted, assignedClass, isAdmin, isPastor, isMember, member, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
 
   if (loading || authLoading || memberLoading || schoolFlag.loading || (post && post.id !== id)) {
     return (
@@ -181,7 +200,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
 
   if (!post || (post.isPublished !== true && !isAdmin)) return <p role="alert" className="p-8 text-center">{detailError}</p>;
 
-  const mergedTabs: ResourceTabItem[] = (cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
+  const mergedTabs: ResourceTabItem[] = withClassGuideTabs(cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
     id: tab.slug || tab.id,
     slug: tab.slug || tab.id,
     name: tab.name,
