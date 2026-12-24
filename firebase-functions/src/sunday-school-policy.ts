@@ -30,7 +30,9 @@ export function planForSunday(date: string, terms: SchoolTerm[], entry?: Curricu
     throw new MaterialHold('CHECK_FAILED');
   switch (entry.kind) {
     case 'holiday': case 'retreat': return { tabs: [], topicId, label: '' };
-    case 'opening': return { tabs: common, topicId, label: '개강' };
+    case 'opening':
+      // Only the January 2027 opening includes all three class lessons.
+      return { tabs: date === '2027-01-03' ? lessons : common, topicId, label: '개강' };
     case 'review': return { tabs: common, topicId, label: '복습' };
     case 'closing': return { tabs: common, topicId, label: '종강' };
     case 'class': case 'special': {
