@@ -12,7 +12,7 @@ import { FAMILY_CHECK, type FamilyIssue, REVIEW_FOLDER } from './family-worship-
 import { applySyncConfiguration, runtimeAccount } from './mccheyne-sync.js';
 import { directChild, FOLDER, PDF, SCHOOL_FOLDER, SCHOOL_CHECK, type SchoolIssue } from './sunday-school-materials.js';
 import { schoolDrive } from './sunday-school-publisher.js';
-import { hasPublishedMaterial, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials, type MaterialTarget as Target, type Notice } from './weekly-material-check.js';
+import { finalNotices, hasPublishedMaterial, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials, type MaterialTarget as Target, type Notice } from './weekly-material-check.js';
 
 const dayMs = 86400000;
 
@@ -142,7 +142,7 @@ export const weeklyMaterialMissingAlert = onSchedule({
     const family = (await db.doc(FAMILY_CHECK).get()).data() as { checkedAt: string; issues: FamilyIssue[] } | undefined;
     const checks = materialChecks(event.scheduleTime, snapshot, family);
     if (new Set(checks.map(({ target }) => target.week)).size === 1) weekKey = checks[0].target.week;
-    for (const { target, regular, issues } of checks) {
+    for (const { target, regular, issues, final } of checks) {
       try {
         const { kind, week } = target;
         let expected: readonly Tab[] = LEGACY_TABS;
@@ -155,7 +155,8 @@ export const weeklyMaterialMissingAlert = onSchedule({
         const verifyPublished = week >= FIRST_SCHOOL_WEEK && week < koreaDay(new Date(event.scheduleTime));
         const posted = week ? await publishedTabs(db, target) : new Set<string>();
         const items = regular && !(kind === 'family' && issues.length) ? await missing(target, posted, expected, verifyPublished) : [];
-        const notices = materialNotices(target, items, issues, posted, expected, verifyPublished);
+        const found = materialNotices(target, items, issues, posted, expected, verifyPublished);
+        const notices = final ? finalNotices(found) : found;
         if (notices.length) {
           pending += notices.length;
           reason ??= items.length ? (verifyPublished ? 'PUBLICATION_UNCONFIRMED' : 'MISSING_MATERIAL') : issues[0]?.code;

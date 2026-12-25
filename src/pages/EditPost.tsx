@@ -8,14 +8,12 @@ import { useStore } from '../store/useStore';
 import { ArrowLeft, Loader2, FileText, X, Plus } from 'lucide-react';
 import { generateSortOrder } from '../lib/sortUtils';
 import { prepareMccheyneManualChange } from '../lib/mccheyneManualChange';
-import {
-  getDepartmentTopics,
-  isNextGenerationWeeklyResource,
-  NEXT_GENERATION_UNASSIGNED_TOPIC_ID,
-  reconcileNextGenerationTopicId,
-  resolveNextGenerationDepartmentSlug,
-  supportsNextGenerationTopic,
-} from '../lib/nextGenerationTopics';
+import { getDepartmentTopics, NEXT_GENERATION_UNASSIGNED_TOPIC_ID } from '../lib/nextGenerationTopics';
+import { materialFields, materialWeekError, type MaterialSource } from '../features/next-generation/materialEdit';
+import { MaterialEditError, saveMaterialEdit } from '../features/next-generation/saveMaterialEdit';
+import { getAdminDepartmentTopics, uploadTopicOptions } from '../features/sunday-school/admin/uploadHelpers';
+import { schoolDay } from '../features/sunday-school/home/useSchoolDay';
+import { normalizeHymnUrl } from '../../firebase-functions/src/hymn-url';
 import { useNextGenerationTopicCatalog } from '../lib/nextGenerationCms';
 import {
   formatFileSize,
@@ -24,7 +22,6 @@ import {
   getPostAttachments,
   MATERIAL_FILE_ACCEPT,
   MaterialAttachment,
-  serializeMaterialAttachments,
   uploadMaterialFiles,
   validateMaterialFiles,
 } from '../lib/attachments';
@@ -73,11 +70,13 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [type, setType] = useState('');
   const [wasTodayWord, setWasTodayWord] = useState(false);
-  const isNextGeneration = nextGenerationMode || type === 'next_generation';
+  const isNextGeneration = type === 'next_generation';
   const [dateKey, setDateKey] = useState('');
   const [subCategory, setSubCategory] = useState('general');
-  const [nextGenerationTopicId, setNextGenerationTopicId] = useState('');
-  const [nextGenerationDepartmentSlug, setNextGenerationDepartmentSlug] = useState('');
+  const [material, setMaterial] = useState<{ id: string; source: MaterialSource; oldChunkIds: string[] } | null>(null);
+  const [filesChanged, setFilesChanged] = useState(false);
+  const [chosenTopic, setChosenTopic] = useState<string | null>(null);
+  const [loadProblem, setLoadProblem] = useState('');
   const [nextGenerationWeekKey, setNextGenerationWeekKey] = useState('');
   const [sermonCategoryId, setSermonCategoryId] = useState('');
   const [sermonCategories, setSermonCategories] = useState<SermonCategory[]>([]);
@@ -95,40 +94,44 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
   const [submitting, setSubmitting] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
-
-  const { topics: cmsTopics, tabs: cmsTabs, loading: topicCatalogLoading } = useNextGenerationTopicCatalog();
-  const effectiveDepartmentSlug = useMemo(
-    () => resolveNextGenerationDepartmentSlug(nextGenerationDepartmentSlug, subCategory, cmsTabs),
-    [cmsTabs, nextGenerationDepartmentSlug, subCategory]
-  );
-  const departmentTopics = useMemo(
-    () => getDepartmentTopics(cmsTopics, effectiveDepartmentSlug),
-    [cmsTopics, effectiveDepartmentSlug]
-  );
-
-  // The topic catalog is loaded asynchronously, so the stored topic is checked
-  // against it (and inferred from the text when missing) once it arrives.
+  const errorRef = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!isNextGeneration || loading) return;
+    if (isNextGeneration && error) errorRef.current?.focus();
+  }, [error, isNextGeneration]);
 
-    setNextGenerationTopicId((current) => reconcileNextGenerationTopicId(
-      current,
-      { title, content },
-      departmentTopics,
-      topicCatalogLoading
-    ));
-  }, [content, departmentTopics, isNextGeneration, loading, title, topicCatalogLoading]);
+  const { topics: cmsTopics, tabs: cmsTabs } = useNextGenerationTopicCatalog();
+  const fields = materialFields(material?.source ?? {}, cmsTabs);
+  const nextGenerationTopicId = chosenTopic ?? material?.source.nextGenerationTopicId ?? '';
+  const departmentTopics = useMemo(() => {
+    const topics = role === 'admin' && fields.school
+      ? getAdminDepartmentTopics(cmsTopics, fields.department)
+      : getDepartmentTopics(cmsTopics, fields.department);
+    return uploadTopicOptions(topics, fields.department, nextGenerationWeekKey);
+  }, [role, cmsTopics, fields.school, fields.department, nextGenerationWeekKey]);
+  const familyGuide = fields.family && nextGenerationWeekKey >= '2027-01-03';
+  const weekError = material && materialWeekError(fields, material.source, nextGenerationWeekKey, schoolDay().today);
+  const validVideo = familyGuide ? normalizeHymnUrl(youtubeUrl) : getYouTubeVideoId(youtubeUrl);
 
   useEffect(() => {
+    let cancelled = false;
     const fetchPost = async () => {
       if (!id) return;
+      setLoading(true);
+      setLoadProblem('');
       try {
         const docRef = doc(db, 'posts', id);
         const docSnap = await getDoc(docRef);
-        
+
+        if (cancelled) return;
         if (docSnap.exists()) {
           const data = docSnap.data();
-          let fullContent = data.content;
+          const next = data.category === 'next_generation';
+          if (nextGenerationMode && !next) {
+            setLoadProblem('다음세대 자료가 아닙니다. 원래 게시판에서 수정해 주세요.');
+            return;
+          }
+          let fullContent = data.content ?? '';
+          let oldChunkIds: string[] = [];
 
           // Handle long content reassembly for editing
           if (data.isLongContent) {
@@ -140,11 +143,25 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
                 orderBy('index', 'asc')
               );
               const chunksSnap = await getDocs(chunksQuery);
+              if (cancelled) return;
+              if (next && (chunksSnap.empty || chunksSnap.docs.some((part, index) => part.data().index !== index))) {
+                setLoadProblem('본문을 모두 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+                return;
+              }
+              oldChunkIds = chunksSnap.docs.map(chunk => chunk.id);
               if (!chunksSnap.empty) {
                 fullContent = chunksSnap.docs.map(doc => doc.data().content).join('');
-                console.info('Long content reassembled for editing.');
+                if (next && data.fullContentLength != null && fullContent.length !== data.fullContentLength) {
+                  setLoadProblem('원문과 불러온 본문 길이가 다릅니다. 원문을 확인해 주세요.');
+                  return;
+                }
               }
             } catch (e) {
+              if (cancelled) return;
+              if (next) {
+                setLoadProblem('긴 본문을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+                return;
+              }
               console.error('Error reassembling long content for editing:', e);
             }
           }
@@ -156,34 +173,40 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
           setWasTodayWord(data.category === 'today_word');
           setDateKey(data.dateKey || getLocalDateKey(getDateFromFirestoreValue(data.createdAt) || new Date()));
           setSubCategory(data.subCategory || 'general');
-          // Keep the stored topic as-is here; it is validated against the CMS
-          // topic catalog once that catalog has loaded (see effect below).
-          setNextGenerationTopicId(data.nextGenerationTopicId || '');
-          setNextGenerationDepartmentSlug(data.nextGenerationDepartmentSlug || '');
+          setMaterial(next ? { id, source: data, oldChunkIds } : null);
+          setChosenTopic(null);
+          setMaterialFiles([]);
+          setFilesChanged(next && !!(data.pdfUrl || data.pdfBase64 || data.attachments?.length));
           setNextGenerationWeekKey(data.nextGenerationWeekKey || '');
           setSermonCategoryId(data.sermonCategoryId || '');
           setResearchCategoryId(data.researchCategoryId || '');
-          // For next_generation posts, download URLs are stored in a restricted
-          // subcollection. Try loading from there first (accessible only to
-          // approved members/pastor); fall back to legacy inline fields for
-          // old posts.
+          // File metadata follows the post's visibility. Older posts may still
+          // have inline attachments instead of a separate file document.
           let effectiveData: any = data;
           if (data.category === 'next_generation') {
             try {
               const fileSnap = await getDoc(doc(db, 'next_generation_post_files', id));
+              if (cancelled) return;
               if (fileSnap.exists()) {
                 const fileData = fileSnap.data();
                 effectiveData = { ...data, ...fileData };
               }
-            } catch (e) {
-              // rule-blocked or not found — keep inline fallback
+            } catch {
+              if (!cancelled) setLoadProblem('첨부 정보를 읽을 수 없습니다. 새로고침 후 다시 시도해 주세요.');
+              return;
             }
           }
           setExistingPdfUrl(effectiveData.pdfUrl || '');
           setExistingPdfName(effectiveData.pdfName || '');
           setExistingPdfBase64(effectiveData.pdfBase64 || '');
           setExistingPdfChunkCount(effectiveData.pdfChunkCount || 0);
-          setExistingAttachments(getPostAttachments(effectiveData));
+          const attachments = getPostAttachments(effectiveData);
+          if (next && (data.attachmentCount > attachments.length ||
+            (effectiveData.pdfBase64 && !attachments.length))) {
+            setLoadProblem('첨부 목록을 모두 불러오지 못했습니다. 파일을 확인해 주세요.');
+            return;
+          }
+          setExistingAttachments(attachments);
           
           // Check permission: only author or admin can edit
           if (!authLoading && user) {
@@ -197,17 +220,18 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
           navigate(-1);
         }
       } catch (error) {
+        if (cancelled) return;
+        setLoadProblem('게시글을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.');
         console.error('Error fetching post:', error);
         handleFirestoreError(error, OperationType.GET, `posts/${id}`);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    if (!authLoading) {
-      fetchPost();
-    }
-  }, [id, user, role, authLoading, navigate]);
+    if (!authLoading) void fetchPost();
+    return () => { cancelled = true; };
+  }, [id, user, role, authLoading, navigate, nextGenerationMode]);
 
   useEffect(() => {
     if (type === 'sermon') {
@@ -279,6 +303,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
   };
 
   const removeExistingAttachment = (indexToRemove: number) => {
+    setFilesChanged(true);
     setExistingAttachments((currentAttachments) => (
       currentAttachments.filter((_, index) => index !== indexToRemove)
     ));
@@ -290,49 +315,61 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id || !title.trim() || !content.trim()) return;
+    if (!id || !title.trim() || !content.trim() || submitting || loadProblem) return;
 
     setError(null);
     setSubmitting(true);
     setUploadProgress(0);
 
     try {
+      if (isNextGeneration) {
+        if (!material || material.id !== id) return;
+        if (weekError) throw new MaterialEditError(weekError);
+        if (familyGuide && material.source.isPublished) {
+          if (!validVideo || (!getFirstPdfAttachment(existingAttachments) && !materialFiles.some(file => /\.pdf$/i.test(file.name)))) {
+            throw new MaterialEditError('공개된 가정예배지에는 예배지 PDF와 찬송 유튜브 링크가 필요합니다.');
+          }
+          if (material.source.nextGenerationWeekKey !== nextGenerationWeekKey &&
+            !window.confirm(nextGenerationWeekKey + ' 말씀 선포와 예배지 검수를 마치셨나요? 공개 주일을 변경합니다.')) return;
+        }
+        const uploaded = materialFiles.length ? await uploadMaterialFiles(storage, materialFiles, setUploadProgress) : [];
+        await saveMaterialEdit({
+          ...material, fields, admin: role === 'admin', week: nextGenerationWeekKey, chosenTopic,
+          title, content, youtubeUrl, attachments: [...existingAttachments, ...uploaded],
+          filesChanged: filesChanged || uploaded.length > 0,
+        });
+        useStore.getState().invalidateCache('home');
+        localStorage.removeItem('home_latest_posts_cache');
+        navigate('/next/post/' + id);
+        return;
+      }
+
       let pdfUrl = existingPdfUrl;
       let pdfName = existingPdfName;
-      let nextGenerationAttachments = existingAttachments;
+      if (removeExistingPdf) {
+        pdfUrl = '';
+        pdfName = '';
+      }
 
-      if (isNextGeneration) {
-        const uploadedAttachments = await uploadMaterialFiles(storage, materialFiles, setUploadProgress);
-        nextGenerationAttachments = [...existingAttachments, ...uploadedAttachments];
-        const firstPdfAttachment = getFirstPdfAttachment(nextGenerationAttachments);
-        pdfUrl = firstPdfAttachment?.url || '';
-        pdfName = firstPdfAttachment?.name || '';
-      } else {
-        if (removeExistingPdf) {
-          pdfUrl = '';
-          pdfName = '';
+      if (pdfFile) {
+        console.info('--- PDF PROCESSING (UPDATE) ---');
+        console.info('File:', { name: pdfFile.name, size: pdfFile.size });
+
+        if (pdfFile.size > 2 * 1024 * 1024) {
+          throw new Error('파일 크기는 2MB를 초과할 수 없습니다.');
         }
 
-        if (pdfFile) {
-          console.info('--- PDF PROCESSING (UPDATE) ---');
-          console.info('File:', { name: pdfFile.name, size: pdfFile.size });
+        console.info('Uploading PDF to Storage...');
+        setUploadProgress(20);
 
-          if (pdfFile.size > 2 * 1024 * 1024) {
-            throw new Error('파일 크기는 2MB를 초과할 수 없습니다.');
-          }
+        const fileRef = ref(storage, `pdfs/${Date.now()}_${pdfFile.name}`);
+        await uploadBytes(fileRef, pdfFile, { customMetadata: { ownerUid: user.uid } });
+        setUploadProgress(60);
 
-          console.info('Uploading PDF to Storage...');
-          setUploadProgress(20);
-          
-          const fileRef = ref(storage, `pdfs/${Date.now()}_${pdfFile.name}`);
-          await uploadBytes(fileRef, pdfFile, { customMetadata: { ownerUid: user.uid } });
-          setUploadProgress(60);
-          
-          pdfUrl = await getDownloadURL(fileRef);
-          pdfName = pdfFile.name;
-          setUploadProgress(80);
-          console.info('PDF upload complete. URL:', pdfUrl);
-        }
+        pdfUrl = await getDownloadURL(fileRef);
+        pdfName = pdfFile.name;
+        setUploadProgress(80);
+        console.info('PDF upload complete.');
       }
 
       const postRef = doc(db, 'posts', id);
@@ -359,50 +396,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         updateData.fullContentLength = deleteField();
       }
 
-      // Handle attachment fields explicitly to ensure they are cleared if needed
-      if (isNextGeneration) {
-        updateData.subCategory = subCategory;
-        updateData.nextGenerationTabSlug = subCategory;
-        if (effectiveDepartmentSlug) {
-          updateData.nextGenerationDepartmentSlug = effectiveDepartmentSlug;
-        }
-
-        if (youtubeUrl.trim()) {
-          updateData.youtubeUrl = youtubeUrl.trim();
-          updateData.videoUrl = deleteField();
-        } else {
-          updateData.youtubeUrl = deleteField();
-          updateData.videoUrl = deleteField();
-        }
-
-        // Security (Option B): download URLs must not live in the public post doc.
-        // Always strip them from `posts/{id}` and route them to the restricted
-        // subcollection `next_generation_post_files/{id}` which only approved
-        // members and pastor can read.
-        updateData.pdfBase64 = deleteField();
-        updateData.pdfUrl = deleteField();
-        updateData.pdfName = deleteField();
-        updateData.attachments = deleteField();
-        updateData.pdfChunkCount = deleteField();
-
-        if (nextGenerationAttachments.length > 0) {
-          updateData.attachmentCount = nextGenerationAttachments.length;
-        } else {
-          updateData.attachmentCount = deleteField();
-        }
-
-        if (supportsNextGenerationTopic(subCategory)) {
-          updateData.nextGenerationTopicId = nextGenerationTopicId || NEXT_GENERATION_UNASSIGNED_TOPIC_ID;
-        } else {
-          updateData.nextGenerationTopicId = deleteField();
-        }
-
-        if (isNextGenerationWeeklyResource(subCategory) && nextGenerationWeekKey) {
-          updateData.nextGenerationWeekKey = nextGenerationWeekKey;
-        } else {
-          updateData.nextGenerationWeekKey = deleteField();
-        }
-      } else if (pdfFile) {
+      if (pdfFile) {
         updateData.pdfName = pdfName;
         updateData.pdfUrl = pdfUrl;
         updateData.pdfBase64 = deleteField();
@@ -442,45 +436,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         await Promise.race([updatePromise, timeoutPromise]);
       };
 
-      try {
-        await runUpdate(updateData);
-      } catch (updateError: any) {
-        const shouldRetryWithoutTopic =
-          updateError?.code === 'permission-denied' && 'nextGenerationTopicId' in updateData;
-
-        if (!shouldRetryWithoutTopic) {
-          throw updateError;
-        }
-
-        const fallbackUpdateData = { ...updateData };
-        delete fallbackUpdateData.nextGenerationTopicId;
-        await runUpdate(fallbackUpdateData);
-      }
-      console.info('Post updated successfully');
-
-      // Persist restricted download metadata to the member-only subcollection.
-      if (isNextGeneration) {
-        const fileDocRef = doc(db, 'next_generation_post_files', id);
-        if (nextGenerationAttachments.length > 0) {
-          const fileData: any = {
-            postId: id,
-            updatedAt: serverTimestamp(),
-            pdfBase64: serializeMaterialAttachments(nextGenerationAttachments),
-          };
-          if (pdfUrl) {
-            fileData.pdfUrl = pdfUrl;
-            fileData.pdfName = pdfName;
-          }
-          await setDoc(fileDocRef, fileData);
-        } else {
-          // No attachments: remove any previously stored file doc
-          try {
-            await deleteDoc(fileDocRef);
-          } catch (e) {
-            // Ignore if it didn't exist
-          }
-        }
-      }
+      await runUpdate(updateData);
 
       // Handle long content chunks update
       if (isLongContent) {
@@ -495,7 +451,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         for (let i = 0; i < content.length; i += FULL_CHUNK_SIZE) {
           chunks.push(content.substring(i, i + FULL_CHUNK_SIZE));
         }
-        
+
         for (let i = 0; i < chunks.length; i++) {
           await setDoc(doc(db, 'post_contents', `${id}_${i}`), {
             postId: id,
@@ -544,7 +500,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         console.error('Error updating latest posts summary on edit:', summaryErr);
       }
 
-      if (!isNextGeneration && (pdfFile || removeExistingPdf)) {
+      if (pdfFile || removeExistingPdf) {
         const oldChunksQuery = query(collection(db, 'post_pdfs'), where('postId', '==', id));
         const oldChunksSnap = await getDocs(oldChunksQuery);
         await Promise.all(oldChunksSnap.docs.map(d => deleteDoc(d.ref)));
@@ -558,8 +514,12 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
       invalidateCache('home');
       localStorage.removeItem('home_latest_posts_cache');
 
-      navigate(isNextGeneration ? `/next/post/${id}` : `/post/${id}`);
+      navigate(`/post/${id}`);
     } catch (err: any) {
+      if (err instanceof MaterialEditError) {
+        setError(err.message);
+        return;
+      }
       console.error('Error updating post:', err);
       const errorMessage = err.message || '게시글 수정 중 오류가 발생했습니다.';
       setError(errorMessage);
@@ -587,6 +547,13 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         </div>
       </div>
     );
+  }
+
+  if (loadProblem) {
+    return <div className="mx-auto max-w-xl p-8">
+      <p role="alert" className="text-red-700">{loadProblem}</p>
+      <button type="button" className="mt-4 min-h-11 font-bold underline" onClick={() => navigate(-1)}>돌아가기</button>
+    </div>;
   }
 
   const getTitle = () => {
@@ -633,7 +600,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
 
           <form id="edit-post-form" onSubmit={handleSubmit} className="space-y-6">
             {error && (
-              <div className="p-4 bg-red-50 border border-red-200 text-red-600 rounded-md text-sm">
+              <div ref={errorRef} tabIndex={-1} role="alert" className="scroll-mt-28 p-4 bg-red-50 border border-red-200 text-red-700 rounded-md text-sm">
                 {error}
               </div>
             )}
@@ -704,18 +671,21 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
             {isNextGeneration && (
               <div>
                 <label htmlFor="nextGenerationYoutubeUrl" className="block text-sm font-medium text-wood-700 mb-2">
-                  유튜브 링크
+                  {familyGuide ? '찬송 유튜브 링크' : '유튜브 링크'}
                 </label>
                 <input
                   id="nextGenerationYoutubeUrl"
                   type="url"
                   value={youtubeUrl}
-                  onChange={(e) => setYoutubeUrl(e.target.value)}
+                  onChange={(e) => { setYoutubeUrl(e.target.value); setError(null); }}
                   className="block w-full rounded-md border-wood-300 shadow-sm focus:border-wood-500 focus:ring-wood-500 sm:text-sm p-3 bg-wood-50"
                   placeholder="https://www.youtube.com/watch?v=..."
                   maxLength={500}
                 />
-                {youtubeUrl && !getYouTubeVideoId(youtubeUrl) && (
+                {familyGuide && (
+                  <p className="mt-2 text-sm text-wood-600">가정예배지를 공개하려면 예배지 PDF와 찬송 링크가 모두 필요합니다.</p>
+                )}
+                {youtubeUrl && !validVideo && (
                   <p className="mt-2 text-xs text-red-600">유효한 유튜브 링크를 입력하세요.</p>
                 )}
               </div>
@@ -768,7 +738,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
                             htmlFor="file-upload"
                             className="relative cursor-pointer rounded-md font-medium text-wood-900 hover:text-wood-700 focus-within:outline-none"
                           >
-                            <span>PDF/PPT 파일 업로드</span>
+                            <span>PDF·PPT·이미지 추가</span>
                             <input
                               id="file-upload"
                               name="file-upload"
@@ -796,7 +766,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
                                   <span className="mr-2 rounded-md bg-wood-100 px-2 py-1 text-xs font-bold">
                                     {getMaterialAttachmentLabel(attachment)}
                                   </span>
-                                  {attachment.name}
+                                  <span className="break-all">{attachment.name}</span>
                                   {attachment.size && (
                                     <span className="ml-2 text-xs text-wood-500">{formatFileSize(attachment.size)}</span>
                                   )}
@@ -820,7 +790,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
                               <span className="flex items-center gap-3 text-sm font-medium text-wood-900">
                                 <FileText className="h-5 w-5 shrink-0 text-wood-600" />
                                 <span>
-                                  {file.name}
+                                  <span className="break-all">{file.name}</span>
                                   <span className="ml-2 text-xs text-wood-500">{formatFileSize(file.size)}</span>
                                 </span>
                               </span>
@@ -902,22 +872,29 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
               </div>
             )}
 
-            {isNextGeneration && isNextGenerationWeeklyResource(subCategory) && (
+            {isNextGeneration && fields.weekly && (
               <div>
                 <label htmlFor="nextGenerationWeekKey" className="block text-sm font-medium text-wood-700 mb-2">
-                  해당 주일
+                  {fields.family ? '말씀이 선포된 주일' : '해당 주일'}
                 </label>
                 <input
                   type="date"
                   id="nextGenerationWeekKey"
                   value={nextGenerationWeekKey}
-                  onChange={(e) => setNextGenerationWeekKey(e.target.value)}
+                  aria-describedby="week-help"
+                  aria-invalid={!!weekError}
+                  onChange={(e) => { setNextGenerationWeekKey(e.target.value); setError(null); }}
                   className="block w-full rounded-md border-wood-300 shadow-sm focus:border-wood-500 focus:ring-wood-500 sm:text-sm p-3 bg-wood-50"
                 />
+                <p id="week-help" className={'mt-2 text-sm ' + (weekError ? 'text-red-700' : 'text-wood-600')}>
+                  {weekError || (fields.family
+                    ? '평일에 수정해도 말씀을 선포한 주일을 유지하세요.'
+                    : '날짜를 변경하면 해당 주차의 자료 목록이 바뀝니다.')}
+                </p>
               </div>
             )}
 
-            {isNextGeneration && supportsNextGenerationTopic(subCategory) && (
+            {isNextGeneration && fields.topic && (
               <div>
                 <label htmlFor="nextGenerationTopicId" className="block text-sm font-medium text-wood-700 mb-2">
                   주제 폴더
@@ -925,16 +902,17 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
                 <select
                   id="nextGenerationTopicId"
                   value={nextGenerationTopicId}
-                  onChange={(e) => setNextGenerationTopicId(e.target.value)}
+                  onChange={(e) => setChosenTopic(e.target.value)}
                   className="block w-full rounded-md border-wood-300 shadow-sm focus:border-wood-500 focus:ring-wood-500 sm:text-sm p-3 bg-wood-50"
                 >
-                  {departmentTopics.length === 0 ? (
-                    <option value={NEXT_GENERATION_UNASSIGNED_TOPIC_ID}>기타 (등록된 주제 없음)</option>
-                  ) : (
-                    departmentTopics.map((topic) => (
-                      <option key={topic.id} value={topic.id}>{topic.name}</option>
-                    ))
+                  {!departmentTopics.some(topic => topic.id === nextGenerationTopicId) && (
+                    <option value={nextGenerationTopicId}>{nextGenerationTopicId ? '기존 주제 유지' : '기존 분류 유지'}</option>
                   )}
+                  {nextGenerationTopicId !== NEXT_GENERATION_UNASSIGNED_TOPIC_ID &&
+                    !departmentTopics.some(topic => topic.id === NEXT_GENERATION_UNASSIGNED_TOPIC_ID) && (
+                      <option value={NEXT_GENERATION_UNASSIGNED_TOPIC_ID}>기타</option>
+                    )}
+                  {departmentTopics.map(topic => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
                 </select>
               </div>
             )}

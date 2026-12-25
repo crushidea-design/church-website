@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkTarget, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
+import { checkTarget, finalNotices, inspectNoticeReceipts, materialChecks, materialNotices, missingFamilyMaterials, missingSchoolMaterials } from '../firebase-functions/src/weekly-material-check';
 
 describe('pastor weekly material checks', () => {
   it('reports the exact family hold instead of repeating a generic Monday reminder', () => {
@@ -72,6 +72,20 @@ describe('pastor weekly material checks', () => {
     expect(checkTarget('2026-12-06T16:00:00Z')).toEqual({ kind: 'family', week: '2026-12-06' });
     expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe('2027-01-10');
     expect(checkTarget('2026-12-05T01:00:00Z')).toBeNull();
+  });
+  it('looks at the coming Sunday again on Friday with separate receipts from the first look', () => {
+    const time = '2027-01-01T01:00:00Z';
+    const hold = { week: '2027-01-03', code: 'APPROVAL_EVIDENCE_REQUIRED', tab: 'workbook_jaram' as const };
+    const checks = materialChecks(time, { checkedAt: time, issues: [hold] });
+    expect(checks.map(c => [c.target.week, c.final])).toEqual([['2027-01-10', undefined], ['2027-01-03', true]]);
+    expect(checks[1].issues).toEqual([hold]);
+    const first = materialNotices(checks[1].target, ['강의원고'], checks[1].issues, new Set());
+    const last = finalNotices(first);
+    expect(last.map(n => n.id)).toEqual(['final-school-2027-01-03', 'final-hold-2027-01-03-workbook_jaram-APPROVAL_EVIDENCE_REQUIRED']);
+    expect(last[0].message).toContain('강의원고');
+    // The first 2027 Sunday is not looked at twice before its own check exists.
+    expect(materialChecks('2026-12-25T01:00:00Z').map(c => c.target.week)).toEqual(['2027-01-03']);
+    expect(materialChecks('2027-01-04T01:00:00Z').some(c => c.final)).toBe(false);
   });
   it('combines posted and newly uploaded school materials once per tab', () => {
     expect(missingSchoolMaterials(new Set(['elementary_script', 'family_column']), ['공과_1.pdf', '공과_2.pdf'])).toEqual(['공과 가이드']);

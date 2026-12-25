@@ -24,7 +24,7 @@ export function PublishModeOptions({
       <div className="mt-3 flex flex-wrap gap-4">
         {([
           ['public', '바로 공개'],
-          ['private', '비공개로 준비 (개강 때 공개)'],
+          ['private', '비공개로 준비 (검수 후 직접 공개)'],
         ] as const).map(([mode, label]) => (
           <label key={mode} className="flex items-center gap-2 text-sm font-bold text-slate-800">
             <input

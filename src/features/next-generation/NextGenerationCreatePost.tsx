@@ -4,6 +4,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { publishUploadedMaterial } from '../sunday-school/api';
 import { ArrowLeft, FileText, Loader2, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, storage } from '../../lib/firebase';
 import { useAuth } from '../../lib/auth';
@@ -34,7 +35,7 @@ import {
 import { generateSortOrder } from '../../lib/sortUtils';
 import {
   ResourceTabItem,
-  allResourceTabs,
+  mergeTabsWithRequiredDefaults,
   iconMap,
   isElementaryWeeklyResource,
   supportsNextGenerationYoutubeUrl,
@@ -42,7 +43,18 @@ import {
 } from './sharedConstants';
 import { PublishModeOptions, SchoolWeekHint } from '../sunday-school/admin/UploadPreparationPanels';
 import type { PublishMode } from '../sunday-school/admin/UploadPreparationPanels';
-import { getAdminDepartmentTopics } from '../sunday-school/admin/uploadHelpers';
+import { getAdminDepartmentTopics, uploadTopicOptions } from '../sunday-school/admin/uploadHelpers';
+
+import { useSundaySchool2027Flag } from '../sunday-school/flags';
+import { useSchoolDay } from '../sunday-school/home/useSchoolDay';
+import {
+  existingMaterialMessage,
+  existingWeeklyMaterials,
+  familyWorshipReady,
+  isWeeklySchoolTab,
+} from '../sunday-school/familyWorshipReview';
+import { normalizeHymnUrl } from '../../../firebase-functions/src/hymn-url';
+import { isSunday, schoolUploadHold } from '../sunday-school/uploadPolicy';
 
 const NEXT_GENERATION_CATEGORY = 'next_generation';
 
@@ -54,7 +66,7 @@ export default function NextGenerationCreatePost() {
   const [searchParams] = useSearchParams();
   const mergedTabs: ResourceTabItem[] = useMemo(
     () =>
-      withClassGuideTabs(cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
+      withClassGuideTabs(mergeTabsWithRequiredDefaults(cmsTabs)).map((tab: any) => ({
         id: tab.slug || tab.id,
         slug: tab.slug || tab.id,
         name: tab.name,
@@ -87,7 +99,13 @@ export default function NextGenerationCreatePost() {
     isWeeklyCreate ? (weeklyTabsInDepartment[0]?.id || activeTab.id) : activeTab.id
   );
   const [selectedTopicId, setSelectedTopicId] = useState(requestedTopic || NEXT_GENERATION_UNASSIGNED_TOPIC_ID);
-  const [weekKey, setWeekKey] = useState(getCurrentSundayKey());
+  const flag = useSundaySchool2027Flag();
+  const { today, sunday } = useSchoolDay();
+  const [weekKey, setWeekKey] = useState(() => {
+    const requested = searchParams.get('week');
+    if (isSunday(requested) && activeTab.departmentSlug === 'elementary') return requested;
+    return searchParams.get('resource') === 'family_worship' && sunday >= '2027-01-03' ? sunday : getCurrentSundayKey();
+  });
   const [publishMode, setPublishMode] = useState<PublishMode>('public');
   const [topicTouched, setTopicTouched] = useState(false);
   const backPath = requestedTopic
@@ -105,9 +123,12 @@ export default function NextGenerationCreatePost() {
   const [successPostId, setSuccessPostId] = useState<string | null>(null);
   const [successPostCount, setSuccessPostCount] = useState(0);
   const selectedTab = mergedTabs.find((tab) => tab.id === selectedResourceId);
-  const usesWeekKey = isWeeklyCreate || !!selectedTab?.useWeekKey;
-  const usesTopic = !!selectedTab?.useTopic;
   const topicDepartmentSlug = selectedTab?.departmentSlug || activeTab.departmentSlug;
+  const elementary = topicDepartmentSlug === 'elementary';
+  const weeklySchoolTab = elementary && isWeeklySchoolTab(selectedResourceId);
+  const checkWeekly = weeklySchoolTab && weekKey >= '2027-01-03';
+  const usesWeekKey = isWeeklyCreate || !!selectedTab?.useWeekKey || weeklySchoolTab;
+  const usesTopic = !!selectedTab?.useTopic;
   const departmentTopics = useMemo(
     () =>
       isAdmin
@@ -115,10 +136,15 @@ export default function NextGenerationCreatePost() {
         : getDepartmentTopics(cmsTopics, topicDepartmentSlug),
     [cmsTopics, topicDepartmentSlug, isAdmin]
   );
-  const selectedTabHidden = selectedTab?.isVisible === false;
-  // Only admins can prepare unpublished posts; everyone else always publishes.
-  const publishPrivately = isAdmin && (selectedTabHidden || publishMode === 'private');
+  const family = elementary && selectedResourceId === 'family_worship';
+  const forcedPrivateReason = schoolUploadHold({
+    tab: selectedResourceId, elementary, hidden: selectedTab?.isVisible === false,
+    enabled: flag.enabled, week: usesWeekKey ? weekKey : undefined, today,
+  });
+  const publishPrivately = isAdmin && (!!forcedPrivateReason || publishMode === 'private');
   const suggestTopic = useCallback((topicId: string) => setSelectedTopicId(topicId), []);
+  const checkFamily = family && weekKey >= '2027-01-03';
+  const validVideo = checkFamily ? normalizeHymnUrl(youtubeUrl) : getYouTubeVideoId(youtubeUrl);
   const supportsYoutubeUrl = supportsNextGenerationYoutubeUrl(selectedResourceId);
   const weeklyMaterialFileCount = Object.values(weeklyMaterialFiles).reduce((total, files) => total + files.length, 0);
 
@@ -141,6 +167,11 @@ export default function NextGenerationCreatePost() {
     });
   }, [isWeeklyCreate, weeklyTabsInDepartment]);
 
+  const uploadTopics = useMemo(
+    () => uploadTopicOptions(departmentTopics, topicDepartmentSlug, usesWeekKey ? weekKey : undefined),
+    [departmentTopics, topicDepartmentSlug, usesWeekKey, weekKey],
+  );
+
   // Keep the picked topic valid for the department the selected tab belongs to.
   useEffect(() => {
     if (!usesTopic) {
@@ -149,15 +180,15 @@ export default function NextGenerationCreatePost() {
     }
 
     setSelectedTopicId((current) => {
-      if (requestedTopic && departmentTopics.some((topic) => topic.id === requestedTopic)) {
+      if (requestedTopic && uploadTopics.some((topic) => topic.id === requestedTopic)) {
         return requestedTopic;
       }
-      if (departmentTopics.some((topic) => topic.id === current)) {
+      if (uploadTopics.some((topic) => topic.id === current)) {
         return current;
       }
-      return departmentTopics[0]?.id || NEXT_GENERATION_UNASSIGNED_TOPIC_ID;
+      return uploadTopics[0]?.id || NEXT_GENERATION_UNASSIGNED_TOPIC_ID;
     });
-  }, [departmentTopics, requestedTopic, selectedResourceId, usesTopic]);
+  }, [uploadTopics, requestedTopic, selectedResourceId, usesTopic]);
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files || []);
@@ -210,9 +241,33 @@ export default function NextGenerationCreatePost() {
     event.preventDefault();
     if (!user || !title.trim() || !content.trim() || submitting) return;
 
+    if (forcedPrivateReason && !isAdmin) {
+      setError('이 자료는 관리자가 비공개로 준비할 수 있습니다.');
+      return;
+    }
+    if (elementary && usesWeekKey && !isSunday(weekKey)) {
+      setError('해당 주일을 일요일 날짜로 선택해 주세요.');
+      return;
+    }
+    if (checkFamily && !publishPrivately && (!validVideo || !materialFiles.some(file => /\.pdf$/i.test(file.name)))) {
+      setError('공개하려면 예배지 PDF를 첨부하고 찬송 유튜브 영상 링크를 확인해 주세요.');
+      return;
+    }
+    if (checkFamily && !publishPrivately && !window.confirm(weekKey + ' 말씀 선포와 예배지 검수를 마치셨나요? 이 주차 자료를 지금 공개합니다.')) return;
+
     setSubmitting(true);
     setUploadProgress(0);
     setError(null);
+    setSuccessPostId(null);
+
+    const checkExisting = async (tabs: string[]) => {
+      try {
+        const matches = await existingWeeklyMaterials(weekKey, tabs, isAdmin);
+        return existingMaterialMessage(weekKey, matches);
+      } catch {
+        return '같은 주일의 기존 자료를 확인하지 못했습니다. 연결 상태와 권한을 확인해 주세요.';
+      }
+    };
 
     try {
       if (isWeeklyCreate) {
@@ -220,6 +275,11 @@ export default function NextGenerationCreatePost() {
           .map((tab) => ({ tab, files: weeklyMaterialFiles[tab.id] || [] }))
           .filter((entry) => entry.files.length > 0);
 
+        if (elementary && weekKey >= '2027-01-03') {
+          const warning = await checkExisting(weeklyTargets.map(item => item.tab.id));
+          setError((warning ? warning + ' ' : '') + '2027년 새 자료는 각 반 또는 공통 자료 탭에서 따로 등록해 주세요.');
+          return;
+        }
         if (weeklyTargets.length === 0) {
           throw new Error('세부 탭별로 자료 파일을 1개 이상 첨부해 주세요.');
         }
@@ -244,7 +304,7 @@ export default function NextGenerationCreatePost() {
             isArchived: false,
             sortOrder: generateSortOrder(title.trim()),
             authorId: user.uid,
-            authorName: user.displayName || '?듬챸',
+            authorName: user.displayName || '익명',
             commentCount: 0,
             viewCount: 0,
             createdAt: serverTimestamp(),
@@ -327,8 +387,21 @@ export default function NextGenerationCreatePost() {
         return;
       }
 
+      if (checkWeekly) {
+        const warning = await checkExisting([selectedResourceId]);
+        if (warning) {
+          setError(warning);
+          return;
+        }
+      }
       const attachments = await uploadMaterialFiles(storage, materialFiles, setUploadProgress);
       const firstPdfAttachment = getFirstPdfAttachment(attachments);
+      if (checkFamily && !publishPrivately && !familyWorshipReady(firstPdfAttachment?.url, youtubeUrl)) {
+        setError('예배지 PDF 주소와 찬송 링크를 다시 확인해 주세요.');
+        return;
+      }
+      // Keep the admin's post private until both the full text and its file metadata are saved.
+      const publishAfterUpload = checkWeekly && isAdmin && !publishPrivately;
 
       const postData: any = {
         title: title.trim(),
@@ -345,7 +418,7 @@ export default function NextGenerationCreatePost() {
         viewCount: 0,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-        isPublished: !publishPrivately,
+        isPublished: !publishPrivately && !publishAfterUpload,
       };
 
       if (usesWeekKey) {
@@ -407,8 +480,7 @@ export default function NextGenerationCreatePost() {
         }
       }
 
-      // Write downloadable file metadata to a restricted subcollection
-      // that only approved members (and pastor) can read.
+      // Attachment metadata follows the post's public/private status.
       if (attachments.length > 0) {
         const fileData: any = {
           postId: docRef.id,
@@ -422,6 +494,15 @@ export default function NextGenerationCreatePost() {
         await setDoc(doc(db, 'next_generation_post_files', docRef.id), fileData);
       }
 
+      if (publishAfterUpload) {
+        const warning = await publishUploadedMaterial({
+          id: docRef.id, week: weekKey, tab: selectedResourceId, authorId: user.uid,
+        }).catch(() => '공개 결과를 확인하지 못했습니다. 연결 상태와 권한을 확인해 주세요.');
+        if (warning) {
+          setError(warning + ' 다시 올리기 전에 전환 준비에서 기존 글을 확인해 주세요.');
+          return;
+        }
+      }
       setSuccessPostId(docRef.id);
       setSuccessPostCount(1);
       setTitle('');
@@ -441,7 +522,7 @@ export default function NextGenerationCreatePost() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || flag.loading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center bg-sky-50">
         <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
@@ -495,7 +576,7 @@ export default function NextGenerationCreatePost() {
               disabled={submitting || !title.trim() || !content.trim()}
               className="inline-flex items-center justify-center rounded-lg bg-coral-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-coral-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? '등록 중...' : '등록하기'}
+              {submitting ? '등록 중...' : publishPrivately ? '비공개로 저장' : '등록하기'}
             </button>
           </div>
 
@@ -528,7 +609,7 @@ export default function NextGenerationCreatePost() {
           )}
 
           {error && (
-            <div className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
+            <div role="alert" className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700">
               {error}
             </div>
           )}
@@ -567,12 +648,12 @@ export default function NextGenerationCreatePost() {
                   required
                 />
                 <p className="mt-2 text-xs font-bold text-slate-500">
-                  이번주 강의자료 탭은 이 날짜가 이번 주일과 같은 자료를 모아 보여줍니다.
+                  {family ? '말씀이 선포된 주일을 선택하세요. 월요일에 올려도 전날 주일로 지정합니다.' : '이 날짜의 주간 자료에 표시됩니다.'}
                 </p>
                 {isAdmin && (
                   <SchoolWeekHint
                     weekKey={weekKey}
-                    topicIds={departmentTopics.map((topic) => topic.id)}
+                    topicIds={uploadTopics.map((topic) => topic.id)}
                     autoSelectEnabled={usesTopic && !topicTouched && !requestedTopic}
                     onSuggestTopic={suggestTopic}
                   />
@@ -594,10 +675,10 @@ export default function NextGenerationCreatePost() {
                   }}
                   className="block w-full rounded-lg border border-sky-100 bg-sky-50 p-3 text-sm font-bold text-slate-900 outline-none transition focus:border-emerald-500 focus:bg-white"
                 >
-                  {departmentTopics.length === 0 ? (
+                  {uploadTopics.length === 0 ? (
                     <option value={NEXT_GENERATION_UNASSIGNED_TOPIC_ID}>기타 (등록된 주제 없음)</option>
                   ) : (
-                    departmentTopics.map((topic) => (
+                    uploadTopics.map((topic) => (
                       <option key={topic.id} value={topic.id}>
                         {topic.name}
                       </option>
@@ -614,9 +695,7 @@ export default function NextGenerationCreatePost() {
               <PublishModeOptions
                 value={publishMode}
                 onChange={setPublishMode}
-                forcedPrivateReason={
-                  selectedTabHidden ? '선택한 탭이 숨김 상태라 비공개로만 등록됩니다. 개강 전환 때 탭과 함께 공개합니다.' : null
-                }
+                forcedPrivateReason={forcedPrivateReason}
               />
             )}
 
@@ -639,7 +718,7 @@ export default function NextGenerationCreatePost() {
             {supportsYoutubeUrl && (
               <div>
                 <label htmlFor="next-generation-youtube-url" className="mb-2 block text-sm font-black text-emerald-950">
-                  유튜브 링크
+                  {checkFamily ? '찬송 유튜브 링크 (공개 시 PDF와 함께 필수)' : '유튜브 링크'}
                 </label>
                 <input
                   id="next-generation-youtube-url"
@@ -650,10 +729,10 @@ export default function NextGenerationCreatePost() {
                   placeholder="https://www.youtube.com/watch?v=..."
                   maxLength={500}
                 />
-                {youtubeUrl && !getYouTubeVideoId(youtubeUrl) && (
+                {youtubeUrl && !validVideo && (
                   <p className="mt-2 text-xs font-bold text-red-600">유효한 유튜브 링크를 입력하세요.</p>
                 )}
-                {youtubeUrl && getYouTubeVideoId(youtubeUrl) && (
+                {youtubeUrl && validVideo && (
                   <p className="mt-2 text-xs font-bold text-emerald-700">유효한 유튜브 링크입니다.</p>
                 )}
               </div>

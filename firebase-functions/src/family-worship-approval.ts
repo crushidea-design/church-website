@@ -26,19 +26,25 @@ type Page = {
 
 // The reader sees only the approved folder. A direct upload needs positive
 // CREATE/UPLOAD evidence, never just the absence of a MOVE.
-export async function familyApproved(request: ReadRequest, file: FamilySource, week: string, approver: string) {
-  if (!/^people\/[\w-]+$/.test(approver) || file.parents?.length !== 1 || file.parents[0] !== REVIEW_FOLDER)
+// `diagnose` receives fixed codes only and never changes the decision.
+export async function familyApproved(request: ReadRequest, file: FamilySource, week: string, approver: string,
+  diagnose?: (code: string) => void) {
+  const deny = (code: string) => {
+    diagnose?.(code);
     return false;
+  };
+  if (!/^people\/[\w-]+$/.test(approver) || file.parents?.length !== 1 || file.parents[0] !== REVIEW_FOLDER)
+    return deny('SOURCE_NOT_ELIGIBLE');
   const pages: Page[] = [];
   let pageToken = '';
   do {
-    if (pages.length >= 5) return false;
+    if (pages.length >= 5) return deny('INCOMPLETE_ACTIVITY');
     const page: Page = await request('https://driveactivity.googleapis.com/v2/activity:query', {
       itemName: 'items/' + file.id, pageSize: 100, consolidationStrategy: { none: {} },
       filter: 'detail.action_detail_case:(CREATE MOVE EDIT RENAME)', ...(pageToken ? { pageToken } : {}),
     });
     if (!page || typeof page !== 'object' || Array.isArray(page) ||
-        (Object.hasOwn(page, 'nextPageToken') && typeof page.nextPageToken !== 'string')) return false;
+        (Object.hasOwn(page, 'nextPageToken') && typeof page.nextPageToken !== 'string')) return deny('MALFORMED_ACTIVITY');
     pages.push(page);
     pageToken = page.nextPageToken || '';
   } while (pageToken);
@@ -46,12 +52,13 @@ export async function familyApproved(request: ReadRequest, file: FamilySource, w
   const context = { documentId: file.id, folderId: REVIEW_FOLDER, approver, complete: true };
   const move = evaluateApprovalMoves(pages, { ...context, modifiedTime: familyApprovalFloor(week, file.modifiedTime) });
   if (move.approved) return true;
-  if (move.reason !== 'NO_MOVE' && move.reason !== 'MODIFIED_NOT_BEFORE_MOVE') return false;
+  if (move.reason !== 'NO_MOVE' && move.reason !== 'MODIFIED_NOT_BEFORE_MOVE') return deny(move.reason);
 
   // An owner may add the hymn link after upload. Do not infer authorship
   // from the folder, file name, or a later metadata edit by itself.
-  if (file.lastModifyingUser?.emailAddress !== MCCHEYNE_AUTHOR_EMAIL || !Number.isFinite(Date.parse(file.createdTime)))
-    return false;
+  if (file.lastModifyingUser?.emailAddress !== MCCHEYNE_AUTHOR_EMAIL)
+    return deny(file.lastModifyingUser?.emailAddress ? 'LAST_EDITOR_MISMATCH' : 'LAST_EDITOR_HIDDEN');
+  if (!Number.isFinite(Date.parse(file.createdTime))) return deny('SOURCE_NOT_ELIGIBLE');
   let uploads = 0;
   for (const page of pages) {
     for (const entry of page.activities ?? []) {
@@ -60,20 +67,23 @@ export async function familyApproved(request: ReadRequest, file: FamilySource, w
         const target = Object.hasOwn(action, 'target') ? action.target : entry.targets?.length === 1 ? entry.targets[0] : null;
         if (actor?.user?.knownUser?.personName !== approver || Object.keys(actor).length !== 1 ||
             Object.keys(actor.user).length !== 1 || target?.driveItem?.name !== 'items/' + file.id ||
-            Object.keys(target).length !== 1) return false;
+            Object.keys(target).length !== 1) return deny('ACTIVITY_ACTOR_OR_TARGET_UNVERIFIED');
         const detail = action.detail;
         if (detail?.create) {
           if (!detail.create.upload || typeof detail.create.upload !== 'object' ||
-              Array.isArray(detail.create.upload) || Object.keys(detail.create).length !== 1) return false;
+              Array.isArray(detail.create.upload) || Object.keys(detail.create).length !== 1) return deny('CREATED_WITHOUT_UPLOAD');
           uploads++;
-        } else if (!detail?.move && !detail?.edit && !detail?.rename) return false;
+        } else if (!detail?.move && !detail?.edit && !detail?.rename) return deny('UNEXPECTED_ACTIVITY');
       }
     }
   }
   if (move.reason === 'NO_MOVE') {
-    return uploads === 1 && (week < FIRST_SCHOOL_WEEK || Date.parse(file.createdTime) >= Date.parse(week + 'T00:00:00+09:00'));
+    if (uploads !== 1) return deny('UPLOAD_EVIDENCE_MISSING');
+    return week < FIRST_SCHOOL_WEEK || Date.parse(file.createdTime) >= Date.parse(week + 'T00:00:00+09:00') ||
+      deny('UPLOADED_BEFORE_SUNDAY');
   }
   // A post-move description edit must still have a verified move into
   // this exact folder, after the applicable Sunday release boundary.
-  return evaluateApprovalMoves(pages, { ...context, modifiedTime: familyApprovalFloor(week, file.createdTime) }).approved;
+  const floor = evaluateApprovalMoves(pages, { ...context, modifiedTime: familyApprovalFloor(week, file.createdTime) });
+  return floor.approved || deny(floor.reason);
 }

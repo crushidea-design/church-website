@@ -60,8 +60,16 @@ export type MaterialTarget = NonNullable<ReturnType<typeof checkTarget>>;
 export function materialChecks(time: string, snapshot?: { checkedAt: string; issues: SchoolIssue[] },
   family?: { checkedAt: string; issues: FamilyIssue[] }) {
   const regular = checkTarget(time);
-  const checks: { target: MaterialTarget; regular: boolean; issues: SchoolIssue[] }[] = [];
+  const checks: { target: MaterialTarget; regular: boolean; issues: SchoolIssue[]; final?: true }[] = [];
   if (regular) checks.push({ target: regular, regular: true, issues: [] });
+  // The first look is nine days ahead. Look once more while there is still time to
+  // fix this Sunday, because an unresolved hold is otherwise announced only once.
+  if (regular?.kind === 'school') {
+    const day = new Date(regular.week + 'T00:00:00Z');
+    day.setUTCDate(day.getUTCDate() - 7);
+    const week = day.toISOString().slice(0, 10);
+    if (week >= FIRST_SCHOOL_WEEK) checks.push({ target: { kind: 'school', week }, regular: true, issues: [], final: true });
+  }
   // Monday verifies what actually reached families after the Sunday release.
   if (regular?.kind === 'family' && regular.week >= FIRST_SCHOOL_WEEK) {
     checks.push({ target: { kind: 'school', week: regular.week }, regular: true, issues: [] });
@@ -122,6 +130,11 @@ export function materialNotices(target: MaterialTarget, missing: string[], issue
   }
   // Count a given week, slot and reason once, just as the delivery receipts do.
   return [...new Map(notices.map(notice => [notice.id, notice])).values()];
+}
+
+/** The last look before Sunday needs its own receipts, or the first look would silence it. */
+export function finalNotices(notices: Notice[]): Notice[] {
+  return notices.map(({ id, message }) => ({ id: 'final-' + id, message: '이번 주일 전 마지막 확인 · ' + message }));
 }
 
 export function inspectNoticeReceipts<T extends { exists: boolean; get(field: string): unknown }>(docs: T[]) {

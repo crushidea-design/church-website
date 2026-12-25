@@ -19,7 +19,7 @@ import {
 
 const bucketName = 'gen-lang-client-0036445484.firebasestorage.app';
 const drive = 'https://www.googleapis.com/drive/v3/files';
-const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,modifiedTime,size';
+const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,modifiedTime,size,lastModifyingUser(emailAddress)';
 const maxPdfBytes = 20 * 1024 * 1024;
 
 export function schoolDrive(request: ReadRequest) {
@@ -100,11 +100,25 @@ export function schoolDrive(request: ReadRequest) {
       throw new MaterialHold('INVALID_PDF');
     return bytes;
   }
-  // Approve each final PDF by moving it into its Sunday folder. A change to
-  // either the description or the PDF requires a fresh move by the approver.
-  async function approved({ file, folder }: Candidate) {
-    const after = Math.max(Date.parse(file.modifiedTime ?? ''), Date.parse(folder.modifiedTime ?? ''));
-    return Number.isFinite(after) && verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id);
+  // Approve each final PDF by moving it into its Sunday folder. A changed PDF
+  // always needs a fresh move. So does a changed folder, whose description is
+  // published with every post, unless the reviewer made that last change.
+  // A hidden or different editor keeps the strict rule.
+  async function approved({ file, folder, tab }: Candidate) {
+    const fileTime = Date.parse(file.modifiedTime ?? '');
+    const folderTime = Date.parse(folder.modifiedTime ?? '');
+    if (!Number.isFinite(fileTime) || !Number.isFinite(folderTime)) return false;
+    const editor = folder.lastModifyingUser?.emailAddress;
+    const reviewerFolder = editor === MCCHEYNE_AUTHOR_EMAIL;
+    const after = reviewerFolder ? fileTime : Math.max(fileTime, folderTime);
+    return verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id, ({ approved, reason }) => {
+      if (approved) return;
+      // Fixed codes only: no file ids, names or accounts.
+      const changed = reason !== 'MODIFIED_NOT_BEFORE_MOVE' ? ''
+        : reviewerFolder || fileTime >= folderTime ? 'FILE'
+        : editor ? 'FOLDER_OTHER_EDITOR' : 'FOLDER_EDITOR_HIDDEN';
+      console.warn('Sunday school approval', folder.name, tab, reason, changed);
+    });
   }
   return { meta, list, current, download, approved };
 }

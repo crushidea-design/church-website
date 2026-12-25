@@ -246,6 +246,38 @@ describe('게시 직전 보호', () => {
     vi.stubEnv('MCCHEYNE_APPROVER_PERSON', 'people/different');
     expect(await drive.approved(reviewed)).toBe(false);
   });
+  it('keeps the approval only when the reviewer made the last folder change', async () => {
+    const personName = 'people/test_approver';
+    vi.stubEnv('MCCHEYNE_APPROVER_PERSON', personName);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const candidate = fixture().candidates[2];
+    const move = (person: string, parent = folder.id) => ({
+      timestamp: '2027-01-08T01:00:00Z', actor: { user: { knownUser: { personName: person } } },
+      target: { driveItem: { name: 'items/' + candidate.file.id } },
+      detail: { move: { addedParents: [{ driveItem: { name: 'items/' + parent } }] } },
+    });
+    const check = (lastModifyingUser: DriveItem['lastModifyingUser'], options: { fileTime?: string; folderTime?: string; action?: object } = {}) =>
+      schoolDrive(async () => ({ activities: options.action === undefined ? [{ actions: [move(personName)] }] : [{ actions: [options.action] }] }))
+        .approved({
+          ...candidate, file: { ...candidate.file, modifiedTime: options.fileTime ?? '2027-01-08T00:00:00Z' },
+          folder: { ...folder, modifiedTime: options.folderTime ?? '2027-01-08T13:00:00Z', lastModifyingUser },
+        });
+    const reviewer = { emailAddress: MCCHEYNE_AUTHOR_EMAIL };
+    expect(await check(reviewer)).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    // The change relaxes the folder time only, never the file or the move itself.
+    expect(await check(reviewer, { fileTime: '2027-01-08T01:00:00Z' })).toBe(false);
+    expect(await check(reviewer, { action: move('people/other') })).toBe(false);
+    expect(await check(reviewer, { action: move(personName, 'other_folder') })).toBe(false);
+    expect(await check(reviewer, { folderTime: 'invalid' })).toBe(false);
+    warn.mockClear();
+    expect(await check({ emailAddress: 'other@example.com' })).toBe(false);
+    expect(await check({})).toBe(false);
+    expect(await check(undefined)).toBe(false);
+    expect(warn.mock.calls.map(call => call.at(-1))).toEqual(['FOLDER_OTHER_EDITOR', 'FOLDER_EDITOR_HIDDEN', 'FOLDER_EDITOR_HIDDEN']);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/@|people\//);
+    warn.mockRestore();
+  });
   it('does not upload unapproved, early, disabled or privately reserved material', async () => {
     const { publisher, source, rows, upload, candidates } = fixture();
     const target = candidates[2];

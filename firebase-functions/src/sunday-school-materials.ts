@@ -19,6 +19,7 @@ export type DriveItem = {
   size?: string;
   version?: string;
   modifiedTime?: string;
+  lastModifyingUser?: { emailAddress?: string };
 };
 export type Topic = Pick<NextGenerationTopicOption, 'id' | 'name' | 'departmentSlug' | 'isVisible'>;
 

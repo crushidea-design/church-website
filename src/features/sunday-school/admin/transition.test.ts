@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPreservationInventory, isElementaryPost, isSchoolTransitionPost } from './transition';
+import { buildPreservationInventory, isElementaryPost, isSchoolTransitionPost, preparationHold } from './transition';
 
 describe('preservation inventory', () => {
   const published = [
@@ -35,6 +35,18 @@ describe('preservation inventory', () => {
     expect(result.tabs.find((item) => item.id === 'custom_tab')).toMatchObject({ published: 1 });
   });
 
+  it('preserves hidden and temporarily unavailable topics across class lessons and guides', () => {
+    const hidden = { id: 'heidelberg-ld-01', name: '제1주일', keywords: [], isVisible: false };
+    const classes = ['guide_jaram', 'workbook_jaram', 'workbook_seum', 'workbook_didim']
+      .map(nextGenerationTabSlug => ({ nextGenerationTabSlug, nextGenerationTopicId: hidden.id }));
+    const result = buildPreservationInventory(classes, [
+      { ...classes[0], nextGenerationTopicId: 'heidelberg-ld-02' },
+      { subCategory: 'family_worship', nextGenerationTopicId: hidden.id },
+    ], [hidden]);
+    expect(result.topics).toContainEqual({ id: hidden.id, published: 4, private: 0 });
+    expect(result.topics).toContainEqual({ id: 'heidelberg-ld-02', published: 0, private: 1 });
+  });
+
   it('treats a missing department as elementary unless the tab is a young-adult one', () => {
     expect(isElementaryPost({ subCategory: 'elementary_guide' })).toBe(true);
     expect(isElementaryPost({ subCategory: 'retreat_materials' })).toBe(false);
@@ -57,5 +69,24 @@ describe('bulk publish scope', () => {
     expect(isSchoolTransitionPost({ tabSlug: 'seed_songs_stories' })).toBe(false);
     expect(isSchoolTransitionPost({ tabSlug: '' })).toBe(false);
     expect(isSchoolTransitionPost({})).toBe(false);
+  });
+});
+
+describe('school launch publication checks', () => {
+  const post = { tabSlug: 'family_worship', weekKey: '2027-01-03', scheduled: false };
+  it('blocks early, legacy, undated, and scheduled weekly materials', () => {
+    expect(preparationHold(post, '2027-01-02')).toBeTruthy();
+    expect(preparationHold(post, '2027-01-03')).toBeNull();
+    expect(preparationHold({ ...post, scheduled: true }, '2027-01-03')).toBeTruthy();
+    for (const weekKey of ['', '2026-12-27', '2027-01-02', '2027-02-30', 'invalid']) {
+      expect(preparationHold({ ...post, weekKey }, '2027-03-01')).toBeTruthy();
+    }
+  });
+  it('allows nonweekly event notices but excludes archives and other departments', () => {
+    for (const tabSlug of ['parent_guide', 'school_events']) {
+      expect(preparationHold({ ...post, tabSlug, weekKey: '' }, '2027-01-03')).toBeNull();
+    }
+    expect(isSchoolTransitionPost({ ...post, isArchived: true })).toBe(false);
+    expect(isSchoolTransitionPost({ ...post, nextGenerationDepartmentSlug: 'young-adults' })).toBe(false);
   });
 });
