@@ -4,7 +4,7 @@ import { MCCHEYNE_AUTHOR_EMAIL } from '../../netlify/functions/_shared/mccheyne-
 import { REVIEW_FOLDER } from './family-worship-guide.js';
 import { FIRST_SCHOOL_WEEK, familyApprovalFloor } from './sunday-school-policy.js';
 
-export type FamilySource = {
+export type ReviewedSource = {
   id: string;
   parents: string[];
   modifiedTime: string;
@@ -24,16 +24,36 @@ type Page = {
   activities?: { actions?: Action[]; actors?: Actor[]; targets?: Target[] }[];
 };
 
+export type FamilySource = ReviewedSource;
+
+type Policy = {
+  folderId: string;
+  approver: string;
+  // The time a move must follow, given the file's own time.
+  floor?: (time: string) => string;
+  // Direct uploads before this time do not count.
+  uploadsFrom?: number;
+};
+
+export function familyApproved(request: ReadRequest, file: FamilySource, week: string, approver: string,
+  diagnose?: (code: string) => void) {
+  return reviewerApproved(request, file, {
+    folderId: REVIEW_FOLDER, approver, floor: time => familyApprovalFloor(week, time),
+    uploadsFrom: week < FIRST_SCHOOL_WEEK ? undefined : Date.parse(week + 'T00:00:00+09:00'),
+  }, diagnose);
+}
+
+// The reviewer approves a file by moving it into the folder or uploading it there.
 // The reader sees only the approved folder. A direct upload needs positive
 // CREATE/UPLOAD evidence, never just the absence of a MOVE.
 // `diagnose` receives fixed codes only and never changes the decision.
-export async function familyApproved(request: ReadRequest, file: FamilySource, week: string, approver: string,
-  diagnose?: (code: string) => void) {
+export async function reviewerApproved(request: ReadRequest, file: ReviewedSource,
+  { folderId, approver, floor = time => time, uploadsFrom }: Policy, diagnose?: (code: string) => void) {
   const deny = (code: string) => {
     diagnose?.(code);
     return false;
   };
-  if (!/^people\/[\w-]+$/.test(approver) || file.parents?.length !== 1 || file.parents[0] !== REVIEW_FOLDER)
+  if (!/^people\/[\w-]+$/.test(approver) || file.parents?.length !== 1 || file.parents[0] !== folderId)
     return deny('SOURCE_NOT_ELIGIBLE');
   const pages: Page[] = [];
   let pageToken = '';
@@ -49,8 +69,8 @@ export async function familyApproved(request: ReadRequest, file: FamilySource, w
     pageToken = page.nextPageToken || '';
   } while (pageToken);
 
-  const context = { documentId: file.id, folderId: REVIEW_FOLDER, approver, complete: true };
-  const move = evaluateApprovalMoves(pages, { ...context, modifiedTime: familyApprovalFloor(week, file.modifiedTime) });
+  const context = { documentId: file.id, folderId, approver, complete: true };
+  const move = evaluateApprovalMoves(pages, { ...context, modifiedTime: floor(file.modifiedTime) });
   if (move.approved) return true;
   if (move.reason !== 'NO_MOVE' && move.reason !== 'MODIFIED_NOT_BEFORE_MOVE') return deny(move.reason);
 
@@ -79,11 +99,11 @@ export async function familyApproved(request: ReadRequest, file: FamilySource, w
   }
   if (move.reason === 'NO_MOVE') {
     if (uploads !== 1) return deny('UPLOAD_EVIDENCE_MISSING');
-    return week < FIRST_SCHOOL_WEEK || Date.parse(file.createdTime) >= Date.parse(week + 'T00:00:00+09:00') ||
+    return uploadsFrom === undefined || Date.parse(file.createdTime) >= uploadsFrom ||
       deny('UPLOADED_BEFORE_SUNDAY');
   }
-  // A post-move description edit must still have a verified move into
-  // this exact folder, after the applicable Sunday release boundary.
-  const floor = evaluateApprovalMoves(pages, { ...context, modifiedTime: familyApprovalFloor(week, file.createdTime) });
-  return floor.approved || deny(floor.reason);
+  // A later edit must still have a verified move into
+  // this exact folder, after the applicable release boundary.
+  const original = evaluateApprovalMoves(pages, { ...context, modifiedTime: floor(file.createdTime) });
+  return original.approved || deny(original.reason);
 }

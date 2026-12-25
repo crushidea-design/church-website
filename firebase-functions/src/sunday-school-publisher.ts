@@ -3,6 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type QuerySnapshot } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { verifyApprovedMove, type ReadRequest } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
+import { reviewerApproved } from './family-worship-approval.js';
 import { MCCHEYNE_AUTHOR_UID, MCCHEYNE_AUTHOR_EMAIL } from '../../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { generateSortOrder } from '../../src/lib/sortUtils.ts';
 import {
@@ -19,7 +20,7 @@ import {
 
 const bucketName = 'gen-lang-client-0036445484.firebasestorage.app';
 const drive = 'https://www.googleapis.com/drive/v3/files';
-const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,modifiedTime,size,lastModifyingUser(emailAddress)';
+const fields = 'id,name,mimeType,description,parents,trashed,md5Checksum,version,createdTime,modifiedTime,size,lastModifyingUser(emailAddress)';
 const maxPdfBytes = 20 * 1024 * 1024;
 
 export function schoolDrive(request: ReadRequest) {
@@ -100,24 +101,27 @@ export function schoolDrive(request: ReadRequest) {
       throw new MaterialHold('INVALID_PDF');
     return bytes;
   }
-  // Approve each final PDF by moving it into its Sunday folder. A changed PDF
-  // always needs a fresh move. So does a changed folder, whose description is
-  // published with every post, unless the reviewer made that last change.
-  // A hidden or different editor keeps the strict rule.
+  // The reviewer approves a PDF by moving it into its Sunday folder or uploading
+  // it there, and may replace or rename it later. The folder description is
+  // published with every post, so the reviewer must also be its last editor.
+  // Otherwise only a move made after every change counts.
   async function approved({ file, folder, tab }: Candidate) {
     const fileTime = Date.parse(file.modifiedTime ?? '');
     const folderTime = Date.parse(folder.modifiedTime ?? '');
     if (!Number.isFinite(fileTime) || !Number.isFinite(folderTime)) return false;
+    // Fixed codes only: no file ids, names or accounts.
+    const report = (reason: string, changed = '') => console.warn('Sunday school approval', folder.name, tab, reason, changed);
     const editor = folder.lastModifyingUser?.emailAddress;
-    const reviewerFolder = editor === MCCHEYNE_AUTHOR_EMAIL;
-    const after = reviewerFolder ? fileTime : Math.max(fileTime, folderTime);
+    if (editor === MCCHEYNE_AUTHOR_EMAIL) {
+      return reviewerApproved(request, {
+        id: file.id, parents: file.parents ?? [], modifiedTime: new Date(fileTime).toISOString(),
+        createdTime: file.createdTime ?? '', lastModifyingUser: file.lastModifyingUser,
+      }, { folderId: folder.id, approver: process.env.MCCHEYNE_APPROVER_PERSON ?? '' }, report);
+    }
+    const after = Math.max(fileTime, folderTime);
     return verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id, ({ approved, reason }) => {
-      if (approved) return;
-      // Fixed codes only: no file ids, names or accounts.
-      const changed = reason !== 'MODIFIED_NOT_BEFORE_MOVE' ? ''
-        : reviewerFolder || fileTime >= folderTime ? 'FILE'
-        : editor ? 'FOLDER_OTHER_EDITOR' : 'FOLDER_EDITOR_HIDDEN';
-      console.warn('Sunday school approval', folder.name, tab, reason, changed);
+      if (!approved) report(reason, reason !== 'MODIFIED_NOT_BEFORE_MOVE' ? ''
+        : fileTime >= folderTime ? 'FILE' : editor ? 'FOLDER_OTHER_EDITOR' : 'FOLDER_EDITOR_HIDDEN');
     });
   }
   return { meta, list, current, download, approved };
@@ -233,7 +237,9 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
           throw new MaterialHold('NOT_RELEASED');
         if (!plan.tabs.includes(tab) || tabFromName(file.name, week.date) !== tab) throw new MaterialHold('INVALID_CLASS');
       }
-      if (parseWeek(folder, topicCatalog(await tx.get(catalog)), plan).topicId !== week.topicId)
+      // The schedule may supply the title and introduction, so compare all of them.
+      const latest = parseWeek(folder, topicCatalog(await tx.get(catalog)), plan);
+      if (latest.topicId !== week.topicId || latest.title !== week.title || latest.content !== week.content)
         throw new MaterialHold('TOPIC_CHANGED');
       const author = (await tx.get(db.collection('users').doc(MCCHEYNE_AUTHOR_UID))).data();
       if (author?.email !== MCCHEYNE_AUTHOR_EMAIL || author.role !== 'admin' || !author.displayName)

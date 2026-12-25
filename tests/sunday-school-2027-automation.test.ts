@@ -50,7 +50,7 @@ describe('주차별 게시·누락 점검', () => {
   it('checks each opening and regular week nine days in advance and respects holidays', () => {
     expect(checkTarget('2026-12-25T01:00:00Z')?.week).toBe(opening);
     expect(checkTarget('2027-01-01T01:00:00Z')?.week).toBe(week);
-    expect(plan(opening)).toEqual({ tabs: plan(week).tabs, topicId: 'unassigned', label: '개강' });
+    expect(plan(opening)).toMatchObject({ tabs: plan(week).tabs, topicId: 'unassigned', label: '개강' });
     for (const date of ['2027-03-28', '2027-06-20', '2027-06-27']) {
       expect(plan(date).tabs).toEqual(['elementary_script', 'family_column']);
     }
@@ -120,6 +120,32 @@ describe('주차별 게시·누락 점검', () => {
     expect(() => parseWeek(folder, [{ ...topics[0], id: 'heidelberg-ld-02' }], plan(week))).toThrow('UNKNOWN_TOPIC');
     expect(() => parseWeek({ ...folder, description: '[개강] 제목\n소개' }, topics, plan(week))).toThrow('UNKNOWN_TOPIC');
     expect(parseWeek({ ...folder, name: opening, description: '[개강] 첫 주\n소개' }, topics, plan(opening)).topicId).toBe('unassigned');
+  });
+  it('fills an empty or partial 2027 folder description from the schedule', () => {
+    const parse = (description?: string, name = week) => parseWeek({ ...folder, name, description }, topics, plan(name));
+    const auto = { date: week, topicId: 'heidelberg-ld-01', title: '[하이델베르크 제1주일] 유일한 위로 정리',
+      content: '하이델베르크 요리문답 제1문을 함께 배웁니다.' };
+    for (const empty of [undefined, '', ' \n ', '<div><br></div>', '[하이델베르크 제1주일]']) expect(parse(empty)).toEqual(auto);
+    expect(parse('이번 주는 위로를 배웁니다.\n함께 읽어 주세요.')).toEqual({ ...auto, content: '이번 주는 위로를 배웁니다.\n함께 읽어 주세요.' });
+    expect(parse('[하이델베르크 제1주일] "나의 위로"')).toEqual({ ...auto, title: '[하이델베르크 제1주일] "나의 위로"' });
+    expect(parse('', opening)).toMatchObject({ topicId: 'unassigned', title: '[개강] 표어 골 2:6-7, 새 주일학교 소개', content: '새 학기를 시작하는 주일입니다.' });
+    expect(parse('', '2027-07-04')).toMatchObject({ title: '[방학] 방학에도 예배를 잇는 가정' });
+    // Every scheduled Sunday with materials must work without a description.
+    for (const { date } of DEFAULT_SCHOOL_CURRICULUM.filter(e => e.date === e.sundayKey && plan(e.date).tabs.length)) {
+      const current = plan(date);
+      const known = [{ ...topics[0], id: current.topicId }];
+      const parsed = parseWeek({ ...folder, name: date, description: '' }, known, current);
+      expect(parsed.title.startsWith('[' + current.label + '] ')).toBe(true);
+      expect(parsed.title + parsed.content).not.toMatch(/undefined|NaN/);
+    }
+  });
+  it('still holds a description copied from another week or left unreadable', () => {
+    const parse = (description: string) => () => parseWeek({ ...folder, description }, topics, plan(week));
+    expect(parse('[하이델베르크 제2주일] 다른 주\n소개')).toThrow('UNKNOWN_TOPIC');
+    expect(parse('[하이델베르크 제2주일]')).toThrow('UNKNOWN_TOPIC');
+    expect(parse('[하이델베르크 제1주일 위로\n소개')).toThrow('INVALID_WEEK_DESCRIPTION');
+    expect(parse('<script>x</script>')).toThrow('INVALID_WEEK_DESCRIPTION');
+    expect(() => parseWeek({ ...folder, description: '' }, topics, { ...plan(week), title: '' })).toThrow('INVALID_WEEK_DESCRIPTION');
   });
   it('keeps 2026 assignments, isolates groups and refuses ambiguous and unassigned materials', async () => {
     expect(tabFromName('공과_자람.pdf', '2026-12-27')).toBe('elementary_workbook');
@@ -246,37 +272,78 @@ describe('게시 직전 보호', () => {
     vi.stubEnv('MCCHEYNE_APPROVER_PERSON', 'people/different');
     expect(await drive.approved(reviewed)).toBe(false);
   });
-  it('keeps the approval only when the reviewer made the last folder change', async () => {
+  describe('reviewer uploads and edits', () => {
     const personName = 'people/test_approver';
-    vi.stubEnv('MCCHEYNE_APPROVER_PERSON', personName);
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const candidate = fixture().candidates[2];
-    const move = (person: string, parent = folder.id) => ({
-      timestamp: '2027-01-08T01:00:00Z', actor: { user: { knownUser: { personName: person } } },
-      target: { driveItem: { name: 'items/' + candidate.file.id } },
-      detail: { move: { addedParents: [{ driveItem: { name: 'items/' + parent } }] } },
-    });
-    const check = (lastModifyingUser: DriveItem['lastModifyingUser'], options: { fileTime?: string; folderTime?: string; action?: object } = {}) =>
-      schoolDrive(async () => ({ activities: options.action === undefined ? [{ actions: [move(personName)] }] : [{ actions: [options.action] }] }))
-        .approved({
-          ...candidate, file: { ...candidate.file, modifiedTime: options.fileTime ?? '2027-01-08T00:00:00Z' },
-          folder: { ...folder, modifiedTime: options.folderTime ?? '2027-01-08T13:00:00Z', lastModifyingUser },
-        });
     const reviewer = { emailAddress: MCCHEYNE_AUTHOR_EMAIL };
-    expect(await check(reviewer)).toBe(true);
-    expect(warn).not.toHaveBeenCalled();
-    // The change relaxes the folder time only, never the file or the move itself.
-    expect(await check(reviewer, { fileTime: '2027-01-08T01:00:00Z' })).toBe(false);
-    expect(await check(reviewer, { action: move('people/other') })).toBe(false);
-    expect(await check(reviewer, { action: move(personName, 'other_folder') })).toBe(false);
-    expect(await check(reviewer, { folderTime: 'invalid' })).toBe(false);
-    warn.mockClear();
-    expect(await check({ emailAddress: 'other@example.com' })).toBe(false);
-    expect(await check({})).toBe(false);
-    expect(await check(undefined)).toBe(false);
-    expect(warn.mock.calls.map(call => call.at(-1))).toEqual(['FOLDER_OTHER_EDITOR', 'FOLDER_EDITOR_HIDDEN', 'FOLDER_EDITOR_HIDDEN']);
-    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/@|people\//);
-    warn.mockRestore();
+    const id = 'school_material_2';
+    const by = (person: string, detail: object) => ({
+      timestamp: '2027-01-08T01:00:00Z', actor: { user: { knownUser: { personName: person } } },
+      target: { driveItem: { name: 'items/' + id } }, detail,
+    });
+    const moved = (parent = folder.id) => ({ move: { addedParents: [{ driveItem: { name: 'items/' + parent } }] } });
+    const upload = by(personName, { create: { upload: {} } });
+    const move = by(personName, moved());
+    const edit = by(personName, { edit: {} });
+    const before = '2027-01-08T00:00:00Z';
+    const later = '2027-01-08T13:00:00Z';
+    async function check(actions: object[], changes: { file?: Partial<DriveItem>; folder?: Partial<DriveItem> } = {}) {
+      vi.stubEnv('MCCHEYNE_APPROVER_PERSON', personName);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const candidate = fixture().candidates[2];
+      const approved = await schoolDrive(async () => ({ activities: actions.length ? [{ actions }] : [] })).approved({
+        ...candidate,
+        file: { ...candidate.file, createdTime: before, modifiedTime: before, lastModifyingUser: reviewer, ...changes.file },
+        folder: { ...folder, modifiedTime: later, lastModifyingUser: reviewer, ...changes.folder },
+      });
+      const reasons = warn.mock.calls.map(call => call.slice(3).filter(Boolean).join(' '));
+      expect(JSON.stringify(warn.mock.calls)).not.toMatch(/@|people\//);
+      warn.mockRestore();
+      return approved ? 'APPROVED' : reasons.join();
+    }
+    it('accepts a move or a direct upload, then later edits, all by the reviewer', async () => {
+      expect(fixture().candidates[2].file.id).toBe(id);
+      expect(await check([move])).toBe('APPROVED');
+      expect(await check([upload])).toBe('APPROVED');
+      expect(await check([upload, edit], { file: { modifiedTime: later } })).toBe('APPROVED');
+      expect(await check([move, edit], { file: { modifiedTime: later } })).toBe('APPROVED');
+    });
+    it('refuses files touched by someone else or without a reviewer upload or move', async () => {
+      const changed = { file: { modifiedTime: later } };
+      expect(await check([])).toBe('UPLOAD_EVIDENCE_MISSING');
+      expect(await check([by('people/other', { create: { upload: {} } })])).toBe('ACTIVITY_ACTOR_OR_TARGET_UNVERIFIED');
+      expect(await check([by(personName, { create: { copy: {} } })])).toBe('CREATED_WITHOUT_UPLOAD');
+      expect(await check([by('people/other', moved())])).toBe('LATEST_ACTOR_UNVERIFIED');
+      expect(await check([by(personName, moved('other_folder'))])).toBe('LATEST_DESTINATION_UNVERIFIED');
+      expect(await check([move, by('people/other', { edit: {} })], changed)).toBe('ACTIVITY_ACTOR_OR_TARGET_UNVERIFIED');
+      expect(await check([move, edit], { file: { modifiedTime: later, lastModifyingUser: { emailAddress: 'other@example.com' } } })).toBe('LAST_EDITOR_MISMATCH');
+      expect(await check([upload], { file: { lastModifyingUser: undefined } })).toBe('LAST_EDITOR_HIDDEN');
+      expect(await check([move], { file: { modifiedTime: 'invalid' } })).toBe('');
+    });
+    it('keeps the strict move rule when the folder editor is hidden or someone else', async () => {
+      const other = { lastModifyingUser: { emailAddress: 'other@example.com' } };
+      expect(await check([move], { folder: other })).toBe('MODIFIED_NOT_BEFORE_MOVE FOLDER_OTHER_EDITOR');
+      expect(await check([move], { folder: { lastModifyingUser: {} } })).toBe('MODIFIED_NOT_BEFORE_MOVE FOLDER_EDITOR_HIDDEN');
+      expect(await check([move], { file: { modifiedTime: later }, folder: { ...other, modifiedTime: before } })).toBe('MODIFIED_NOT_BEFORE_MOVE FILE');
+      expect(await check([upload], { folder: { ...other, modifiedTime: before } })).toBe('NO_MOVE');
+      expect(await check([move], { folder: { ...other, modifiedTime: before } })).toBe('APPROVED');
+    });
+  });
+  it('holds the post when the schedule title changes while publishing', async () => {
+    const { publisher, rows, source, candidates } = fixture();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-10T00:00:00Z'));
+    const blank = { ...folder, description: '' };
+    const candidate = { ...candidates[2], folder: blank, week: parseWeek(blank, topics, plan(week)) };
+    const key = 'next_generation_school_curriculum/' + week;
+    const original = rows.get(key)!;
+    source.download.mockImplementationOnce(async () => {
+      rows.set(key, { ...original, title: '바뀐 제목' });
+      return Buffer.from('%PDF-');
+    });
+    await expect(publisher.publish(candidate)).rejects.toThrow('TOPIC_CHANGED');
+    rows.set(key, original);
+    expect(await publisher.publish(candidate)).toBe('published');
+    expect(rows.get('posts/school-' + week + '-' + candidate.tab)).toMatchObject({ title: '[하이델베르크 제1주일] 유일한 위로 정리' });
   });
   it('does not upload unapproved, early, disabled or privately reserved material', async () => {
     const { publisher, source, rows, upload, candidates } = fixture();

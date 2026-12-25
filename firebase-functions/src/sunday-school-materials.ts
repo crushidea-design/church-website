@@ -18,6 +18,7 @@ export type DriveItem = {
   md5Checksum?: string;
   size?: string;
   version?: string;
+  createdTime?: string;
   modifiedTime?: string;
   lastModifyingUser?: { emailAddress?: string };
 };
@@ -107,6 +108,25 @@ function descriptionText(raw: string) {
     .trim();
 }
 
+// From 2027 the schedule already knows the topic, title and questions. The folder
+// description is optional: leave it empty, write only an introduction, or start
+// with "[label] title" to override. A wrong label still holds the week.
+function scheduledWeek(folder: DriveItem, topics: Topic[], plan: SchoolPlan, first: string, rest: string): Week {
+  const heading = /^\[([^\]]+)\]\s*(.*)$/.exec(first);
+  const label = heading?.[1].trim().normalize('NFC');
+  const expected = topics.find(t => t.id === plan.topicId && t.departmentSlug === 'elementary');
+  const isLesson = plan.topicId.startsWith('heidelberg-ld-');
+  if ((isLesson && !expected) ||
+      (heading && label !== plan.label && !(isLesson && label === expected?.name)))
+    throw new MaterialHold('UNKNOWN_TOPIC');
+  const name = heading ? heading[2].trim() || plan.title : plan.title;
+  const title = heading?.[2].trim() ? first : '[' + plan.label + '] ' + name;
+  const content = (heading ? rest : [first, rest].filter(Boolean).join('\n')) || plan.content;
+  if (!sunday(folder.name) || !name || title.length > 200 || !content || first.startsWith('[') !== !!heading)
+    throw new MaterialHold('INVALID_WEEK_DESCRIPTION');
+  return { date: folder.name, title, content, topicId: plan.topicId };
+}
+
 export function parseWeek(folder: DriveItem, topics: Topic[], plan?: SchoolPlan): Week {
   const text = descriptionText(folder.description || '');
   // Only infer a lost line break when the title has an explicit closing quote.
@@ -114,18 +134,14 @@ export function parseWeek(folder: DriveItem, topics: Topic[], plan?: SchoolPlan)
   const [first, ...rest] = flat ? flat.slice(1) : text.split('\n');
   const title = first.trim();
   const content = rest.join('\n').trim();
+  if (folder.name >= FIRST_SCHOOL_WEEK) {
+    if (!plan || !plan.tabs.length) throw new MaterialHold('INVALID_CLASS');
+    return scheduledWeek(folder, topics, plan, title, content);
+  }
   const match = /^\[([^\]]+)\]\s*\S/.exec(title);
   if (!sunday(folder.name) || !match || title.length > 200 || !content)
     throw new MaterialHold('INVALID_WEEK_DESCRIPTION');
   const label = match[1].trim().normalize('NFC');
-  if (folder.name >= FIRST_SCHOOL_WEEK) {
-    if (!plan || !plan.tabs.length) throw new MaterialHold('INVALID_CLASS');
-    const expected = topics.find(t => t.id === plan.topicId && t.departmentSlug === 'elementary');
-    const isLesson = plan.topicId.startsWith('heidelberg-ld-');
-    if ((isLesson && !expected) || (label !== plan.label && !(isLesson && label === expected?.name)))
-      throw new MaterialHold('UNKNOWN_TOPIC');
-    return { date: folder.name, title, content, topicId: plan.topicId };
-  }
   const topicName = label.replace(/\s+\d+$/, '');
   const visible = getDepartmentTopics(
     topics.map((topic) => ({ ...topic, keywords: [] })),

@@ -48,7 +48,7 @@ function nextAction(run: AutomationRun, key: keyof AutomationStatus) {
     ? '주일에는 말씀 선포 후 직접 게시할 수 있습니다. 2027년 자동 게시는 월요일 오전 5시 15분부터 가능합니다.'
     : '공개 예정일과 주일학교 전환 설정을 확인하세요.';
   if (run.reason === 'APPROVAL_EVIDENCE_REQUIRED' && key === 'schoolMaterials') {
-    return '검수자가 최종 PDF를 해당 주일의 날짜 폴더로 옮겼는지 확인하세요.';
+    return '검수자 계정으로 PDF를 해당 주일의 날짜 폴더에 다시 올리거나 옮겨 주세요.';
   }
   if (run.reason === 'CHECK_FAILED' && key === 'schoolMaterials') return '주일학교 학기와 진도표, 검수 폴더를 확인하세요.';
   if (run.reason && Object.hasOwn(actions, run.reason)) return actions[run.reason];
