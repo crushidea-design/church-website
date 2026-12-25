@@ -18,11 +18,13 @@ const materials: Record<string, typeof workbook> = {
   family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
 };
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, teacher, student, guest, guestMessage, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, nextSunday, nextGuides, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
   sundayKey: string;
+  nextSunday: string;
+  nextGuides: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   teacher: boolean;
   student: boolean;
   guest: boolean;
@@ -35,6 +37,8 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
   const state = { nextGenerationBackPath: location.pathname + location.search };
   const [, month, day] = sundayKey.split('-').map(Number);
   const date = month + '월 ' + day + '일';
+  const [, nextMonth, nextDay] = nextSunday.split('-').map(Number);
+  const guides = nextGuides.flatMap(group => group.posts.map(post => ({ post, name: group.name })));
   const family = !guest && !student;
   const items = groups.flatMap(group => group.posts.map(post => ({
     post, tabId: group.tabId, name: group.tabId === 'family_worship' ? '가정예배지' : group.name,
@@ -109,6 +113,17 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, te
           ) : !items.length && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
               {date} 주일 자료를 준비하고 있어요.{retry}
+            </div>
+          )}
+          {guides.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-slate-600">
+              <span>다음 주일 <time dateTime={nextSunday}>{nextMonth}월 {nextDay}일</time> 준비</span>
+              {guides.map(({ post, name }) => (
+                <Link key={post.id} state={state} className={secondary} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}>
+                  <ClipboardList size={16} aria-hidden="true" />{name}
+                  {post.isPublished === false && <UnpublishedBadge />}
+                </Link>
+              ))}
             </div>
           )}
         </>

@@ -198,7 +198,7 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
     if (school) {
       if ((await receipt.get()).get('finished')) return 'skipped';
       if (!(await source.approved(candidate))) throw new MaterialHold('APPROVAL_EVIDENCE_REQUIRED');
-      if (!schoolReleased(week.date, (await flag.get()).get('sunday_school_2027') === true)) return 'pending';
+      if (!schoolReleased(week.date, tab, (await flag.get()).get('sunday_school_2027') === true)) return 'pending';
     }
     const hash = createHash('sha256')
       .update(JSON.stringify([folder.id, week, file.id, file.name, file.version, file.md5Checksum]))
@@ -233,7 +233,7 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
       if (state?.hash !== hash || state.token !== reserve) throw new MaterialHold('SOURCE_CHANGED');
       const plan = school ? await readSchoolPlan(db, week.date, tx) : undefined;
       if (plan) {
-        if (!schoolReleased(week.date, (await tx.get(flag)).get('sunday_school_2027') === true))
+        if (!schoolReleased(week.date, tab, (await tx.get(flag)).get('sunday_school_2027') === true))
           throw new MaterialHold('NOT_RELEASED');
         if (!plan.tabs.includes(tab) || tabFromName(file.name, week.date) !== tab) throw new MaterialHold('INVALID_CLASS');
       }

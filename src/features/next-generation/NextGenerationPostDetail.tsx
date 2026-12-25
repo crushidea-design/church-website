@@ -35,6 +35,8 @@ import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
 import { guideClass } from '../sunday-school/home/weeklyMaterials';
+import { schoolDay } from '../sunday-school/home/useSchoolDay';
+import { guideOpenFor } from '../sunday-school/releaseDay';
 import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
@@ -125,7 +127,9 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
           ] : [];
           const linked = await Promise.allSettled(children.map(ref => getDoc(ref)));
           if (cancelled) return;
-          if (!assigned && !linked.some(row => row.status === 'fulfilled' && row.value.data()?.groupId === guideFor)) {
+          // Published a week early for teachers; a parent's saved link opens on the Sunday.
+          const open = guideOpenFor(data, schoolDay().today, []);
+          if (!assigned && !(open && linked.some(row => row.status === 'fulfilled' && row.value.data()?.groupId === guideFor))) {
             navigate(NEXT_GENERATION_PATH + '/school', { replace: true });
             return;
           }

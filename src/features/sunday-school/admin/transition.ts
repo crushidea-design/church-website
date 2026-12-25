@@ -7,6 +7,7 @@ import {
 import type { NextGenerationTopicOption } from '../../../lib/nextGenerationTopics';
 import { ARCHIVED_TAB_IDS, PREPARATION_TAB_IDS, SCHOOL_DEPARTMENT_SLUG, SCHOOL_TAB_ORDER } from '../home/libraryTabs';
 import { CLASS_TAB_IDS, GUIDE_TAB_IDS } from '../home/weeklyMaterials';
+import { releaseDay } from '../releaseDay';
 
 // Pure helpers for the "전환 준비" admin section (plan §5-3). The Firestore
 // reads/writes live in api.ts; nothing here touches the network.
@@ -64,7 +65,8 @@ export function preparationHold(post: { tabSlug: string; weekKey: string; schedu
   const date = new Date(post.weekKey + 'T00:00:00Z');
   if (date.getUTCDay() !== 0 || date.toISOString().slice(0, 10) !== post.weekKey) return '주일 날짜를 확인하세요.';
   if (post.weekKey < '2027-01-03') return '개편 이전 자료입니다.';
-  if (post.weekKey > today) return '해당 주일부터 공개할 수 있습니다.';
+  const opens = releaseDay(post.weekKey, post.tabSlug);
+  if (opens > today) return opens === post.weekKey ? '해당 주일부터 공개할 수 있습니다.' : '한 주 전 주일(' + opens + ')부터 공개할 수 있습니다.';
   return null;
 }
 
