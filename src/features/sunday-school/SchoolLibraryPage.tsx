@@ -28,7 +28,8 @@ import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
 import { useSchoolDay } from './home/useSchoolDay';
 import { nextWeekKey } from './journey/journey';
 import { useJourneyChildren } from './journey/useJourneyChildren';
-import { canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
+import { SCHOOL_CLASS_IDS, canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
+import { guideOpenFor } from './releaseDay';
 import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
@@ -161,7 +162,14 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
     ...weeklyAllowed,
   ])).sort();
-  const { posts, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
+  const { posts: loaded, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
+
+  // Parents, including teachers of another class, wait for the Sunday itself.
+  const taughtKey = manageableClassIds(isPastor || isAdmin, teacher && isMember ? member?.groupIds : undefined).join('|');
+  const posts = useMemo(() => {
+    const taught = SCHOOL_CLASS_IDS.filter(id => taughtKey.split('|').includes(id));
+    return loaded.filter(post => guideOpenFor(post, today, taught));
+  }, [loaded, today, taughtKey]);
 
   const weeklyGroups = groupWeeklyMaterials({
     posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed,

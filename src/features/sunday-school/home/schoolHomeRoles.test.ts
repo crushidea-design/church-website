@@ -9,7 +9,7 @@ import { WEEKLY_TAB_NAMES } from './weeklyMaterials';
 // Render the actual school page, its weekly shortcuts, class selector, library and
 // highlight band. Replace data sources and child panels that subscribe to Firestore.
 const example = vi.hoisted(() => ({
-  role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', waiting: false,
+  role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false,
 }));
 vi.mock('../../../lib/auth', () => ({ useAuth: () => ({ role: 'regular', loading: false }) }));
 vi.mock('../../../lib/nextGenerationAuth', () => ({
@@ -32,7 +32,7 @@ vi.mock('../api', () => ({
     terms: DEFAULT_SCHOOL_TERMS, classes: DEFAULT_SCHOOL_CLASSES, curriculum: DEFAULT_SCHOOL_CURRICULUM,
   }),
 }));
-vi.mock('./useSchoolDay', () => ({ useSchoolDay: () => ({ sunday: example.sunday, today: example.sunday }) }));
+vi.mock('./useSchoolDay', () => ({ useSchoolDay: () => ({ sunday: example.sunday, today: example.today || example.sunday }) }));
 vi.mock('../journey/useJourneyChildren', () => ({
   useJourneyChildren: () => {
     const children = example.approved && ['학부모', '학생'].includes(example.role)
@@ -71,7 +71,7 @@ function renderHome(search = '') {
 
 describe('2027 school home by viewer', () => {
   beforeEach(() => {
-    Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', waiting: false });
+    Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false });
   });
 
   it.each([
@@ -200,6 +200,19 @@ describe('2027 school home by viewer', () => {
       example.role = role;
       expect(weekly()).not.toContain('/next/post/2027-01-10-');
     }
+  });
+
+  it('keeps the next guide from parents until the Sunday, in the library too', () => {
+    const guides = '?class=seum&resource=class_guides';
+    Object.assign(example, { sunday: '2027-01-03', today: '2027-01-09' });
+    expect(renderHome(guides)).toContain('/next/post/2027-01-03-guide_seum');
+    expect(renderHome(guides)).not.toContain('/next/post/2027-01-10-guide_seum');
+    for (const role of ['교사', '교역자']) {
+      example.role = role;
+      expect(renderHome(guides).split('id="school-library"')[1]).toContain('/next/post/2027-01-10-guide_seum');
+    }
+    Object.assign(example, { role: '학부모', sunday: '2027-01-10', today: '2027-01-10' });
+    expect(renderHome(guides)).toContain('/next/post/2027-01-10-guide_seum');
   });
 
   it.each(['parent_guide', 'seed_songs_stories'])('opens the first available tab for retired bookmark %s', resource => {
