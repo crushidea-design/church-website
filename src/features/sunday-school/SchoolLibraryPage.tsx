@@ -281,7 +281,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
         teacher={teacher} student={isRestricted} nextSunday={nextSunday} nextGuides={nextGuides}
         loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
-      {(!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
+      {(hasAccess || isAdmin) && (!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
       <SchoolParticipation canShareFamily={hasAccess && !isRestricted} sundayKey={sundayKey} todayKey={today} viewer={viewer} links={links} />
       <CurriculumProgress progress={progress} />
 

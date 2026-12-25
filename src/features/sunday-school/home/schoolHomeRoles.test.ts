@@ -29,7 +29,9 @@ vi.mock('../../../lib/attachments', () => ({ getPostAttachments: () => [] }));
 vi.mock('../identity', () => ({ useSchoolIdentity: () => ({ identity: { motto: '예시 표어', verseRef: '골 2:6-7' } }) }));
 vi.mock('../api', () => ({
   useSundaySchoolCatalog: () => ({
-    terms: DEFAULT_SCHOOL_TERMS, classes: DEFAULT_SCHOOL_CLASSES, curriculum: DEFAULT_SCHOOL_CURRICULUM,
+    terms: DEFAULT_SCHOOL_TERMS, classes: DEFAULT_SCHOOL_CLASSES,
+    curriculum: DEFAULT_SCHOOL_CURRICULUM.map(entry => entry.date === '2027-01-10'
+      ? { ...entry, memory: { jaram: '자람 암송 구절', seum: '세움 암송 구절', didim: '디딤 암송 구절' } } : entry),
   }),
 }));
 vi.mock('./useSchoolDay', () => ({ useSchoolDay: () => ({ sunday: example.sunday, today: example.today || example.sunday }) }));
@@ -304,6 +306,20 @@ describe('2027 school home by viewer', () => {
     expect(html).not.toContain('교역자용 준비 화면');
     expect(html).not.toContain('자료 올리기');
     expect(html).not.toContain('예배드린 날 기록하기');
+  });
+
+  it('shows memory verses only to approved members', () => {
+    for (const role of ['학부모', '교사', '학생']) {
+      Object.assign(example, { role, approved: true });
+      expect(renderHome()).toContain('세움 암송 구절');
+      expect(renderHome()).not.toContain('디딤 암송 구절');
+    }
+    for (const role of ['', '학부모', '교사', '학생']) {
+      Object.assign(example, { role, approved: false });
+      for (const query of ['', '?class=all', '?class=seum', '?class=seed']) {
+        expect(renderHome(query)).not.toMatch(/이번 주 암송|암송 구절|암송 대신/);
+      }
+    }
   });
 
   it.each(['', '학부모', '교사', '학생'])('shows only public shortcuts to guests or unapproved %s accounts', role => {
