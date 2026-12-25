@@ -6,12 +6,6 @@ export type MemoryClassId = 'jaram' | 'seum' | 'didim';
 /** 암송하는 반. 씨앗반은 암송 대신 주중에 말씀 동화를 다시 읽는다. */
 export const MEMORY_CLASS_IDS: readonly MemoryClassId[] = ['jaram', 'seum', 'didim'];
 
-export const MEMORY_LEVEL_LABELS: Record<MemoryClassId, string> = {
-  jaram: '질문 + 핵심 한 구절',
-  seum: '질문 + 답의 핵심 문장',
-  didim: '질문 + 답 전체',
-};
-
 export const SEED_MEMORY_NOTE = '씨앗반은 암송 대신 주일에 함께 읽은 말씀 동화를 주중에 다시 읽습니다.';
 
 export const isMemoryClass = (id: string): id is MemoryClassId =>
@@ -64,15 +58,11 @@ export function memoryWarnings(memory: CurriculumMemory | undefined, questions?:
       warnings.push(`암송 문항(${memory.question}문)이 이번 주 문 범위 밖입니다.`);
     }
   }
-  if (hasMemoryText(memory) && memory.question === undefined) {
-    warnings.push('암송 문구가 있으면 암송할 문항도 정해 주세요.');
-  }
   return warnings;
 }
 
 export interface MemoryLine {
   classId: MemoryClassId;
-  level: string;
   text: string;
 }
 
@@ -83,7 +73,7 @@ export function getMemoryLines(entry: CurriculumEntry | undefined, classFilter: 
   const ids = classFilter === 'all' ? MEMORY_CLASS_IDS : isMemoryClass(classFilter) ? [classFilter] : [];
   return ids
     .filter((id) => !!memory[id])
-    .map((id) => ({ classId: id, level: MEMORY_LEVEL_LABELS[id], text: memory[id] as string }));
+    .map((id) => ({ classId: id, text: memory[id] as string }));
 }
 
 /**

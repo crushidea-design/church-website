@@ -76,7 +76,12 @@ describe('getMemoryCheckTarget', () => {
   ];
 
   it('returns last week memory at the class level', () => {
-    expect(getMemoryCheckTarget(curriculum, '2027-03-07', 'seum')).toEqual({ question: 3, label: '3문', text: '문장' });
+    expect(getMemoryCheckTarget(curriculum, '2027-03-07', 'seum')).toEqual({ question: 3, label: '지난주 암송 3문', text: '문장' });
+  });
+
+  it('labels a Bible verse without a question number', () => {
+    const verses = [entry('2027-01-03', { memory: { seum: '골로새서 2:6' } })];
+    expect(getMemoryCheckTarget(verses, '2027-01-10', 'seum')).toEqual({ question: undefined, label: '지난주 암송', text: '골로새서 2:6' });
   });
 
   it('is undefined for seed and when there is nothing before', () => {

@@ -73,7 +73,7 @@ export function getWeekCurriculumInfo(curriculum: CurriculumEntry[], sundayKey: 
 
 export interface MemoryCheckTarget {
   question?: number;
-  /** 예: "3문" */
+  /** 예: "지난주 암송 3문", 성경 구절이면 "지난주 암송" */
   label: string;
   /** 반 수준에 맞는 암송 문구 (없을 수 있음). */
   text?: string;
@@ -91,7 +91,7 @@ export function getMemoryCheckTarget(
   const question = entry.memory?.question;
   return {
     question,
-    label: question === undefined ? '지난주 암송' : `${question}문`,
+    label: question === undefined ? '지난주 암송' : `지난주 암송 ${question}문`,
     text: getMemoryLines(entry, classId)[0]?.text,
   };
 }

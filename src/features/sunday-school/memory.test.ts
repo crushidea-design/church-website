@@ -55,8 +55,8 @@ describe('memoryWarnings', () => {
     expect(memoryWarnings({ question: 6, seum: 'x' }, [3, 5])).toEqual(['암송 문항(6문)이 이번 주 문 범위 밖입니다.']);
   });
 
-  it('warns when text has no question', () => {
-    expect(memoryWarnings({ didim: 'x' }, [1, 1])).toEqual(['암송 문구가 있으면 암송할 문항도 정해 주세요.']);
+  it('accepts a Bible verse, which has no question number', () => {
+    expect(memoryWarnings({ didim: 'x' }, [1, 1])).toEqual([]);
   });
 
   it('warns on an impossible question number', () => {
@@ -78,7 +78,7 @@ describe('getMemoryLines', () => {
 
   it('shows only the selected class', () => {
     expect(getMemoryLines(withMemory, 'didim')).toEqual([
-      { classId: 'didim', level: '질문 + 답 전체', text: 'c' },
+      { classId: 'didim', text: 'c' },
     ]);
     expect(getMemoryLines(withMemory, 'seum')).toEqual([]);
   });
