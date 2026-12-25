@@ -1,5 +1,6 @@
 import { supportsNextGenerationTopic } from '../../lib/nextGenerationTopics';
 import { CLASS_TAB_IDS, GUIDE_TAB_IDS } from '../sunday-school/home/weeklyMaterials';
+import { releaseDay } from '../sunday-school/releaseDay';
 import { isSunday } from '../sunday-school/uploadPolicy';
 import { isElementaryWeeklyResource } from './sharedConstants';
 
@@ -41,7 +42,7 @@ export function materialWeekError(fields: MaterialFields, source: MaterialSource
   if (!week && !source.nextGenerationWeekKey && !fields.classMaterial) return null;
   if (!isSunday(week)) return '해당 주일에 일요일 날짜를 입력해 주세요.';
   if (fields.classMaterial && week < '2027-01-03') return '새 반 자료는 2027년 1월 3일부터 등록할 수 있습니다.';
-  if (source.isPublished === true && week !== source.nextGenerationWeekKey && week >= '2027-01-03' && week > today) {
+  if (source.isPublished === true && week !== source.nextGenerationWeekKey && week >= '2027-01-03' && releaseDay(week, fields.tab) > today) {
     return '공개 중인 자료를 미래 주일로 옮길 수 없습니다. 비공개로 전환한 뒤 수정해 주세요.';
   }
   return null;

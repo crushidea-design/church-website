@@ -82,6 +82,13 @@ describe('school launch publication checks', () => {
       expect(preparationHold({ ...post, weekKey }, '2027-03-01')).toBeTruthy();
     }
   });
+  it('lets approved class guides open one Sunday ahead', () => {
+    const guide = { ...post, tabSlug: 'guide_didim', weekKey: '2027-01-10' };
+    expect(preparationHold(guide, '2027-01-02')).toContain('2027-01-03');
+    expect(preparationHold(guide, '2027-01-03')).toBeNull();
+    expect(preparationHold({ ...guide, tabSlug: 'workbook_didim' }, '2027-01-03')).toBeTruthy();
+    expect(preparationHold({ ...guide, weekKey: '2026-12-27' }, '2026-12-25')).toBeTruthy();
+  });
   it('allows nonweekly event notices but excludes archives and other departments', () => {
     for (const tabSlug of ['parent_guide', 'school_events']) {
       expect(preparationHold({ ...post, tabSlug, weekKey: '' }, '2027-01-03')).toBeNull();

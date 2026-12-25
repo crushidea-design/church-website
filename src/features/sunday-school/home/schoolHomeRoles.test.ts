@@ -189,6 +189,19 @@ describe('2027 school home by viewer', () => {
     for (const id of ['jaram', 'seum', 'didim']) expect(all).toContain('/next/post/2027-01-10-guide_' + id);
   });
 
+  it('points teachers to the next Sunday’s guide without changing this week’s list', () => {
+    Object.assign(example, { role: '교사', sunday: '2027-01-03' });
+    const weekly = () => renderHome('?class=seum').split('id="school-week"')[1].split('</section>')[0];
+    expect(weekly()).toContain('다음 주일');
+    expect(weekly()).toContain('/next/post/2027-01-10-guide_seum');
+    expect(weekly()).not.toMatch(/2027-01-10-(?:workbook|elementary|family|guide_(?:jaram|didim))/);
+    expect(weekly()).toContain('/next/post/2027-01-03-guide_seum');
+    for (const role of ['학부모', '학생']) {
+      example.role = role;
+      expect(weekly()).not.toContain('/next/post/2027-01-10-');
+    }
+  });
+
   it.each(['parent_guide', 'seed_songs_stories'])('opens the first available tab for retired bookmark %s', resource => {
     const library = renderHome('?resource=' + resource).split('id="school-library"')[1];
     expect(library).toContain('수업원고');

@@ -161,8 +161,14 @@ describe('주차별 게시·누락 점검', () => {
   });
   it('uses Korean civil midnight and reserves Sunday for the manual family path', () => {
     expect(koreaDay(new Date('2027-01-02T15:00:00Z'))).toBe(opening);
-    expect(schoolReleased(opening, true, new Date('2027-01-02T14:59:59Z'))).toBe(false);
-    expect(schoolReleased(opening, false, new Date('2027-01-04T01:00:00Z'))).toBe(false);
+    const before = new Date('2027-01-02T14:59:59Z');
+    for (const tab of ['elementary_script', 'family_column', 'workbook_seum'] as const) expect(schoolReleased(opening, tab, true, before)).toBe(false);
+    expect(schoolReleased(opening, 'workbook_seum', false, new Date('2027-01-04T01:00:00Z'))).toBe(false);
+    // Class guides open at Korean midnight one Sunday ahead, still behind the switch.
+    expect(schoolReleased(week, 'guide_seum', true, before)).toBe(false);
+    expect(schoolReleased(week, 'guide_seum', true, new Date('2027-01-02T15:00:00Z'))).toBe(true);
+    expect(schoolReleased(week, 'guide_seum', false, new Date('2027-01-02T15:00:00Z'))).toBe(false);
+    expect(schoolReleased(week, 'workbook_seum', true, new Date('2027-01-02T15:00:00Z'))).toBe(false);
     expect(familyEligible('2026-12-27', '2026-12-27')).toBe(true);
     expect(familyEligible(opening, opening)).toBe(false);
     expect(familyEligible(opening, '2027-01-04')).toBe(true);
@@ -227,7 +233,7 @@ function fixture() {
 
 describe('게시 직전 보호', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
-  it('publishes the eight approved opening PDFs only from January 3 KST, once per slot', async () => {
+  it('publishes the approved opening guides early and the other five only from January 3 KST, once per slot', async () => {
     const { publisher, rows, upload } = fixture();
     vi.useFakeTimers();
     rows.set('next_generation_school_curriculum/' + opening, { ...DEFAULT_SCHOOL_CURRICULUM.find(e => e.date === opening) });
@@ -237,10 +243,11 @@ describe('게시 직전 보호', () => {
       list: async id => id === SCHOOL_FOLDER ? [first] : names.map(file), diagnostic: vi.fn(),
     });
     vi.setSystemTime(new Date('2027-01-02T14:59:59Z'));
-    expect(await run()).toMatchObject({ pending: 8, published: 0, held: 0, failed: 0 });
-    expect(upload).not.toHaveBeenCalled();
+    const early = plan(opening).tabs.filter(tab => tab.startsWith('guide_'));
+    expect(await run()).toMatchObject({ pending: 5, published: 3, held: 0, failed: 0 });
+    expect([...rows.keys()].filter(key => key.startsWith('posts/')).sort()).toEqual(early.map(tab => 'posts/school-' + opening + '-' + tab).sort());
     vi.setSystemTime(new Date('2027-01-03T05:25:00+09:00'));
-    expect(await run()).toMatchObject({ published: 8, held: 0, failed: 0 });
+    expect(await run()).toMatchObject({ published: 5, skipped: 3, held: 0, failed: 0 });
     expect(await run()).toMatchObject({ published: 0, skipped: 8 });
     expect(upload).toHaveBeenCalledTimes(8);
     for (const tab of plan(week).tabs) {

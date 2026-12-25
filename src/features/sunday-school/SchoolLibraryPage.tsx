@@ -26,6 +26,7 @@ import ClassChips from './home/ClassChips';
 import SchoolWeekHero from './home/SchoolWeekHero';
 import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
 import { useSchoolDay } from './home/useSchoolDay';
+import { nextWeekKey } from './journey/journey';
 import { useJourneyChildren } from './journey/useJourneyChildren';
 import { canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
 import SchoolParticipation from './home/SchoolParticipation';
@@ -167,6 +168,11 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     postLimit: isGuest ? guestPostLimit : undefined,
   });
   const links = currentWeekLinks(weeklyGroups, classFilter);
+  // Guides open a week early. Point teachers to the next lesson from the home screen.
+  const nextSunday = nextWeekKey(sundayKey);
+  const nextGuides = teacher ? groupWeeklyMaterials({
+    posts, sundayKey: nextSunday, classFilter, allowedTabIds: weeklyAllowed.filter(id => guideClass(id)),
+  }) : [];
   const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
   const uploadSearch = new URLSearchParams();
   if (activeTab) uploadSearch.set('resource', activeTab.id);
@@ -264,7 +270,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
       )}
       <ThisWeekMaterials
         groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}
-        teacher={teacher} student={isRestricted}
+        teacher={teacher} student={isRestricted} nextSunday={nextSunday} nextGuides={nextGuides}
         loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
       {(!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}

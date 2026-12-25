@@ -1,5 +1,6 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { SCHOOL_TERMS_COLLECTION, SCHOOL_CURRICULUM_COLLECTION, type SchoolTerm, type CurriculumEntry } from '../../src/features/sunday-school/types.ts';
+import { releaseDay } from '../../src/features/sunday-school/releaseDay.ts';
 import { NEXT_GENERATION_UNASSIGNED_TOPIC_ID } from '../../src/lib/nextGenerationTopics.ts';
 
 export const FIRST_SCHOOL_WEEK = '2027-01-03';
@@ -62,8 +63,9 @@ export async function readSchoolPlan(db: Firestore, date: string, tx?: Transacti
   return planForSunday(date, all.docs.map(d => ({ ...d.data(), id: d.id }) as SchoolTerm), row.data() as CurriculumEntry | undefined);
 }
 
-export function schoolReleased(date: string, enabled: boolean, now = new Date()) {
-  return enabled && date <= koreaDay(now);
+// Class guides open one Sunday ahead; everything else opens on its own Sunday.
+export function schoolReleased(date: string, tab: Tab, enabled: boolean, now = new Date()) {
+  return enabled && releaseDay(date, tab) <= koreaDay(now);
 }
 
 // The Sunday slot is reserved for manual publication after worship. The earliest

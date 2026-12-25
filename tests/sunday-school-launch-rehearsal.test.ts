@@ -151,19 +151,20 @@ describe('주일학교 개강과 첫 수업 연속 모의 운영', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps both weeks pending, releases only the opening, then delivers each class without replacing the first week', async () => {
+  it('keeps both weeks pending, releases the opening with the next guides, then delivers each class without replacing the first week', async () => {
     const r = rehearsal();
     expect(await r.run('2026-12-25')).toMatchObject({ pending: 16, published: 0, held: 0, failed: 0 });
     expect(await r.run(opening)).toMatchObject({ pending: 16, published: 0 });
     expect(r.upload).not.toHaveBeenCalled();
     r.rows.set(flag, { sunday_school_2027: true }); // Switched on after the Sunday morning run.
-    expect(await r.run('2027-01-04')).toMatchObject({ published: 8, pending: 8, held: 0, failed: 0 });
+    expect(await r.run('2027-01-04')).toMatchObject({ published: 11, pending: 5, held: 0, failed: 0 });
     const first = r.posts(opening);
     expect(new Set(first.map(post => post.topic))).toEqual(new Set(['unassigned']));
     expect(r.delivered(opening)).toEqual(new Set((await r.plan(opening)).tabs));
-    expect(await r.run('2027-01-09')).toMatchObject({ skipped: 8, pending: 8, published: 0 });
-    expect(r.posts(lesson)).toEqual([]);
-    expect(await r.run(lesson)).toMatchObject({ published: 8, skipped: 8, held: 0, failed: 0 });
+    expect(await r.run('2027-01-09')).toMatchObject({ skipped: 11, pending: 5, published: 0 });
+    // Only the class guides may appear before their own Sunday.
+    expect(r.posts(lesson).map(post => post.nextGenerationTabSlug).sort()).toEqual(['guide_didim', 'guide_jaram', 'guide_seum']);
+    expect(await r.run(lesson)).toMatchObject({ published: 5, skipped: 11, held: 0, failed: 0 });
     expect(await r.run('2027-01-11')).toMatchObject({ skipped: 16, published: 0 });
     expect(r.upload).toHaveBeenCalledTimes(16);
     expect(r.posts(opening)).toEqual(first);
@@ -199,8 +200,8 @@ describe('주일학교 개강과 첫 수업 연속 모의 운영', () => {
       'hold-2027-01-10-workbook_seum-APPROVAL_EVIDENCE_REQUIRED',
     ]);
     r.rows.set(flag, { sunday_school_2027: true });
-    expect(await r.run(opening)).toMatchObject({ published: 8, held: 2, failed: 0 });
-    expect(await r.run(lesson)).toMatchObject({ published: 5, held: 2, skipped: 8, failed: 0 });
+    expect(await r.run(opening)).toMatchObject({ published: 11, held: 2, failed: 0 });
+    expect(await r.run(lesson)).toMatchObject({ published: 2, held: 2, skipped: 11, failed: 0 });
     const posted = r.delivered(lesson);
     expect(missingSchoolMaterials(posted, [], expected, lesson)).toEqual(['자람반 공과', '세움반 공과', '디딤반 공과']);
     r.files.delete('second-jaram-copy');

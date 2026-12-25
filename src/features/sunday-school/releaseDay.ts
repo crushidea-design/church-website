@@ -1,0 +1,16 @@
+import { guideClass } from './home/weeklyMaterials';
+
+/** Teachers prepare with the class guides, so they open one Sunday ahead. */
+export const GUIDE_LEAD_DAYS = 7;
+
+/**
+ * First day (Korea, YYYY-MM-DD) a week's material may be public. The publisher,
+ * upload form, editor and selective publish must all use this same rule.
+ */
+export function releaseDay(week: string, tab?: string): string {
+  if (!guideClass(tab)) return week;
+  const day = new Date(week + 'T12:00:00Z');
+  if (Number.isNaN(day.getTime())) return week;
+  day.setUTCDate(day.getUTCDate() - GUIDE_LEAD_DAYS);
+  return day.toISOString().slice(0, 10);
+}
