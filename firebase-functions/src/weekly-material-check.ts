@@ -29,7 +29,7 @@ export function checkTarget(scheduleTime: string) {
 }
 
 const reasons: Record<string, string> = {
-  APPROVAL_EVIDENCE_REQUIRED: '날짜 폴더 설명과 PDF를 확정한 뒤 검수자가 해당 PDF를 날짜 폴더로 다시 옮겨 주세요',
+  APPROVAL_EVIDENCE_REQUIRED: '검수자 계정으로 PDF를 날짜 폴더에 다시 올리거나 옮겨 주세요',
   INVALID_CLASS: '이번 주 자동 게시 자료 종류와 반 이름을 확인해 주세요',
   EXISTING_WEEK: '같은 주일 자료가 이미 있습니다',
   UNPUBLISHED_CONFLICT: '같은 주일에 비공개 또는 보관된 글이 있습니다',
@@ -48,8 +48,8 @@ const reasons: Record<string, string> = {
 
 function holdMessage(week: string, code: string) {
   if (week >= FIRST_SCHOOL_WEEK) {
-    if (code === 'UNKNOWN_TOPIC') return '해당 주일 진도표와 폴더 설명의 주제명을 확인해 주세요';
-    if (code === 'INVALID_WEEK_DESCRIPTION') return '폴더 설명 첫 줄에 [개강] 또는 [하이델베르크 제1주일]처럼 주제와 제목을, 다음 줄에 소개 글을 적어 주세요';
+    if (code === 'UNKNOWN_TOPIC') return '폴더 설명의 [주제]가 그 주일 진도표와 다릅니다. 설명을 비우면 진도표 제목으로 게시합니다';
+    if (code === 'INVALID_WEEK_DESCRIPTION') return '날짜 폴더 설명을 읽지 못했습니다. 설명을 비우면 진도표 제목으로 게시합니다';
   }
   return reasons[code] || '자동 게시 처리 중 오류가 발생했습니다';
 }
