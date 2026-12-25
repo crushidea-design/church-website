@@ -35,9 +35,7 @@ export default function ThisWeekMemory({
             <div className={`mt-3 grid gap-3 ${lines.length > 1 ? 'md:grid-cols-3' : ''}`}>
               {lines.map((line) => (
                 <div key={line.classId} className="rounded-lg bg-white p-4 ring-1 ring-emerald-100">
-                  <p className="text-xs font-black text-emerald-700">
-                    {CLASS_NAMES[line.classId]} · {line.level}
-                  </p>
+                  <p className="text-xs font-black text-emerald-700">{CLASS_NAMES[line.classId]}</p>
                   <p className="mt-2 whitespace-pre-line text-base font-bold leading-7 text-emerald-950">{line.text}</p>
                 </div>
               ))}

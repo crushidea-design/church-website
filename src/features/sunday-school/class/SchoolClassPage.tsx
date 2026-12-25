@@ -236,13 +236,19 @@ function ClassBoard({
         </p>
       )}
 
+      {showMemory && memoryTarget?.text && (
+        <p className="mt-4 whitespace-pre-line text-sm leading-6 text-emerald-950">
+          <span className="font-black">{memoryTarget.label}</span> {memoryTarget.text}
+        </p>
+      )}
+
       <div className="mt-4">
         <div className={`hidden rounded-lg bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-900 ${grid}`} aria-hidden="true">
           <span>이름 · 지난주 기록</span>
           <span className="text-center">1교시</span>
           <span className="text-center">2교시</span>
           <span className="text-center">공예배</span>
-          {withPromise && <span className="text-center">{showMemory ? `지난주 암송 (${memoryTarget?.label})` : ''}</span>}
+          {withPromise && <span className="text-center">{showMemory ? memoryTarget?.label : ''}</span>}
           {withPromise && <span>이번 주 실천 약속</span>}
           {withPromise && <span>지난주 약속</span>}
         </div>
@@ -290,7 +296,7 @@ function ClassBoard({
                         {showMemory ? (
                           <Toggle
                             student={row.name}
-                            label={`지난주 암송 ${memoryTarget?.label ?? ''}`}
+                            label={memoryTarget?.label ?? '지난주 암송'}
                             checked={row.memoryChecked}
                             disabled={saving}
                             onChange={(next) => patch(row.uid, { memoryChecked: next })}

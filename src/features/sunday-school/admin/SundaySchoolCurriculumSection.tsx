@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { deleteCurriculumEntry, saveCurriculumEntry } from '../api';
 import { HEIDELBERG_LORDS_DAYS } from '../heidelberg';
 import { findTermForDate } from '../schedule';
-import { MEMORY_CLASS_IDS, MEMORY_LEVEL_LABELS, buildMemory, hasMemoryText, memoryWarnings } from '../memory';
+import { MEMORY_CLASS_IDS, buildMemory, hasMemoryText, memoryWarnings } from '../memory';
 import type { CurriculumEntry, CurriculumEntryKind, SchoolTerm } from '../types';
 import { toLocalDateKey } from '../../../lib/nextGenerationResources';
 import {
@@ -291,12 +291,12 @@ export default function SundaySchoolCurriculumSection({
                   onChange={(e) => update({ memoryQuestion: e.target.value })}
                 />
               </label>
-              <p className="pb-2 text-xs text-wood-500">한 주에 여러 문을 배우면 암송할 문 하나만 정합니다. 씨앗반은 암송하지 않습니다.</p>
+              <p className="pb-2 text-xs text-wood-500">요리문답을 외우는 주에만 문항을 적고, 성경 구절이면 비워 둡니다. 씨앗반은 암송하지 않습니다.</p>
             </div>
             <div className="mt-2 grid gap-2 md:grid-cols-3">
               {MEMORY_CLASS_IDS.map((id) => (
                 <label key={id} className="text-xs font-bold text-wood-600">
-                  {MEMORY_CLASS_NAMES[id]} · {MEMORY_LEVEL_LABELS[id]}
+                  {MEMORY_CLASS_NAMES[id]}
                   <textarea
                     rows={id === 'didim' ? 5 : 3}
                     className={inputClass}
