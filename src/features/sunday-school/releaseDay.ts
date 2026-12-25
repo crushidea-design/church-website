@@ -25,3 +25,8 @@ export function guideOpenFor(post: { nextGenerationTabSlug?: string; subCategory
   const id = guideClass(post.nextGenerationTabSlug || post.subCategory);
   return !id || taught.includes(id) || !post.nextGenerationWeekKey || post.nextGenerationWeekKey <= today;
 }
+
+/** '2027.01.10 주일'. Guides go up a week early, so the upload date would name the wrong Sunday. */
+export function lessonDate(week?: string): string {
+  return week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week.replaceAll('-', '.') + ' 주일' : '';
+}

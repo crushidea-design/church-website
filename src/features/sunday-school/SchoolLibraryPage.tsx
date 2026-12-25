@@ -29,7 +29,7 @@ import { useSchoolDay } from './home/useSchoolDay';
 import { nextWeekKey } from './journey/journey';
 import { useJourneyChildren } from './journey/useJourneyChildren';
 import { SCHOOL_CLASS_IDS, canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
-import { guideOpenFor } from './releaseDay';
+import { guideOpenFor, lessonDate } from './releaseDay';
 import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
 import {
@@ -398,7 +398,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                                 <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)} state={{ nextGenerationBackPath: listPath }}
                                   className="flex items-center gap-3 py-3 text-emerald-950 hover:bg-emerald-50/50 sm:gap-6 sm:px-2">
                                   <span className="flex min-w-0 flex-1 flex-col-reverse gap-1 sm:flex-row sm:items-center sm:gap-6">
-                                    <span className="shrink-0 text-sm tabular-nums text-slate-500">{formatDate(post.createdAt)}</span>
+                                    <span className="shrink-0 text-sm tabular-nums text-slate-500">{lessonDate(post.nextGenerationWeekKey) || formatDate(post.createdAt)}</span>
                                     <span className="font-bold">{post.title || activeTab.name}</span>
                                   </span>
                                   {post.isPublished === false && <UnpublishedBadge />}

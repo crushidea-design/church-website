@@ -209,7 +209,9 @@ describe('2027 school home by viewer', () => {
     expect(renderHome(guides)).not.toContain('/next/post/2027-01-10-guide_seum');
     for (const role of ['교사', '교역자']) {
       example.role = role;
-      expect(renderHome(guides).split('id="school-library"')[1]).toContain('/next/post/2027-01-10-guide_seum');
+      const library = renderHome(guides).split('id="school-library"')[1];
+      expect(library).toContain('/next/post/2027-01-10-guide_seum');
+      expect(library).toContain('2027.01.10 주일');
     }
     Object.assign(example, { role: '학부모', sunday: '2027-01-10', today: '2027-01-10' });
     expect(renderHome(guides)).toContain('/next/post/2027-01-10-guide_seum');

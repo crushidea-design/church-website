@@ -36,7 +36,7 @@ import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
 import { guideClass } from '../sunday-school/home/weeklyMaterials';
 import { schoolDay } from '../sunday-school/home/useSchoolDay';
-import { guideOpenFor } from '../sunday-school/releaseDay';
+import { guideOpenFor, lessonDate } from '../sunday-school/releaseDay';
 import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
@@ -283,7 +283,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
                 </span>
               )}
             </div>
-            <span className="text-sm font-bold text-slate-500">{formatDate(post.createdAt, 'yyyy.MM.dd HH:mm')}</span>
+            <span className="text-sm font-bold text-slate-500">{(schoolMode && lessonDate(post.nextGenerationWeekKey)) || formatDate(post.createdAt, 'yyyy.MM.dd HH:mm')}</span>
           </div>
 
           <h1 className="text-3xl font-black leading-tight tracking-normal text-emerald-950 sm:text-4xl">
