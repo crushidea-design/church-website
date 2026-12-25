@@ -5,13 +5,17 @@ import {
   deleteField,
   doc,
   getDocs,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
-  updateDoc,
+  runTransaction,
+  startAfter,
+  Timestamp,
+  type QueryDocumentSnapshot,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -28,7 +32,10 @@ import {
 } from './types';
 import type { CurriculumEntry, SchoolClass, SchoolTerm } from './types';
 import { SUNDAY_SCHOOL_FLAG_DOC, SUNDAY_SCHOOL_FLAG_FIELD } from './flags';
-import type { InventoryPost } from './admin/transition';
+import { existingMaterialMessage, existingWeeklyMaterials, familyWorshipReady } from './familyWorshipReview';
+import { schoolDay } from './home/useSchoolDay';
+export { readWeekPosts } from './familyWorshipReview';
+import { isSchoolTransitionPost, preparationHold, type InventoryPost } from './admin/transition';
 import {
   buildHeidelbergTopics,
   buildPreparationTabs,
@@ -211,30 +218,45 @@ export interface PreparationPostSummary {
   tabSlug: string;
   weekKey: string;
   topicId: string;
+  nextGenerationDepartmentSlug: string;
+  scheduled: boolean;
+  createdDate: string;
+  isArchived: boolean;
+  revision: string;
 }
 
-/** Unpublished next-generation posts (readable by the site admin only). */
-export async function fetchUnpublishedPreparationPosts(): Promise<PreparationPostSummary[]> {
-  // Same shape as the deployed isPublished + category + createdAt index.
-  const snapshot = await getDocs(
+function preparationPost(id: string, data: Record<string, unknown>): PreparationPostSummary {
+  const string = (value: unknown) => typeof value === 'string' ? value : '';
+  return {
+    id,
+    title: string(data.title),
+    tabSlug: string(data.nextGenerationTabSlug || data.subCategory),
+    weekKey: string(data.nextGenerationWeekKey),
+    topicId: string(data.nextGenerationTopicId),
+    nextGenerationDepartmentSlug: string(data.nextGenerationDepartmentSlug),
+    scheduled: data.scheduledAt != null,
+    createdDate: data.createdAt instanceof Timestamp ? schoolDay(data.createdAt.toDate()).today : '',
+    isArchived: data.isArchived === true,
+    revision: JSON.stringify([data.createdAt, data.updatedAt, data.authorId]),
+  };
+}
+
+/** Use the existing isPublished + category + createdAt index, paging older drafts on demand. */
+export async function fetchUnpublishedPreparationPosts(after?: QueryDocumentSnapshot) {
+  const snapshot = await getDocsFromServer(
     query(
       collection(db, 'posts'),
       where('isPublished', '==', false),
       where('category', '==', 'next_generation'),
       orderBy('createdAt', 'desc'),
+      ...(after ? [startAfter(after)] : []),
       limit(100),
     ),
   );
-  return snapshot.docs.map((postDoc) => {
-    const data = postDoc.data();
-    return {
-      id: postDoc.id,
-      title: typeof data.title === 'string' ? data.title : '',
-      tabSlug: data.nextGenerationTabSlug || data.subCategory || '',
-      weekKey: data.nextGenerationWeekKey || '',
-      topicId: data.nextGenerationTopicId || '',
-    };
-  });
+  return {
+    posts: snapshot.docs.map((postDoc) => preparationPost(postDoc.id, postDoc.data())),
+    cursor: snapshot.docs.length === 100 ? snapshot.docs[99] : undefined,
+  };
 }
 
 /** Posts used by the preservation check (plan §5-3); read-only. */
@@ -252,7 +274,7 @@ export const INVENTORY_QUERY_LIMIT = 1000;
 /** Reads next-generation posts (published and private) for counting. Admin only for the private half. */
 export async function fetchPostsForInventory(): Promise<InventoryFetchResult> {
   const run = async (isPublished: boolean) => {
-    const snapshot = await getDocs(
+    const snapshot = await getDocsFromServer(
       query(
         collection(db, 'posts'),
         where('isPublished', '==', isPublished),
@@ -270,30 +292,120 @@ export async function fetchPostsForInventory(): Promise<InventoryFetchResult> {
   return { published: published.posts, unpublished: unpublished.posts, truncated: published.full || unpublished.full };
 }
 
-/**
- * Publishes the given private preparation posts. Only `isPublished` is written,
- * so the posts keep passing the Firestore rules' field whitelist.
- */
-export async function publishPreparationPosts(postIds: string[]): Promise<{ published: number; failed: string[] }> {
-  const failed: string[] = [];
-  let published = 0;
-  for (const id of postIds) {
-    try {
-      await updateDoc(doc(db, 'posts', id), { isPublished: true });
-      published += 1;
-    } catch (error) {
-      console.error('Failed to publish post', id, error);
-      failed.push(id);
+export interface PublicationReceipt {
+  id: string;
+  title: string;
+  tabSlug: string;
+  weekKey: string;
+  publishedAt: number;
+}
+
+/** Only finish the administrator's just-created draft, while the release is still allowed. */
+export async function publishUploadedMaterial(input: {
+  id: string; week: string; tab: string; authorId: string;
+}): Promise<string | null> {
+  const { id, week, tab, authorId } = input;
+  const conflicts = await existingWeeklyMaterials(week, [tab], true, id);
+  if (conflicts.length) return existingMaterialMessage(week, conflicts);
+  return runTransaction(db, async tx => {
+    const ref = doc(db, 'posts', id);
+    const post = (await tx.get(ref)).data();
+    if (!post || post.category !== 'next_generation' || post.nextGenerationDepartmentSlug !== 'elementary' ||
+      post.isPublished !== false || post.isArchived || post.scheduledAt != null || post.authorId !== authorId ||
+      post.nextGenerationTabSlug !== tab || post.nextGenerationWeekKey !== week ||
+      !post.createdAt?.isEqual(post.updatedAt)) {
+      return '업로드 중 글이 바뀌었습니다.';
     }
+    const hold = preparationHold(preparationPost(id, post), schoolDay().today);
+    if (hold) return hold;
+    if (tab !== 'family_worship') {
+      const flags = await tx.get(doc(db, SUNDAY_SCHOOL_FLAG_DOC.collection, SUNDAY_SCHOOL_FLAG_DOC.id));
+      if (flags.data()?.[SUNDAY_SCHOOL_FLAG_FIELD] !== true) return '주일학교 화면 전환이 꺼져 있습니다.';
+    }
+    if (post.attachmentCount || tab === 'family_worship') {
+      const files = (await tx.get(doc(db, 'next_generation_post_files', id))).data();
+      if (!files || files.postId !== id) return '첨부 저장을 확인하지 못했습니다.';
+      if (tab === 'family_worship' && !familyWorshipReady(files.pdfUrl, post.youtubeUrl)) {
+        return '예배지 PDF와 찬송 유튜브 링크를 확인해 주세요.';
+      }
+    }
+    tx.update(ref, { isPublished: true, updatedAt: serverTimestamp() });
+    return null;
+  });
+}
+
+class PublicationHold extends Error {}
+
+/** The transaction rechecks the reviewed revision. Only committed changes get receipts. */
+export async function publishPreparationPosts(
+  posts: PreparationPostSummary[],
+  onPublished?: (receipt: PublicationReceipt) => void,
+) {
+  const failures = new Map<string, string>();
+  const published: PublicationReceipt[] = [];
+  for (const reviewed of posts) {
+    let receipt: PublicationReceipt;
+    try {
+      const hold = preparationHold(reviewed, schoolDay().today);
+      if (hold) throw new PublicationHold(hold);
+      const conflicts = await existingWeeklyMaterials(reviewed.weekKey, [reviewed.tabSlug], true, reviewed.id);
+      if (conflicts.length) {
+        throw new PublicationHold('같은 주일에 같은 종류의 글이 있습니다. 비공개·보관 자료도 확인해 주세요.');
+      }
+      const ref = doc(db, 'posts', reviewed.id);
+      receipt = await runTransaction(db, async (tx) => {
+        const data = (await tx.get(ref)).data();
+        if (!data || data.category !== 'next_generation' || data.isPublished !== false) {
+          throw new PublicationHold('비공개 준비 글이 아닙니다. 목록을 새로고침해 주세요.');
+        }
+        const current = preparationPost(reviewed.id, data);
+        if (!isSchoolTransitionPost(current) || preparationHold(current, schoolDay().today) ||
+          current.revision !== reviewed.revision || current.title !== reviewed.title ||
+          current.tabSlug !== reviewed.tabSlug || current.weekKey !== reviewed.weekKey ||
+          current.topicId !== reviewed.topicId || current.nextGenerationDepartmentSlug !== reviewed.nextGenerationDepartmentSlug) {
+          throw new PublicationHold('검토한 글이 바뀌었습니다. 새로고침 후 내용을 다시 확인해 주세요.');
+        }
+        const { id, title, tabSlug, weekKey } = current;
+        if (tabSlug === 'family_worship') {
+          const files = (await tx.get(doc(db, 'next_generation_post_files', id))).data();
+          if (!familyWorshipReady(files?.pdfUrl, data.youtubeUrl)) {
+            throw new PublicationHold('예배지 PDF와 찬송 유튜브 링크를 확인해 주세요.');
+          }
+        }
+        const publishedAt = Date.now();
+        tx.update(ref, { isPublished: true, updatedAt: Timestamp.fromMillis(publishedAt) });
+        return { id, title, tabSlug, weekKey, publishedAt };
+      });
+    } catch (error) {
+      failures.set(reviewed.id, error instanceof PublicationHold ? error.message : '권한과 연결 상태를 확인한 뒤 다시 시도해 주세요.');
+      continue;
+    }
+    published.push(receipt);
+    onPublished?.(receipt);
   }
-  return { published, failed };
+  return { published, failed: [...failures.keys()], failures };
+}
+
+/** Never hide a post that another editor has changed since this publication. */
+export async function undoPreparationPublication(receipt: PublicationReceipt) {
+  const ref = doc(db, 'posts', receipt.id);
+  await runTransaction(db, async (tx) => {
+    const data = (await tx.get(ref)).data();
+    if (!data || data.category !== 'next_generation' || data.isPublished !== true ||
+      !data.updatedAt?.isEqual(Timestamp.fromMillis(receipt.publishedAt))) throw new Error('Revision changed');
+    const current = preparationPost(receipt.id, data);
+    if (!isSchoolTransitionPost(current) || current.scheduled || current.title !== receipt.title ||
+      current.weekKey !== receipt.weekKey || current.tabSlug !== receipt.tabSlug) throw new Error('Review required');
+    tx.update(ref, { isPublished: false, updatedAt: serverTimestamp() });
+  });
 }
 
 /** Turns the 2027 school screens on or off (settings write requires the site admin). */
 export function setSundaySchool2027Flag(enabled: boolean) {
-  return setDoc(
-    doc(db, SUNDAY_SCHOOL_FLAG_DOC.collection, SUNDAY_SCHOOL_FLAG_DOC.id),
-    { [SUNDAY_SCHOOL_FLAG_FIELD]: enabled },
-    { merge: true },
-  );
+  const ref = doc(db, SUNDAY_SCHOOL_FLAG_DOC.collection, SUNDAY_SCHOOL_FLAG_DOC.id);
+  // A queued offline write could switch the public site much later than intended.
+  return runTransaction(db, async tx => {
+    if ((await tx.get(ref)).data()?.[SUNDAY_SCHOOL_FLAG_FIELD] === enabled) return;
+    tx.set(ref, { [SUNDAY_SCHOOL_FLAG_FIELD]: enabled }, { merge: true });
+  });
 }

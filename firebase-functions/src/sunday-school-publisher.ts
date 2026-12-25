@@ -102,9 +102,14 @@ export function schoolDrive(request: ReadRequest) {
   }
   // Approve each final PDF by moving it into its Sunday folder. A change to
   // either the description or the PDF requires a fresh move by the approver.
-  async function approved({ file, folder }: Candidate) {
+  async function approved({ file, folder, tab }: Candidate) {
     const after = Math.max(Date.parse(file.modifiedTime ?? ''), Date.parse(folder.modifiedTime ?? ''));
-    return Number.isFinite(after) && verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id);
+    if (!Number.isFinite(after)) return false;
+    return verifyApprovedMove(request, { id: file.id, modifiedTime: new Date(after).toISOString() }, folder.id, ({ approved, reason }) => {
+      // Fixed codes only: no file ids, names or accounts.
+      const changed = Date.parse(folder.modifiedTime!) === after ? 'FOLDER' : 'FILE';
+      if (!approved) console.warn('Sunday school approval', folder.name, tab, reason, reason === 'MODIFIED_NOT_BEFORE_MOVE' ? changed : '');
+    });
   }
   return { meta, list, current, download, approved };
 }

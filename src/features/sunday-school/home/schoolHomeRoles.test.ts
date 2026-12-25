@@ -144,6 +144,15 @@ describe('2027 school home by viewer', () => {
     expect(unassigned).not.toMatch(/post[^"]*workbook_/);
   });
 
+  it.each(['교사', '학부모'])('explains why class lessons are missing for an unassigned %s', role => {
+    example.role = role;
+    expect(renderHome()).not.toContain('반 배정');
+    example.groupId = '';
+    expect(renderHome()).toContain('반 배정');
+    example.approved = false;
+    expect(renderHome()).not.toContain('반 배정');
+  });
+
   it('offers only linked sibling classes and preserves valid legacy links', () => {
     example.sibling = 'jaram';
     for (const query of ['?class=jaram&resource=class_workbooks', '?resource=workbook_jaram']) {

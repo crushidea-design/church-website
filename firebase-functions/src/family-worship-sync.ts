@@ -133,7 +133,8 @@ async function publish(request: ReadRequest, db: Firestore, file: File, week: st
     checkWeek(tx, db, week, expectedTitle[0] + '월 ' + expectedTitle[1] + '일 주간 가정예배교안')))
     return 'skipped';
   const video = hymnLink(file.description || '');
-  if (!(await familyApproved(request, file, week, process.env.MCCHEYNE_APPROVER_PERSON ?? '')))
+  if (!(await familyApproved(request, file, week, process.env.MCCHEYNE_APPROVER_PERSON ?? '',
+    code => console.warn('Family worship approval', week, code))))
     throw new GuideHold('APPROVAL_EVIDENCE_REQUIRED');
   const assertCurrent = async (checkDuplicates = false) => {
     const current: File = checkDuplicates

@@ -7,7 +7,6 @@ import SundaySchoolTermsSection from './SundaySchoolTermsSection';
 import SundaySchoolCurriculumSection from './SundaySchoolCurriculumSection';
 import SundaySchoolClassesSection from './SundaySchoolClassesSection';
 import SundaySchoolPreparationSection from './SundaySchoolPreparationSection';
-import SundaySchoolPrivatePostsSection from './SundaySchoolPrivatePostsSection';
 import SundaySchoolTransitionSection from './SundaySchoolTransitionSection';
 
 export default function CmsSundaySchoolTab() {
@@ -25,7 +24,6 @@ export default function CmsSundaySchoolTab() {
       <SundaySchoolCurriculumSection terms={catalog.terms} curriculum={catalog.curriculum} disabled={curriculumLocked} />
       <SundaySchoolClassesSection classes={catalog.classes} disabled={classesLocked} />
       <SundaySchoolPreparationSection />
-      <SundaySchoolPrivatePostsSection />
       <SundaySchoolTransitionSection catalog={catalog} />
     </div>
   );

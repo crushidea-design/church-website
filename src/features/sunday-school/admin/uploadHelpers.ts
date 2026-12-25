@@ -1,4 +1,4 @@
-import type { NextGenerationTopicOption } from '../../../lib/nextGenerationTopics';
+import { NEXT_GENERATION_UNASSIGNED_TOPIC_ID, type NextGenerationTopicOption } from '../../../lib/nextGenerationTopics';
 import { HEIDELBERG_LORDS_DAYS } from '../heidelberg';
 import type { SchoolWeekStatus } from '../schedule';
 import { heidelbergTopicId } from './preparationCatalog';
@@ -16,6 +16,17 @@ export function getAdminDepartmentTopics<T extends NextGenerationTopicOption>(
     .filter((topic) => !topic.departmentSlug || !departmentSlug || topic.departmentSlug === departmentSlug)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map((topic) => (topic.isVisible === false ? { ...topic, name: `${topic.name} (숨김)` } : topic));
+}
+
+/** Non-catechism weeks use the same fallback topic as the 2027 Drive publisher. */
+export function uploadTopicOptions(
+  topics: NextGenerationTopicOption[], department: string | undefined, week?: string,
+): NextGenerationTopicOption[] {
+  if (department !== 'elementary' || !week || week < '2027-01-03') return topics;
+  return [
+    { id: NEXT_GENERATION_UNASSIGNED_TOPIC_ID, name: '기타 (개강·복습·종강·방학)', keywords: [] },
+    ...topics.filter(topic => topic.id !== NEXT_GENERATION_UNASSIGNED_TOPIC_ID),
+  ];
 }
 
 /** One-line description of what the school calendar says about a Sunday. */
@@ -44,10 +55,14 @@ export function describeSchoolWeek(status: SchoolWeekStatus): string {
   }
 }
 
-/** Topic id to preselect for a Sunday, if its lesson has a Lord's Day and the topic exists. */
+/** Follow the calendar only when the upload form offers the matching topic. */
 export function getSuggestedTopicId(status: SchoolWeekStatus, topicIds: Iterable<string>): string | null {
+  const available = new Set(topicIds);
+  if (status.mode === 'vacation' || (status.mode === 'lesson' && ['opening', 'review', 'closing'].includes(status.entry.kind))) {
+    return available.has(NEXT_GENERATION_UNASSIGNED_TOPIC_ID) ? NEXT_GENERATION_UNASSIGNED_TOPIC_ID : null;
+  }
   if (status.mode !== 'lesson' || !status.entry.lordsDay) return null;
   if (!HEIDELBERG_LORDS_DAYS.some((item) => item.lordsDay === status.entry.lordsDay)) return null;
   const id = heidelbergTopicId(status.entry.lordsDay);
-  return new Set(topicIds).has(id) ? id : null;
+  return available.has(id) ? id : null;
 }

@@ -44,6 +44,20 @@ describe('가정예배지 검수자 확인', () => {
     expect(await approved([upload, { ...move, timestamp: '2027-01-02T14:59:59Z' }], early)).toBe(false);
     expect(await approved([upload, move], early)).toBe(true);
   });
+  it('explains a refusal with a fixed code and no account details', async () => {
+    const reasons: string[] = [];
+    const check = (actions: unknown[], source: typeof file = file) =>
+      familyApproved(async () => page(...actions), source, '2027-01-03', approver, code => reasons.push(code));
+    await check([upload], { ...file, lastModifyingUser: {} as typeof file.lastModifyingUser });
+    await check([upload], { ...file, lastModifyingUser: { emailAddress: 'other@example.com' } });
+    await check([edit]);
+    await check([upload], { ...file, createdTime: '2027-01-02T14:59:59Z' });
+    await check([upload, { ...edit, actor: other }]);
+    expect(reasons).toEqual(['LAST_EDITOR_HIDDEN', 'LAST_EDITOR_MISMATCH', 'UPLOAD_EVIDENCE_MISSING',
+      'UPLOADED_BEFORE_SUNDAY', 'ACTIVITY_ACTOR_OR_TARGET_UNVERIFIED']);
+    expect(await check([upload, edit])).toBe(true);
+    expect(reasons).toHaveLength(5);
+  });
   it('checks all pages and rejects incomplete or ambiguous evidence', async () => {
     const next = { ...page(upload), nextPageToken: 'more' };
     const request = vi.fn().mockResolvedValueOnce(next).mockResolvedValueOnce(page({ ...edit, actor: other }));

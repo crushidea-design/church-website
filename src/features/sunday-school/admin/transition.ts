@@ -6,6 +6,7 @@ import {
 } from '../../../lib/nextGenerationTopics';
 import type { NextGenerationTopicOption } from '../../../lib/nextGenerationTopics';
 import { ARCHIVED_TAB_IDS, PREPARATION_TAB_IDS, SCHOOL_DEPARTMENT_SLUG, SCHOOL_TAB_ORDER } from '../home/libraryTabs';
+import { CLASS_TAB_IDS, GUIDE_TAB_IDS } from '../home/weeklyMaterials';
 
 // Pure helpers for the "전환 준비" admin section (plan §5-3). The Firestore
 // reads/writes live in api.ts; nothing here touches the network.
@@ -21,6 +22,11 @@ export interface InventoryPost {
 }
 
 const YOUNG_ADULT_TAB_IDS = ['pilgrim_lecture', 'podcast_review', 'retreat_materials'];
+const CLASS_TABS: Array<string | undefined> = [...Object.values(CLASS_TAB_IDS), ...Object.values(GUIDE_TAB_IDS)].filter(Boolean);
+
+export function isSchoolNotice(tab: string) {
+  return tab === 'parent_guide' || tab === 'school_events';
+}
 
 /** 2025–26 elementary tabs plus the archived ones, in display order. */
 export const INVENTORY_TAB_IDS = [
@@ -40,7 +46,8 @@ export const postTabId = (post: InventoryPost) => post.nextGenerationTabSlug || 
  * Bulk publishing is limited to Sunday-school material: posts whose tab is one of the
  * school library tabs. Other private next-generation posts (e.g. 청년부 drafts) stay private.
  */
-export function isSchoolTransitionPost(post: { tabSlug?: string } & InventoryPost): boolean {
+export function isSchoolTransitionPost(post: { tabSlug?: string; isArchived?: boolean } & InventoryPost): boolean {
+  if (post.isArchived || !isElementaryPost(post)) return false;
   const slug = post.tabSlug || postTabId(post);
   return (SCHOOL_TAB_ORDER as readonly string[]).includes(slug);
 }
@@ -48,6 +55,17 @@ export function isSchoolTransitionPost(post: { tabSlug?: string } & InventoryPos
 export function isElementaryPost(post: InventoryPost): boolean {
   if (post.nextGenerationDepartmentSlug) return post.nextGenerationDepartmentSlug === SCHOOL_DEPARTMENT_SLUG;
   return !YOUNG_ADULT_TAB_IDS.includes(postTabId(post));
+}
+
+/** Keep archived, scheduled and legacy material out of the 2027 release. */
+export function preparationHold(post: { tabSlug: string; weekKey: string; scheduled: boolean }, today: string): string | null {
+  if (post.scheduled) return '예약 글은 예약 화면에서 관리하세요.';
+  if (!post.weekKey && isSchoolNotice(post.tabSlug)) return null;
+  const date = new Date(post.weekKey + 'T00:00:00Z');
+  if (date.getUTCDay() !== 0 || date.toISOString().slice(0, 10) !== post.weekKey) return '주일 날짜를 확인하세요.';
+  if (post.weekKey < '2027-01-03') return '개편 이전 자료입니다.';
+  if (post.weekKey > today) return '해당 주일부터 공개할 수 있습니다.';
+  return null;
 }
 
 export interface InventoryRow {
@@ -84,8 +102,9 @@ export function buildPreservationInventory(
       const tabId = postTabId(post) || 'unassigned';
       total[field] += 1;
       bump(tabCounts, tabId, field);
-      if (supportsNextGenerationTopic(tabId)) {
-        bump(topicCounts, inferNextGenerationTopicId(post, topics), field);
+      if (supportsNextGenerationTopic(tabId) || CLASS_TABS.includes(tabId)) {
+        // Keep stored topic ids even if the CMS catalog is incomplete or hidden.
+        bump(topicCounts, post.nextGenerationTopicId || inferNextGenerationTopicId(post, topics), field);
       }
     }
   };

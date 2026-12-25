@@ -108,6 +108,11 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     ...viewer.children.map(child => child.classId),
     ...manageableClassIds(false, teacher && isMember ? member?.groupIds : undefined),
   ];
+  // Lessons stay hidden without a verified class. Say so, or adults assume nothing was uploaded.
+  const missingClassHint = isPastor || isAdmin || isRestricted || !isMember || myClasses.some(Boolean) ? ''
+    : teacher ? '담당 반이 배정되면 반별 공과와 가이드가 함께 보여요. 교역자에게 반 배정을 확인해 주세요.'
+    : hasDepartment(member, '학부모') ? '자녀 등록과 반 배정이 끝나면 우리 아이 반 공과가 함께 보여요. 보이지 않으면 교역자에게 확인해 주세요.'
+    : '';
   const classFilter = isRestricted ? (classes[0]?.id ?? 'all')
     : preferredClass(searchParams.get('class'), myClasses, visibleClasses.map(item => item.id));
   const setClassFilter = (next: string) => {
@@ -253,6 +258,9 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
           canViewStorybooks={teacher || (isMember && hasDepartment(member, '학부모'))}
           previewDate={overrideKey}
         />
+      )}
+      {missingClassHint && !loading && (
+        <p className="mx-auto max-w-7xl px-4 pt-3 text-sm font-semibold text-emerald-900 sm:px-6 lg:px-8">{missingClassHint}</p>
       )}
       <ThisWeekMaterials
         groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}
