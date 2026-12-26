@@ -139,7 +139,7 @@ describe('2027 school home by viewer', () => {
     example.commonTitle = '물과 떡과 잔';
     const html = renderHome();
     expect(html.split(example.commonTitle)).toHaveLength(2);
-    for (const tab of ['elementary_script', 'workbook_seum', 'guide_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+    for (const tab of ['elementary_script', 'workbook_seum', 'family_column', 'family_worship']) {
       expect(html.split('/next/post/2027-01-10-' + tab)).toHaveLength(2);
     }
     expect(html).not.toContain('/next/post/2027-01-03-');
@@ -160,13 +160,16 @@ describe('2027 school home by viewer', () => {
     }
   });
 
-  it.each(['학부모', '교사', '교역자'])('groups this Sunday’s four lessons and preserves the worship link for %s', role => {
+  it.each(['학부모', '교사', '교역자'])('groups this Sunday’s permitted lessons and preserves the worship link for %s', role => {
     example.role = role;
     const html = renderHome('?class=seum&resource=class_workbooks');
     const weekly = html.split('id="school-week"')[1].split('</section>')[0];
     expect(weekly).toContain('이번 주 강의자료');
-    for (const tab of ['elementary_script', 'workbook_seum', 'guide_seum', 'elementary_guide', 'family_column', 'family_worship']) {
+    for (const tab of ['elementary_script', 'workbook_seum', 'family_column', 'family_worship']) {
       expect(weekly).toContain('/next/post/2027-01-10-' + tab);
+    }
+    for (const guide of ['guide_seum', 'elementary_guide']) {
+      expect(weekly.includes('/next/post/2027-01-10-' + guide)).toBe(role !== '학부모');
     }
     expect(weekly).not.toContain('/next/post/2027-01-03-');
     expect(weekly).not.toContain('workbook_didim');
@@ -213,7 +216,7 @@ describe('2027 school home by viewer', () => {
     }
   });
 
-  it.each(['교사', '학부모'])('shows only the assigned guide for %s and keeps the common archive', role => {
+  it.each(['교사'])('shows only the assigned guide for %s and keeps the common archive', role => {
     example.role = role;
     const html = renderHome('?class=all&resource=class_guides');
     const library = html.split('id="school-library"')[1];
@@ -226,11 +229,11 @@ describe('2027 school home by viewer', () => {
     expect(renderHome('?resource=guide_seum')).not.toMatch(/post[^"]*guide_seum/);
   });
 
-  it('pairs a workbook with its guide in multi-class families and the pastor view', () => {
+  it('keeps guides out of multi-class families and preserves the pastor view', () => {
     example.sibling = 'didim';
     const html = renderHome('?class=didim&resource=class_guides');
     expect(html).toContain('/next/post/2027-01-10-workbook_didim');
-    expect(html.split('/next/post/2027-01-10-guide_didim')).toHaveLength(3);
+    expect(html).not.toContain('/next/post/2027-01-10-guide_didim');
     expect(html).not.toContain('/next/post/2027-01-10-guide_seum');
     example.role = '교역자';
     const all = renderHome('?class=all');
@@ -250,10 +253,10 @@ describe('2027 school home by viewer', () => {
     }
   });
 
-  it('keeps the next guide from parents until the Sunday, in the library too', () => {
+  it('reserves past, current and upcoming guides for teachers, including saved library links', () => {
     const guides = '?class=seum&resource=class_guides';
     Object.assign(example, { sunday: '2027-01-03', today: '2027-01-09' });
-    expect(renderHome(guides)).toContain('/next/post/2027-01-03-guide_seum');
+    expect(renderHome(guides)).not.toContain('/next/post/2027-01-03-guide_seum');
     expect(renderHome(guides)).not.toContain('/next/post/2027-01-10-guide_seum');
     for (const role of ['교사', '교역자']) {
       example.role = role;
@@ -262,7 +265,9 @@ describe('2027 school home by viewer', () => {
       expect(library).toContain('2027.01.10 주일');
     }
     Object.assign(example, { role: '학부모', sunday: '2027-01-10', today: '2027-01-10' });
-    expect(renderHome(guides)).toContain('/next/post/2027-01-10-guide_seum');
+    for (const resource of ['class_guides', 'guide_seum', 'elementary_guide']) {
+      expect(renderHome('?resource=' + resource)).not.toMatch(/공과 가이드|post[^"]*(guide_seum|elementary_guide)/);
+    }
   });
 
   it.each(['parent_guide', 'seed_songs_stories'])('opens the first available tab for retired bookmark %s', resource => {

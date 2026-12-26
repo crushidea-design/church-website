@@ -44,6 +44,61 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
   });
   afterAll(async () => { await env?.cleanup(); });
 
+  it('protects guide posts, text, PDFs and lists even on past Sundays', async () => {
+    const profiles = {
+      parent: { department: '학부모', groupIds: ['seum'] }, student: { department: '학생', groupId: 'seum' },
+      waiting: { department: '교사', role: 'pending', groupIds: ['seum'] },
+      otherClass: { department: '교사', groupIds: ['jaram'] },
+      teacher: { department: '학부모', departments: ['교사','학부모'], groupIds: ['seum'] },
+      manager: { department: '학부모', isNextGenerationAdmin: true },
+    };
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      for (const [id, profile] of Object.entries(profiles))
+        await db.doc('next_generation_members/' + id).set({ role: 'member', ...profile });
+      for (const [id, tabs] of Object.entries({
+        guide: { nextGenerationTabSlug: 'guide_seum' }, legacy: { subCategory: 'elementary_guide' },
+        mismatch: { subCategory: 'guide_seum', nextGenerationTabSlug: 'workbook_seum' },
+        lesson: { subCategory: 'workbook_seum' },
+      })) {
+        await db.doc('posts/' + id).set({ ...tabs, category: 'next_generation', authorId: 'parent',
+          nextGenerationWeekKey: '2020-01-05', isPublished: true });
+        for (const name of ['post_contents','post_pdfs','next_generation_post_files'])
+          await db.doc(name + '/' + id).set({ postId: id });
+      }
+    });
+    for (const uid of ['', ...Object.keys(profiles)]) {
+      const db = (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
+      const assigned = ['teacher','manager'].includes(uid);
+      const common = assigned || uid === 'otherClass';
+      for (const c of ['posts','post_contents','post_pdfs','next_generation_post_files']) {
+        await (assigned ? assertSucceeds : assertFails)(db.doc(c + '/guide').get());
+        await (common ? assertSucceeds : assertFails)(db.doc(c + '/legacy').get());
+        await assertSucceeds(db.doc(c + '/lesson').get());
+      }
+      await (assigned ? assertSucceeds : assertFails)(db.doc('posts/mismatch').get());
+      if (!assigned) {
+        await assertFails(db.collection('post_contents').where('postId','==','guide').get());
+        await assertFails(db.collection('post_pdfs').where('postId','==','guide').get());
+      }
+      if (uid !== 'manager') await assertFails(db.collection('posts').where('category', '==', 'next_generation').where('isPublished', '==', true).get());
+    }
+    await env.withSecurityRulesDisabled(ctx => ctx.firestore().doc('next_generation_members/teacher').update({role:'rejected'}));
+    await assertFails(env.authenticatedContext('teacher').firestore().doc('posts/guide').get());
+  }, 30000);
+
+  it('prevents direct download and removal of a guide protection tag', async () => {
+    const name = 'pdfs/materials/guide.pdf';
+    const owner = env.authenticatedContext('owner').storage().ref(name);
+    await env.withSecurityRulesDisabled(async ctx => {
+      await ctx.storage().ref(name).put(new Uint8Array([1]), {contentType:'application/pdf',
+        customMetadata: {ownerUid:'owner', schoolGuide:'elementary_guide'}});
+    });
+    await assertFails(env.unauthenticatedContext().storage().ref(name).getDownloadURL());
+    await assertFails(owner.getDownloadURL());
+    await assertFails(owner.updateMetadata({customMetadata:{ownerUid:'owner', schoolGuide:null}}));
+  });
+
   it('keeps non-sermon drafts and their full content admin-only, including after unpublishing', async () => {
     const admin = env.authenticatedContext('admin', { email: 'crushidea@gmail.com', email_verified: true }).firestore();
     const readers = [env.unauthenticatedContext(), env.authenticatedContext('owner'), env.authenticatedContext('other')];

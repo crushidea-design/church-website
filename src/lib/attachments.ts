@@ -1,3 +1,4 @@
+import { isGuideTab } from './schoolGuideAccess';
 import { getAuth } from 'firebase/auth';
 import { FirebaseStorage, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 
@@ -89,7 +90,8 @@ export const validateMaterialFiles = (files: File[], existingCount = 0) => {
 export const uploadMaterialFiles = async (
   storage: FirebaseStorage,
   files: File[],
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
+  tab?: string,
 ) => {
   const user = getAuth(storage.app).currentUser;
   if (!user) throw new Error('파일을 업로드하려면 로그인해 주세요.');
@@ -101,10 +103,27 @@ export const uploadMaterialFiles = async (
     const progressBase = total > 0 ? (index / total) * 80 : 0;
     onProgress?.(Math.round(10 + progressBase));
 
-    const storagePath = `pdfs/materials/${Date.now()}_${index}_${getSafeStorageName(file.name)}`;
-    const fileRef = ref(storage, storagePath);
-    await uploadBytes(fileRef, file, { contentType: file.type || undefined, customMetadata: { ownerUid: user.uid } });
-    const url = await getDownloadURL(fileRef);
+    let storagePath: string;
+    let url: string;
+    if (isGuideTab(tab)) {
+      const type = file.type || ({
+        pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+        ppt: 'application/vnd.ms-powerpoint',
+        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      } as Record<string, string>)[getExtension(file.name)];
+      const res = await fetch('/api/school/guide-upload?tab=' + encodeURIComponent(tab), {
+        method: 'POST', body: file, cache: 'no-store',
+        headers: { 'Content-Type': type, Authorization: 'Bearer ' + await user.getIdToken() },
+      });
+      if (!res.ok) throw Error('교사용 자료를 비공개로 저장하지 못했습니다.');
+      ({ storagePath, url } = await res.json());
+      if (!storagePath || !url) throw Error('교사용 자료 저장을 확인할 수 없습니다.');
+    } else {
+      storagePath = `pdfs/materials/${Date.now()}_${index}_${getSafeStorageName(file.name)}`;
+      const fileRef = ref(storage, storagePath);
+      await uploadBytes(fileRef, file, { contentType: file.type || undefined, customMetadata: { ownerUid: user.uid } });
+      url = await getDownloadURL(fileRef);
+    }
 
     attachments.push({
       name: file.name,

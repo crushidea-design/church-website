@@ -86,19 +86,14 @@ export default function Profile() {
         setLoading(true);
 
         if (activeTab === 'posts') {
-          const postsQuery = query(
-            collection(db, 'posts'), where('isPublished', '==', true),
-            where('authorId', '==', user.uid),
-            orderBy('createdAt', 'desc'),
-            limit(20)
-          );
-          const postsSnapshot = await getDocs(postsQuery);
-          const postsData = postsSnapshot.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data(),
-            createdAt: doc.data().createdAt?.toDate()
-          }));
-          setPosts(postsData);
+          const result = await fetch('/api/school/materials?scope=mine', {
+            cache: 'no-store', headers: { Authorization: 'Bearer ' + await user.getIdToken() },
+          });
+          if (!result.ok) throw Error('내 게시물을 불러오지 못했습니다.');
+          const data = await result.json();
+          setPosts(data.posts.map((post: { createdAt?: number }) => ({
+            ...post, createdAt: post.createdAt ? new Date(post.createdAt) : undefined,
+          })));
         } else if (activeTab === 'comments') {
           const commentsQuery = query(
             collection(db, 'comments'),
@@ -286,7 +281,7 @@ export default function Profile() {
                 {posts.map(post => (
                   <Link
                     key={post.id}
-                    to={`/post/${post.id}`}
+                    to={(post.category === 'next_generation' ? '/next/post/' : '/post/') + post.id}
                     className="block p-5 rounded-md border border-wood-100 hover:border-wood-300 hover:shadow-sm transition-all bg-white"
                   >
                     <div className="flex justify-between items-start mb-2">

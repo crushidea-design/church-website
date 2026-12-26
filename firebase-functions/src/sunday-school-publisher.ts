@@ -1,6 +1,7 @@
 import { FIRST_SCHOOL_WEEK, readSchoolPlan, schoolReleased } from './sunday-school-policy.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type QuerySnapshot } from 'firebase-admin/firestore';
+import { isGuideTab } from '../../src/lib/schoolGuideAccess.js';
 import { getStorage } from 'firebase-admin/storage';
 import { verifyApprovedMove, type ReadRequest } from '../../netlify/functions/_shared/mccheyne-drive.mjs';
 import { reviewerApproved } from './family-worship-approval.js';
@@ -128,7 +129,7 @@ export function schoolDrive(request: ReadRequest) {
 }
 
 type SchoolDrive = ReturnType<typeof schoolDrive>;
-type Upload = (path: string, bytes: Buffer, token: string) => Promise<void>;
+type Upload = (path: string, bytes: Buffer, token: string, tab: string, postId: string) => Promise<void>;
 
 function topicCatalog(snapshot: QuerySnapshot) {
   return snapshot.docs.map((doc) => {
@@ -142,7 +143,7 @@ function topicCatalog(snapshot: QuerySnapshot) {
   });
 }
 
-async function uploadPdf(path: string, bytes: Buffer, token: string) {
+async function uploadPdf(path: string, bytes: Buffer, token: string, tab: string, postId: string) {
   try {
     await getStorage()
       .bucket(bucketName)
@@ -152,7 +153,10 @@ async function uploadPdf(path: string, bytes: Buffer, token: string) {
         preconditionOpts: { ifGenerationMatch: 0 },
         metadata: {
           contentType: PDF,
-          metadata: { ownerUid: MCCHEYNE_AUTHOR_UID, firebaseStorageDownloadTokens: token },
+          ...(isGuideTab(tab) ? {
+            cacheControl: 'private, no-store',
+            metadata: { ownerUid: MCCHEYNE_AUTHOR_UID, schoolGuide: tab, schoolGuidePost: postId },
+          } : { metadata: { ownerUid: MCCHEYNE_AUTHOR_UID, firebaseStorageDownloadTokens: token } }),
         },
       });
   } catch (e) {
@@ -219,8 +223,8 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
     await source.current(candidate);
     const bytes = await source.download(file);
     const path =
-      'pdfs/materials/sunday-school/' + slot + '/' + createHash('sha256').update(reserve).digest('hex') + '.pdf';
-    await upload(path, bytes, reserve);
+      'pdfs/materials/sunday-school/' + slot + '/' + createHash('sha256').update(isGuideTab(tab) ? 'private:' + reserve : reserve).digest('hex') + '.pdf';
+    await upload(path, bytes, reserve, tab, 'school-' + slot);
     await source.current(candidate);
     const post = posts.doc('school-' + slot);
     return db.runTransaction(async (tx) => {
@@ -283,8 +287,7 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
         bucketName +
         '/o/' +
         encodeURIComponent(path) +
-        '?alt=media&token=' +
-        reserve;
+        (isGuideTab(tab) ? '' : '?alt=media&token=' + reserve);
       const attachment = { name: file.name, url, type: 'pdf', contentType: PDF, size: bytes.length, storagePath: path };
       tx.create(db.collection('next_generation_post_files').doc(post.id), {
         postId: post.id,
