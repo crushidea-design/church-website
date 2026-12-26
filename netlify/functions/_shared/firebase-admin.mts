@@ -110,11 +110,14 @@ export const verifyRequestUser = async (req: Request) => {
   return getAuth().verifyIdToken(idToken, true);
 };
 
+export const isVerifiedOwner = (decoded: { email?: string; email_verified?: boolean }) =>
+  decoded.email === ADMIN_EMAIL && decoded.email_verified === true;
+
 export const requireAdmin = async (req: Request) => {
   const decoded = await verifyRequestUser(req);
   if (!decoded) return { response: jsonResponse({ error: 'Authentication required' }, 401) };
 
-  if (decoded.email === ADMIN_EMAIL && decoded.email_verified === true) {
+  if (isVerifiedOwner(decoded)) {
     return { decoded };
   }
 

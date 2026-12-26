@@ -7,6 +7,10 @@ window.openLibrary = function (libraryData, loadImage) {
   const library = byId('library');
   const prepare = byId('prepare');
   const screen = byId('screen');
+  const watch = byId('watch');
+  const movie = byId('movie');
+  const film = byId('film');
+  byId('send').hidden = !!libraryData.localPreview;
   const controls = byId('controls');
   const seek = byId('seek');
   const start = byId('start');
@@ -40,6 +44,62 @@ window.openLibrary = function (libraryData, loadImage) {
   let pictures = [];
   let reverse = false;
 
+  const motion = window.createStoryDepth((enabled, disabled) => {
+    for (const id of ['motion','motion-now']) {
+      const button=byId(id);
+      button.disabled=disabled;
+      button.setAttribute('aria-pressed',String(enabled));
+      button.textContent=(id==='motion'?'그림 ':'')+'움직임 '+(enabled?'켬':'끔');
+    }
+  });
+  function hasVideo(book) {
+    return (book?.id === 1 || book?.id === 2) && book.video === true;
+  }
+  function unloadVideo() {
+    if (!film.hasAttribute('src')) return;
+    film.pause();
+    film.removeAttribute('src');
+    film.replaceChildren();
+    film.load();
+  }
+  function closeVideo() {
+    unloadVideo();
+    if (movie.open) movie.close();
+  }
+  movie.addEventListener('close', () => { if (!movie.open) unloadVideo(); });
+  window.addEventListener('pagehide', closeVideo);
+  film.onerror = () => {
+    if (movie.open && film.hasAttribute('src')) byId('movie-error').hidden = false;
+  };
+  watch.onclick = () => {
+    if (!hasVideo(selected) || !screen.hidden || !prepare.open) return;
+    motion.stop();
+    byId('movie-error').hidden = true;
+    byId('movie-title').textContent = selected.id + '화 · ' + selected.title;
+    const base = libraryData.localPreview ? '/api/local-storybooks/videos/' : '/api/storybook-video/';
+    const path = base + '0' + selected.id;
+    const track = document.createElement('track');
+    track.kind = 'captions';
+    track.srclang = 'ko';
+    track.label = '한국어';
+    track.src = path + '.vtt';
+    film.replaceChildren(track);
+    film.src = path + '.mp4';
+    movie.showModal();
+    // A single native player. Authorised MP4s already include their own camera moves.
+    film.play().catch(() => { /* The native play control remains available. */ });
+  };
+  function canMove(book, item) {
+    return book.id <= 10 && !!item?.cue && item.shot?.[6] > 0;
+  }
+  function animatePage() {
+    const image=pictures[page];
+    if (!screen.classList.contains('words-only')) motion.play(image,image?.camera);
+  }
+  byId('motion').onclick=byId('motion-now').onclick=()=>{
+    motion.set(!motion.enabled);
+    if (!screen.hidden) animatePage();
+  };
   function lastRead(id, reading = false) {
     try { return Number(localStorage.getItem((reading ? 'storybook:read:' : 'storybook:page:') + id)) || 0; }
     catch { return 0; }
@@ -56,6 +116,7 @@ window.openLibrary = function (libraryData, loadImage) {
       tile.id = 'book-' + book.id;
       tile.innerHTML = '<span class="cover"><img alt="" loading="lazy"></span>' +
         '<span class="meta"><span></span><small></small></span><b></b>';
+      tile.querySelector('img').toggleAttribute('data-project-view', !!book.camera?.some(page => page.project));
       cover('cover' + book.id).then(url => { tile.querySelector('img').src = url; }).catch(() => {});
       tile.querySelector('.meta span').textContent = book.id + '화';
       tile.querySelector('small').textContent = '그림 ' + book.pages.length + '장';
@@ -76,9 +137,11 @@ window.openLibrary = function (libraryData, loadImage) {
   renderList();
 
   function releasePictures() {
+    motion.stop();
     loading?.abort();
     for (const image of pictures) {
-      if (image?.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
+      if (image?.camera) URL.revokeObjectURL(image.camera.depth);
+      if (image?.fileUrl) URL.revokeObjectURL(image.fileUrl);
     }
     pictures = [];
     ready = false;
@@ -93,6 +156,7 @@ window.openLibrary = function (libraryData, loadImage) {
     let current = 0;
     let loaded = 0;
     const total = book.pages.length;
+    byId('motion').hidden=byId('motion-now').hidden=!book.camera?.some(item => canMove(book, item));
     const progress = byId('progress');
     const status = byId('status');
     progress.max = total;
@@ -108,17 +172,49 @@ window.openLibrary = function (libraryData, loadImage) {
       while (current < total && !signal.aborted) {
         const index = current++;
         const [name, label] = book.pages[index];
-        const blob = await loadImage(name);
+        const item=book.camera?.[index];
+        let blob, map;
+        if (item && /^[a-f0-9]{24}$/.test(item.key)) {
+          try {
+            const packed=await loadImage('motion-'+item.key);
+            const size=new DataView(await packed.slice(0,4).arrayBuffer()).getUint32(0);
+            if (size>12 && size+4<packed.size) {
+              blob=packed.slice(4,4+size,'image/webp');
+              map=packed.slice(4+size,packed.size,'image/jpeg');
+            }
+          } catch { /* An episode can still be read while the HD edition is unavailable. */ }
+        }
+        if (signal.aborted) return;
+        if (!blob) blob=await loadImage(name);
         if (signal.aborted) return;
         const image = new Image();
         pictures[index] = image;
+        if (item?.project) image.setAttribute('data-project-view','');
+        if (item?.project && item.fit) image.setAttribute('data-fit-view','');
+        if (item?.project && item.wide) image.setAttribute('data-wide-view','');
         image.alt = label;
         image.draggable = false;
-        await new Promise((resolve, reject) => {
-          image.onload = resolve;
-          image.onerror = reject;
-          image.src = URL.createObjectURL(blob);
-        });
+        if (map && canMove(book, item)) image.camera={...item,depth:URL.createObjectURL(map)};
+        const layer=document.createElement('div');
+        layer.className='painting';
+        layer.append(image);
+        async function preparePicture(file) {
+          image.fileUrl = URL.createObjectURL(file);
+          image.src = image.fileUrl;
+          await image.decode();
+        }
+        try { await preparePicture(blob); }
+        catch (error) {
+          if (!map || signal.aborted) throw error;
+          URL.revokeObjectURL(image.fileUrl);
+          if (image.camera) URL.revokeObjectURL(image.camera.depth);
+          image.camera = null;
+          const original = await loadImage(name);
+          if (signal.aborted) return;
+          await preparePicture(original);
+        }
+        // Keep the whole episode available offline without retaining 19 decoded 4K images.
+        if (index > 1) image.removeAttribute('src');
         if (signal.aborted) return;
         progress.value = ++loaded;
         status.textContent = '그림 준비 중 · ' + loaded + ' / ' + total;
@@ -137,7 +233,9 @@ window.openLibrary = function (libraryData, loadImage) {
       await Promise.all(Array.from({ length: 3 }, worker));
       if (signal.aborted) return;
       ready = true;
-      status.textContent = '그림 ' + total + '장 준비 완료';
+      const animated=pictures.filter(img=>img.camera?.shot?.[6]).length;
+      byId('motion').hidden=byId('motion-now').hidden=!animated;
+      status.textContent = '그림 ' + total + '장 준비 완료' + (animated?' · 움직이는 그림 '+animated+'장':'');
       start.disabled = false;
       start.textContent = '그림만 상영하기';
       read.disabled = false;
@@ -160,6 +258,7 @@ window.openLibrary = function (libraryData, loadImage) {
 
   function goHome() {
     const oldId = selected?.id;
+    closeVideo();
     if (prepare.open) prepare.close();
     if (!screen.hidden) stop();
     releasePictures();
@@ -179,14 +278,17 @@ window.openLibrary = function (libraryData, loadImage) {
     document.title = book.title + ' · ' + title;
     parent.history.replaceState(parent.history.state, '', schoolRoute + preview + location.hash);
     byId('cover').removeAttribute('src');
+    byId('cover').toggleAttribute('data-project-view',!!book.camera?.some(page => page.project));
     cover('cover' + book.id).then(url => { if (selected === book) byId('cover').src = url; }).catch(() => {});
     byId('chapter').textContent = book.testament + ' · ' + book.book + ' · ' + book.id + '화';
     byId('name').textContent = book.title;
     byId('copy').hidden = true;
+    watch.hidden = !hasVideo(book);
     prepare.showModal();
     loadEpisode(book);
   }
   function goHomeWithoutChangingLink() {
+    closeVideo();
     if (prepare.open) prepare.close();
     if (!screen.hidden) stop();
     if (byId('guide').open) byId('guide').close();
@@ -196,6 +298,7 @@ window.openLibrary = function (libraryData, loadImage) {
     if (!prepare.open && screen.hidden && selected) goHome();
   });
   byId('send').onclick = async () => {
+    if (libraryData.localPreview) return;
     const url = location.origin + schoolRoute + '#ep-' + selected.id;
     if (navigator.share) {
       try { await navigator.share({ title: document.title, url }); return; }
@@ -249,7 +352,16 @@ window.openLibrary = function (libraryData, loadImage) {
   }
   function turn(index) {
     page = Math.max(0, Math.min(index, pictures.length - 1));
-    paint(pictures[page]);
+    pictures.forEach((img,index)=>{
+      if (Math.abs(index-page)<=1) {
+        if (!img.hasAttribute('src')) img.src=img.fileUrl;
+      } else if (!img.isConnected) img.removeAttribute('src');
+    });
+    const layer=pictures[page].parentElement;
+    if (picture.lastElementChild!==layer) {
+      paint(layer);
+      animatePage();
+    }
     seek.value = page + 1;
     byId('count').textContent = (page + 1) + ' / ' + pictures.length;
     if (readingMode) renderScript();
@@ -348,6 +460,7 @@ window.openLibrary = function (libraryData, loadImage) {
   }
   byId('text-only').onclick = () => {
     const only = screen.classList.toggle('words-only');
+    if (only) motion.stop(); else animatePage();
     byId('text-only').textContent = only ? '그림 보기' : '대본만';
     byId('text-only').setAttribute('aria-pressed', String(only));
   };
@@ -445,4 +558,177 @@ window.openLibrary = function (libraryData, loadImage) {
     event.preventDefault();
   });
   route();
+};
+
+// One GPU surface per player. The original picture remains in the DOM for print,
+// context loss, reduced motion, unsupported hardware and late decodes.
+window.createStoryDepth = function (changed) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let on = !reduce.matches;
+  try { on = on && localStorage.getItem('story:motion') !== 'off'; } catch { /* optional */ }
+  let gl, program, textures, frame, serial = 0, active, unsupported = false;
+  const canvas = document.createElement('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none';
+  let pending, timer;
+  function stop() {
+    serial++;
+    clearTimeout(timer);
+    if (pending) pending.style.removeProperty('transform');
+    pending = null;
+    cancelAnimationFrame(frame);
+    canvas.remove();
+    active = null;
+  }
+  function fail() {
+    stop();
+    unsupported = true;
+    on = false;
+    changed(false, true);
+  }
+  canvas.addEventListener('webglcontextlost', fail);
+  function init() {
+    gl = canvas.getContext('webgl2', {alpha:false, antialias:false, depth:false, preserveDrawingBuffer:true});
+    if (!gl || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 3840) throw Error('No 4K texture');
+    program = gl.createProgram();
+    function add(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, '#version 300 es\n' + source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program, shader);
+      gl.deleteShader(shader);
+    }
+    add(gl.VERTEX_SHADER, `
+      out vec2 uv;
+      void main(){
+        vec2 p=vec2(float((gl_VertexID<<1)&2), float(gl_VertexID&2));
+        uv=vec2(p.x,1.-p.y); gl_Position=vec4(p*2.-1.,0.,1.);
+      }`);
+    add(gl.FRAGMENT_SHADER, `
+      precision highp float;
+      in vec2 uv;
+      uniform sampler2D paper, depthMap;
+      uniform vec4 cam;
+      uniform float lod;
+      uniform bool wide;
+      uniform bool fit;
+      out vec4 color;
+      void main(){
+        if (wide && (uv.y < .06 || uv.y >= .94)) {
+          color=vec4(vec3(20.,26.,22.)/255.,1.);
+          return;
+        }
+        vec2 base=(uv+cam.xy)/cam.z;
+        // One sample per ray. Average depth over broad areas so detail and
+        // outlines do not split into multiple translucent copies as we move.
+        float z=textureLod(depthMap,base,5.5).r;
+        float edge=smoothstep(0.,.06,min(uv.x,1.-uv.x));
+        vec2 coord=base+vec2(edge*cam.w*(.5-z)/cam.z,0.);
+        if(fit) coord.x=.94-abs(.94-abs(coord.x));
+        color=vec4(textureLod(paper,coord,lod).rgb,1.);
+      }`);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('GPU program');
+    gl.useProgram(program);
+    textures = ['paper','depthMap'].map((name,i) => {
+      gl.uniform1i(gl.getUniformLocation(program,name),i);
+      return gl.createTexture();
+    });
+  }
+  function upload(i, image) {
+    gl.activeTexture(gl.TEXTURE0+i);
+    gl.bindTexture(gl.TEXTURE_2D,textures[i]);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  async function play(image, settings) {
+    stop();
+    if (!on || !settings?.shot?.[6] || !settings.depth || !image) return;
+    const token = serial;
+    const [za,xa,ya,zb,xb,yb,seconds] = settings.shot;
+    const wide = !!settings.project && settings.wide === true;
+    const fit = !!settings.project && settings.fit === true;
+    function endpoint(zoom,x,y) {
+      const m=zoom/100-1;
+      if (wide) return [1+m,m*x/100,.88*m*y/100-.06];
+      if (fit && zoom===100) return [1,-.03,0];
+      const f=1+m+(settings.project ? (1/.94-1)*Math.max(0,1-m/.21) : 0);
+      return [f,Math.max(0,f*(settings.project ? .94 : 1)-1)*x/100,m*y/100];
+    }
+    const start=endpoint(za,xa,ya), finish=endpoint(zb,xb,yb);
+    // Do not flash the answer (e.g. the globe) while the depth texture decodes.
+    if (settings.cue && settings.project && !wide) {
+      pending = image;
+      image.style.transform = `translate(${-100*start[1]}%,${-100*start[2]}%) scale(${start[0]})`;
+    }
+    const map = new Image();
+    map.src = settings.depth;
+    try { await Promise.all([image.decode(),map.decode()]); } catch { if (token===serial) stop(); return; }
+    if (token !== serial || !image.isConnected) return;
+    try {
+      if (!gl) init();
+      gl.uniform1i(gl.getUniformLocation(program,'fit'), fit ? 1 : 0);
+      gl.uniform1i(gl.getUniformLocation(program,'wide'), wide ? 1 : 0);
+      const dir = Math.abs(xb-xa)>20 ? Math.sign(xb-xa) : settings.sign;
+      const cam = gl.getUniformLocation(program,'cam'), lod = gl.getUniformLocation(program,'lod');
+      upload(0,image);
+      upload(1,map);
+      if (gl.getError() !== gl.NO_ERROR) return fail();
+      let began, last = -100;
+      function draw(t) {
+        if (token !== serial) return;
+        const v = Math.min(1,Math.max(0,(t-.025)/.95));
+        let u = v*v*v*(10+v*(-15+6*v));
+        if (Math.abs(start[0]-finish[0])>.5)
+          u = (start[0]*Math.pow(finish[0]/start[0],u)-start[0])/(finish[0]-start[0]);
+        const mix = i => start[i]*(1-u)+finish[i]*u;
+        const zoom=mix(0);
+        const phase=za===100 ? u : zb===100 ? u-1 : u-.5;
+        const shift=dir*phase*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
+        gl.uniform4f(cam,mix(1),mix(2),zoom,shift);
+        gl.uniform1f(lod,Math.max(0,Math.log2(image.naturalWidth/(canvas.width*zoom))-.35));
+        gl.drawArrays(gl.TRIANGLES,0,3);
+      }
+      function resize() {
+        const box=image.parentElement.getBoundingClientRect();
+        const pixels=Math.min(box.width,box.height*16/9)*devicePixelRatio;
+        const width=Math.max(1920,Math.min(3840,Math.ceil(pixels/16)*16));
+        if (canvas.width!==width) {
+          canvas.width=width;canvas.height=width*9/16;
+          gl.viewport(0,0,width,canvas.height);
+        }
+        draw(last<0?0:last);
+      }
+      function tick(now) {
+        if (token!==serial) return;
+        if (began===undefined) began=now;
+        const t=Math.min(1,(now-began)/(seconds*1000));
+        if (t-last>=1/(30*seconds) || t===1) {draw(t);last=t;}
+        if (t<1) frame=requestAnimationFrame(tick);
+      }
+      active=resize;
+      resize();
+      image.after(canvas);
+      if (pending) pending.style.removeProperty('transform');
+      pending=null;
+      const wait = settings.cue?.wait || 0;
+      if (wait) timer=setTimeout(()=>{ if (token===serial) frame=requestAnimationFrame(tick); },wait);
+      else frame=requestAnimationFrame(tick);
+    } catch { fail(); }
+  }
+  window.addEventListener('resize',()=>active?.());
+  document.addEventListener('fullscreenchange',()=>active?.());
+  function set(value,save=true) {
+    on=Boolean(value && !unsupported && !reduce.matches);
+    if (!on) stop();
+    if (save) {try { localStorage.setItem('story:motion',on?'on':'off'); } catch { /* optional */ }}
+    changed(on,unsupported||reduce.matches);
+  }
+  reduce.addEventListener?.('change',()=>set(false,false));
+  changed(on,reduce.matches);
+  return {play, stop, set, get enabled(){return on;}};
 };
