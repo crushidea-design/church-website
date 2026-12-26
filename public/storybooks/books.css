@@ -172,19 +172,25 @@ body.showing{background:#000;overflow:hidden;overscroll-behavior:none}
 .painting {container-type:size}
 #picture img[data-project-view] {
   margin:auto;width:auto;height:auto;max-width:100%;max-height:100%;aspect-ratio:16/9;
-  transform-origin:0 0;transform:scale(1.0638297873);clip-path:inset(0 6% 6% 0);
+  transform-origin:0 0;
 }
 @supports(width:1cqw) {
   #picture img[data-project-view] {width:min(100cqw,177.777778cqh)}
 }
 
-.cover img[data-project-view], #cover[data-project-view] {
-  object-position:left center; transform-origin:0 0;
-  transform:scale(1.0638297873);clip-path:inset(0 6% 6% 0);
+/* Keep the wash on the painting even on tall phones. A page turn fades both together. */
+.picture-frame {
+  position:absolute; inset:0; margin:auto; width:100%; max-height:100%; aspect-ratio:16/9;
+  pointer-events:none; z-index:1;
 }
-
-#picture img[data-wide-view] {transform:translateY(6%);clip-path:inset(0 0 12% 0)}
-#picture img[data-fit-view] {transform:translateX(3%);clip-path:inset(0 6% 0 0)}
+@supports(width:1cqw) {
+  .picture-frame {width:min(100cqw,177.777778cqh)}
+}
+.picture-frame::after {
+  content:""; position:absolute; right:.27%; bottom:.45%; width:16%; aspect-ratio:376/132;
+  background:url('./signature-day.png') center/contain no-repeat;
+}
+.picture-frame.night::after {background-image:url('./signature-night.png')}
 
 #watch{background:#fff0c8;color:#634824}
 #movie{width:min(960px,96vw);max-width:96vw;background:#101914;color:#fff;border-radius:16px}
@@ -204,3 +210,7 @@ body.showing{background:#000;overflow:hidden;overscroll-behavior:none}
 @media (orientation:landscape) and (max-height:540px){
   #youtube-player iframe{max-height:calc(95dvh - 94px)}
 }
+
+#mirror[hidden] + .mirror-tip, #mirror:disabled + .mirror-tip {display:none}
+#mirror:disabled {opacity:.55}
+.painting {overflow:hidden}

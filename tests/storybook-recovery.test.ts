@@ -71,7 +71,7 @@ function episode(failures: number, status = 503) {
     pictures: [], ready: false, loading: null, retryIntent: null,
     Image: class { async decode() {} removeAttribute() {} },
     URL: { createObjectURL: () => 'blob:stub', revokeObjectURL: vi.fn() },
-    document: { createElement: () => ({ append: vi.fn() }) },
+    document: { createElement: () => ({ append: vi.fn(), setAttribute: vi.fn(), classList: {add: vi.fn()} }) },
     motion: { stop: vi.fn() }, clearPicture: vi.fn(), start: elements.start,
     watch: {}, read: {}, resume: {}, continueReading: {},
   });

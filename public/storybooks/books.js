@@ -50,7 +50,21 @@ window.openLibrary = function (libraryData, loadImage) {
   let retryIntent = null;
   let reverse = false;
 
+  const mirrorButton = byId('mirror');
+  let mirror = false;
+  try { mirror = localStorage.getItem('story:mirror') === 'on'; } catch { /* optional */ }
+  function mirrorLabel() {
+    mirrorButton.setAttribute('aria-pressed',String(mirror));
+    mirrorButton.textContent = 'TV 미러링 최적화 ' + (mirror ? '켬' : '끔');
+  }
+  mirrorButton.onclick = () => {
+    mirror = !mirror;
+    try { localStorage.setItem('story:mirror', mirror?'on':'off'); } catch { /* optional */ }
+    mirrorLabel();
+  };
+  mirrorLabel();
   const motion = window.createStoryDepth((enabled, disabled) => {
+    mirrorButton.disabled=!enabled;
     for (const id of ['motion','motion-now']) {
       const button=byId(id);
       button.disabled=disabled;
@@ -123,7 +137,7 @@ window.openLibrary = function (libraryData, loadImage) {
   }
   function animatePage() {
     const image=pictures[page];
-    if (!screen.classList.contains('words-only')) motion.play(image,image?.camera);
+    if (!screen.classList.contains('words-only')) motion.play(image,image?.camera && {...image.camera,mirror});
   }
   byId('motion').onclick=byId('motion-now').onclick=()=>{
     motion.set(!motion.enabled);
@@ -199,14 +213,31 @@ window.openLibrary = function (libraryData, loadImage) {
     clearPicture();
   }
 
+  // Decide once per decoded image, using the area behind the signature.
+  function signatureTone(image) {
+    const sample = document.createElement('canvas');
+    sample.width = 32;
+    sample.height = 10;
+    const ctx = sample.getContext('2d');
+    if (!ctx) return 'day';
+    const w = image.naturalWidth, h = image.naturalHeight;
+    const sw = w * .16, sh = sw * 132 / 376;
+    ctx.drawImage(image, w * .9973 - sw * .82, h * .9955 - sh * .76,
+      sw * .68, sh * .55, 0, 0, sample.width, sample.height);
+    const pixels = ctx.getImageData(0, 0, sample.width, sample.height).data;
+    let light = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      light += pixels[i] * .299 + pixels[i+1] * .587 + pixels[i+2] * .114;
+    }
+    return light / (pixels.length / 4) < 116 ? 'night' : 'day';
+  }
+
   async function loadPicture(book, index, signal, onRetry) {
     const [name, label] = book.pages[index];
     const item = book.camera?.[index];
     async function decode(file, depth) {
       const image = new Image();
       if (item?.project) image.setAttribute('data-project-view','');
-      if (item?.project && item.fit) image.setAttribute('data-fit-view','');
-      if (item?.project && item.wide) image.setAttribute('data-wide-view','');
       image.alt = label;
       image.draggable = false;
       const layer = document.createElement('div');
@@ -220,7 +251,12 @@ window.openLibrary = function (libraryData, loadImage) {
           timer = setTimeout(() => reject(new Error('Decode timeout')), 15000);
         })]);
         if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (depth && canMove(book, item)) image.camera = { ...item, depth: URL.createObjectURL(depth) };
+        const stamp = document.createElement('div');
+        stamp.setAttribute('aria-hidden','true');
+        stamp.className = 'picture-frame';
+        try { stamp.classList.add(signatureTone(image)); } catch { /* keep the day stamp */ }
+        layer.append(stamp);
+        if (depth && canMove(book, item)) image.camera = { ...item, fullFrame:true, depth: URL.createObjectURL(depth) };
         // Keep encoded files without retaining a whole chapter of decoded 4K pictures.
         if (index > 1) image.removeAttribute('src');
         return image;
@@ -325,7 +361,7 @@ window.openLibrary = function (libraryData, loadImage) {
     ready = true;
     retryIntent = null;
     const animated = pictures.some(img => img.camera?.shot?.[6]);
-    byId('motion').hidden = byId('motion-now').hidden = !animated;
+    byId('mirror').hidden = byId('motion').hidden = byId('motion-now').hidden = !animated;
     status.dataset.state = 'ready';
     status.textContent = '그림 ' + total + '장 준비 완료';
     start.disabled = read.disabled = watch.disabled = false;
@@ -368,7 +404,7 @@ window.openLibrary = function (libraryData, loadImage) {
     // Browsing a chapter or watching a video should not download the entire book.
     byId('status').dataset.state = 'idle';
     byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
-    byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
+    byId('mirror').hidden = byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
     start.disabled = read.disabled = watch.disabled = false;
     start.textContent = '그림만 상영하기';
     read.hidden = lines?.[book.id]?.length !== book.pages.length;
@@ -674,8 +710,12 @@ window.createStoryDepth = function (changed) {
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none';
-  let pending, timer;
+  let pending, timer, slide;
   function stop() {
+    if (slide) {
+      slide.animation.cancel();
+      slide=null;
+    }
     serial++;
     clearTimeout(timer);
     if (pending) pending.style.removeProperty('transform');
@@ -686,6 +726,12 @@ window.createStoryDepth = function (changed) {
   }
   // Preserve the frame the reader actually saw, even when the next page is still decoding.
   function freeze(layer) {
+    if (slide?.image.parentElement === layer) {
+      const old=slide;
+      slide=null;
+      old.animation.pause();
+      return () => old.animation.cancel();
+    }
     if (pending && pending.parentElement === layer) {
       const old=pending;
       pending=null;
@@ -796,18 +842,47 @@ window.createStoryDepth = function (changed) {
         wait=Math.max(0,Math.min(wait,Math.floor((budget-seconds-pause-returnSeconds)*1000)));
       }
     }
-    const wide = !!settings.project && settings.wide === true;
-    const fit = !!settings.project && settings.fit === true;
+    const reserved = settings.project && !settings.fullFrame;
+    const wide = reserved && settings.wide === true;
+    const fit = reserved && settings.fit === true;
     function endpoint(zoom,x,y) {
       const m=zoom/100-1;
       if (wide) return [1+m,m*x/100,.88*m*y/100-.06];
       if (fit && zoom===100) return [1,-.03,0];
-      const f=1+m+(settings.project ? (1/.94-1)*Math.max(0,1-m/.21) : 0);
-      return [f,Math.max(0,f*(settings.project ? .94 : 1)-1)*x/100,m*y/100];
+      const f=1+m+(reserved ? (1/.94-1)*Math.max(0,1-m/.21) : 0);
+      return [f,Math.max(0,f*(reserved ? .94 : 1)-1)*x/100,m*y/100];
     }
     const start=endpoint(za,xa,ya), finish=endpoint(zb,xb,yb);
     const whole=endpoint(100,50,50);
     const duration=seconds+(returnSeconds ? pause+returnSeconds : 0);
+    function pose(elapsed) {
+      const t=Math.min(1,elapsed/seconds);
+      if (token !== serial) return;
+      const v = Math.min(1,Math.max(0,(t-.025)/.95));
+      let u = v*v*v*(10+v*(-15+6*v));
+      if (Math.abs(start[0]-finish[0])>.5)
+        u = (start[0]*Math.pow(finish[0]/start[0],u)-start[0])/(finish[0]-start[0]);
+      const f=Math.max(0,Math.min(1,(elapsed-seconds-pause)/(returnSeconds||1)));
+      const ease=f*f*(3-2*f);
+      const pull=finish[0]>whole[0]+.001
+        ? (finish[0]*Math.pow(whole[0]/finish[0],ease)-finish[0])/(whole[0]-finish[0]) : ease;
+      const mix = i => (start[i]*(1-u)+finish[i]*u)*(1-pull)+whole[i]*pull;
+      const zoom=mix(0);
+      return {x:mix(1), y:mix(2), zoom, u, pull};
+    }
+    // Mirror the same timed camera path with compositor transforms only.
+    // No second 4K texture, depth-map decode, canvas copy or per-frame JS.
+    if (settings.mirror && settings.fullFrame && image.animate) {
+      const steps=Math.ceil(duration*10);
+      const keys=Array.from({length:steps+1},(_,i)=>{
+        const {x,y,zoom}=pose(duration*i/steps);
+        return {transform:`translate(${-100*x}%,${-100*y}%) scale(${zoom})`};
+      });
+      try {
+        slide={image, animation:image.animate(keys,{duration:duration*1000,delay:wait,fill:'both'})};
+      } catch { /* Keep the full painting visible on older devices. */ }
+      return;
+    }
     // Do not flash the answer (e.g. the globe) while the depth texture decodes.
     if (settings.cue && settings.project && !wide) {
       pending = image;
@@ -828,21 +903,10 @@ window.createStoryDepth = function (changed) {
       if (gl.getError() !== gl.NO_ERROR) return fail();
       let began, last = -100;
       function draw(elapsed) {
-        const t=Math.min(1,elapsed/seconds);
-        if (token !== serial) return;
-        const v = Math.min(1,Math.max(0,(t-.025)/.95));
-        let u = v*v*v*(10+v*(-15+6*v));
-        if (Math.abs(start[0]-finish[0])>.5)
-          u = (start[0]*Math.pow(finish[0]/start[0],u)-start[0])/(finish[0]-start[0]);
-        const f=Math.max(0,Math.min(1,(elapsed-seconds-pause)/(returnSeconds||1)));
-        const ease=f*f*(3-2*f);
-        const pull=finish[0]>whole[0]+.001
-          ? (finish[0]*Math.pow(whole[0]/finish[0],ease)-finish[0])/(whole[0]-finish[0]) : ease;
-        const mix = i => (start[i]*(1-u)+finish[i]*u)*(1-pull)+whole[i]*pull;
-        const zoom=mix(0);
+        const {x,y,zoom,u,pull}=pose(elapsed);
         const phase=za===100 ? u : zb===100 ? u-1 : u-.5;
         const shift=dir*phase*(1-pull)*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
-        gl.uniform4f(cam,mix(1),mix(2),zoom,shift);
+        gl.uniform4f(cam,x,y,zoom,shift);
         gl.uniform1f(lod,Math.max(0,Math.log2(image.naturalWidth/(canvas.width*zoom))-.35));
         gl.drawArrays(gl.TRIANGLES,0,3);
       }

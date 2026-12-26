@@ -80,9 +80,9 @@ describe('Hosting surface selection', () => {
 });
 
 describe('Hosting build preparation', () => {
-  it('ships just the storybook player shell, without original slides or scripts', async () => {
+  it('ships only the storybook player and two signatures, without original slides or scripts', async () => {
     const names = await readdir(new URL('public/storybooks/', root));
-    expect(names.sort()).toEqual(['books.css', 'books.js', 'index.html']);
+    expect(names.sort()).toEqual(['books.css', 'books.js', 'index.html', 'signature-day.png', 'signature-night.png']);
   });
 
   it('isolates RAAH entry and manifest, retains assets, and is repeatable without changing the Netlify build', async () => {
