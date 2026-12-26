@@ -47,6 +47,7 @@ window.openLibrary = function (libraryData, loadImage) {
   collection.onchange = renderList;
   let selected, page, loading, ready, wakeLock, hideTimer;
   let pictures = [];
+  let retryIntent = null;
   let reverse = false;
 
   const motion = window.createStoryDepth((enabled, disabled) => {
@@ -183,130 +184,152 @@ window.openLibrary = function (libraryData, loadImage) {
   byId('help').onclick = () => byId('guide').showModal();
   renderList();
 
+  function disposePicture(image) {
+    if (image?.camera) URL.revokeObjectURL(image.camera.depth);
+    if (image?.fileUrl) URL.revokeObjectURL(image.fileUrl);
+  }
+
   function releasePictures() {
     motion.stop();
     loading?.abort();
-    for (const image of pictures) {
-      if (image?.camera) URL.revokeObjectURL(image.camera.depth);
-      if (image?.fileUrl) URL.revokeObjectURL(image.fileUrl);
-    }
+    for (const image of pictures) disposePicture(image);
     pictures = [];
     ready = false;
+    retryIntent = null;
     clearPicture();
   }
 
-  // Retain this episode's encoded pictures in the tab, without a site-wide service worker.
-  async function loadEpisode(book) {
-    releasePictures();
-    loading = new AbortController();
-    const { signal } = loading;
-    let current = 0;
-    let loaded = 0;
-    const total = book.pages.length;
-    byId('motion').hidden=byId('motion-now').hidden=!book.camera?.some(item => canMove(book, item));
-    const progress = byId('progress');
-    const status = byId('status');
-    progress.max = total;
-    progress.value = 0;
-    status.textContent = '그림을 준비하고 있어요.';
-    start.textContent = '그림 준비 중';
-    start.disabled = true;
-    watch.disabled = true;
-    resume.hidden = true;
-    read.disabled = true;
-    continueReading.hidden = true;
-    read.hidden = lines?.[book.id]?.length !== total;
-    async function worker() {
-      while (current < total && !signal.aborted) {
-        const index = current++;
-        const [name, label] = book.pages[index];
-        const item=book.camera?.[index];
-        let blob, map;
-        if (item && /^[a-f0-9]{24}$/.test(item.key)) {
+  async function loadPicture(book, index, signal, onRetry) {
+    const [name, label] = book.pages[index];
+    const item = book.camera?.[index];
+    async function decode(file, depth) {
+      const image = new Image();
+      if (item?.project) image.setAttribute('data-project-view','');
+      if (item?.project && item.fit) image.setAttribute('data-fit-view','');
+      if (item?.project && item.wide) image.setAttribute('data-wide-view','');
+      image.alt = label;
+      image.draggable = false;
+      const layer = document.createElement('div');
+      layer.className = 'painting';
+      layer.append(image);
+      let timer;
+      try {
+        image.fileUrl = URL.createObjectURL(file);
+        image.src = image.fileUrl;
+        await Promise.race([image.decode(), new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Decode timeout')), 15000);
+        })]);
+        if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (depth && canMove(book, item)) image.camera = { ...item, depth: URL.createObjectURL(depth) };
+        // Keep encoded files without retaining a whole chapter of decoded 4K pictures.
+        if (index > 1) image.removeAttribute('src');
+        return image;
+      } catch (error) {
+        disposePicture(image);
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    if (item && /^[a-f0-9]{24}$/.test(item.key)) {
+      let packed;
+      try {
+        packed = await loadImage('motion-' + item.key, signal, onRetry);
+      } catch (error) {
+        // Only missing or undecodable HD art may use a different file.
+        if (signal.aborted || error?.status !== 404) throw error;
+      }
+      if (packed?.size > 4 && !signal.aborted) {
+        const size = new DataView(await packed.slice(0, 4).arrayBuffer()).getUint32(0);
+        if (size > 12 && size + 4 < packed.size) {
           try {
-            const packed=await loadImage('motion-'+item.key, signal);
-            const size=new DataView(await packed.slice(0,4).arrayBuffer()).getUint32(0);
-            if (size>12 && size+4<packed.size) {
-              blob=packed.slice(4,4+size,'image/webp');
-              map=packed.slice(4+size,packed.size,'image/jpeg');
-            }
+            return await decode(packed.slice(4, 4 + size, 'image/webp'), packed.slice(4 + size, packed.size, 'image/jpeg'));
           } catch (error) {
-            // Missing art has a fallback. Never double requests after denial, throttling or an outage.
-            if (signal.aborted || error?.status !== 404) throw error;
+            if (signal.aborted) throw error;
           }
         }
-        if (signal.aborted) return;
-        if (!blob) blob=await loadImage(name, signal);
-        if (signal.aborted) return;
-        const image = new Image();
-        pictures[index] = image;
-        if (item?.project) image.setAttribute('data-project-view','');
-        if (item?.project && item.fit) image.setAttribute('data-fit-view','');
-        if (item?.project && item.wide) image.setAttribute('data-wide-view','');
-        image.alt = label;
-        image.draggable = false;
-        if (map && canMove(book, item)) image.camera={...item,depth:URL.createObjectURL(map)};
-        const layer=document.createElement('div');
-        layer.className='painting';
-        layer.append(image);
-        async function preparePicture(file) {
-          image.fileUrl = URL.createObjectURL(file);
-          image.src = image.fileUrl;
-          await image.decode();
-        }
-        try { await preparePicture(blob); }
-        catch (error) {
-          if (!map || signal.aborted) throw error;
-          URL.revokeObjectURL(image.fileUrl);
-          if (image.camera) URL.revokeObjectURL(image.camera.depth);
-          image.camera = null;
-          const original = await loadImage(name, signal);
+      }
+    }
+    if (signal.aborted) return;
+    const original = await loadImage(name, signal, onRetry);
+    if (!signal.aborted) return decode(original);
+  }
+
+  // Only fully decoded pictures enter the cache. It belongs to this open episode.
+  async function loadEpisode(book) {
+    loading?.abort();
+    loading = new AbortController();
+    const { signal } = loading;
+    const total = book.pages.length;
+    const progress = byId('progress');
+    const status = byId('status');
+    const retries = new Map();
+    let current = 0;
+    let loaded = pictures.filter(Boolean).length;
+    let failure;
+    progress.max = total;
+    function report() {
+      status.dataset.state = retries.size ? 'retry' : 'loading';
+      progress.value = loaded;
+      const retry = retries.values().next().value;
+      status.textContent = (retry || '그림 준비 중') + ' · ' + loaded + ' / ' + total;
+    }
+    report();
+    start.textContent = '그림 준비 중';
+    start.disabled = read.disabled = watch.disabled = true;
+    resume.hidden = continueReading.hidden = true;
+
+    async function worker() {
+      while (current < total && !signal.aborted && !failure) {
+        const index = current++;
+        if (pictures[index]) continue;
+        try {
+          const image = await loadPicture(book, index, signal, (reason, attempt) => {
+            if (signal.aborted) return;
+            retries.set(index, reason + ' ' + (index + 1) + '번째 그림 재시도 중 (' + attempt + '/2)');
+            report();
+          });
+          if (signal.aborted) { disposePicture(image); return; }
+          pictures[index] = image;
+          retries.delete(index);
+          loaded++;
+          report();
+        } catch (error) {
           if (signal.aborted) return;
-          await preparePicture(original);
+          if ([401, 403, 429].includes(error?.status)) {
+            loading.abort();
+            if (error.status !== 429) releasePictures();
+            failed(error, index);
+            return;
+          }
+          failure ??= { error, index };
         }
-        // Keep the whole episode available offline without retaining 19 decoded 4K images.
-        if (index > 1) image.removeAttribute('src');
-        if (signal.aborted) return;
-        progress.value = ++loaded;
-        status.textContent = '그림 준비 중 · ' + loaded + ' / ' + total;
       }
     }
-    const timeout = setTimeout(() => {
-      if (!signal.aborted) failed();
-    }, 60000);
-    function failed() {
-      if (signal.aborted) return;
-      releasePictures();
-      status.textContent = '그림을 모두 불러오지 못했어요. 연결을 확인해 주세요.';
-      start.textContent = '그림만 다시 불러오기';
-      read.disabled = false;
-      start.disabled = watch.disabled = false;
+
+    function failed(error, index) {
+      const reason = error?.storybook ? error.message : '이 그림을 열지 못했어요. 계속되면 담당 교역자에게 알려 주세요.';
+      const denied = error?.status === 401 || error?.status === 403;
+      progress.value = pictures.filter(Boolean).length;
+      status.dataset.state = 'error';
+      status.textContent = denied ? reason :
+        (index + 1) + '번째 그림 · ' + reason + '\n' + total + '장 중 ' + progress.value + '장 준비 완료';
+      start.textContent = denied ? '다시 시도' : '남은 그림만 다시 불러오기';
+      start.disabled = read.disabled = watch.disabled = false;
     }
-    try {
-      await Promise.all(Array.from({ length: 3 }, worker));
-      if (signal.aborted) return;
-      ready = true;
-      const animated=pictures.filter(img=>img.camera?.shot?.[6]).length;
-      byId('motion').hidden=byId('motion-now').hidden=!animated;
-      status.textContent = '그림 ' + total + '장 준비 완료' + (animated?' · 움직이는 그림 '+animated+'장':'');
-      start.disabled = watch.disabled = false;
-      start.textContent = '그림만 상영하기';
-      read.disabled = false;
-      const bookmark = lastRead(book.id, true);
-      if (!read.hidden && bookmark > 0 && bookmark < total) {
-        continueReading.hidden = false;
-        continueReading.textContent = (bookmark + 1) + '장부터 이어 읽기';
-      }
-      const saved = lastRead(book.id);
-      if (saved > 0 && saved < total - 1) {
-        resume.hidden = false;
-        resume.textContent = (saved + 1) + '번째 그림부터 이어 보기';
-      }
-    } catch {
-      if (!signal.aborted) failed();
-    } finally {
-      clearTimeout(timeout);
-    }
+
+    await Promise.all(Array.from({ length: 3 }, worker));
+    if (signal.aborted) return;
+    if (failure) return failed(failure.error, failure.index);
+    ready = true;
+    retryIntent = null;
+    const animated = pictures.some(img => img.camera?.shot?.[6]);
+    byId('motion').hidden = byId('motion-now').hidden = !animated;
+    status.dataset.state = 'ready';
+    status.textContent = '그림 ' + total + '장 준비 완료';
+    start.disabled = read.disabled = watch.disabled = false;
+    start.textContent = '그림만 상영하기';
   }
 
   function goHome() {
@@ -343,6 +366,7 @@ window.openLibrary = function (libraryData, loadImage) {
     byId('progress').hidden = true;
     releasePictures();
     // Browsing a chapter or watching a video should not download the entire book.
+    byId('status').dataset.state = 'idle';
     byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
     byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
     start.disabled = read.disabled = watch.disabled = false;
@@ -562,6 +586,7 @@ window.openLibrary = function (libraryData, loadImage) {
       if (start.disabled) return;
       const book = selected;
       byId('progress').hidden = false;
+      retryIntent = { index, withScript };
       await loadEpisode(book);
       if (!ready || selected !== book || movie.open || !prepare.open) return;
     }
@@ -587,7 +612,7 @@ window.openLibrary = function (libraryData, loadImage) {
     library.hidden = false;
     document.body.classList.remove('showing');
   }
-  start.onclick = () => show(0);
+  start.onclick = () => show(retryIntent?.index ?? 0, retryIntent?.withScript ?? false);
   resume.onclick = () => show(lastRead(selected.id));
   byId('exit').onclick = goHome;
   byId('toggle').onclick = () => menu(controls.hidden);
