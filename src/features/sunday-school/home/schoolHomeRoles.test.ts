@@ -10,6 +10,7 @@ import { WEEKLY_TAB_NAMES } from './weeklyMaterials';
 // highlight band. Replace data sources and child panels that subscribe to Firestore.
 const example = vi.hoisted(() => ({
   role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false,
+  extra: [] as Array<{ id: string; nextGenerationTabSlug: string; nextGenerationWeekKey: string; isPublished: boolean; isArchived?: boolean }>,
 }));
 vi.mock('../../../lib/auth', () => ({ useAuth: () => ({ role: 'regular', loading: false }) }));
 vi.mock('../../../lib/nextGenerationAuth', () => ({
@@ -47,13 +48,13 @@ vi.mock('../journey/useJourneyChildren', () => ({
 }));
 vi.mock('./useSchoolPosts', () => ({
   useSchoolPosts: () => ({
-    posts: ['2027-01-03', '2027-01-10'].flatMap(week =>
+    posts: [...example.extra, ...['2027-01-03', '2027-01-10'].flatMap(week =>
       [...Object.keys(WEEKLY_TAB_NAMES), 'seed_songs_stories']
         .filter(tab => !(example.waiting && tab === 'family_worship' && week === example.sunday))
         .map(tab => ({
           id: week + '-' + tab, nextGenerationTabSlug: tab, nextGenerationWeekKey: week,
           title: example.commonTitle || tab, isPublished: true, createdAt: new Date(week),
-        }))),
+        })))],
     error: null, loading: false, retry: vi.fn(),
   }),
 }));
@@ -73,7 +74,52 @@ function renderHome(search = '') {
 
 describe('2027 school home by viewer', () => {
   beforeEach(() => {
+    example.extra = [];
     Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false });
+  });
+
+  it.each(['교사', '학부모', '학생', ''])('keeps the last class and the January opening separate for %s', role => {
+    Object.assign(example, { role, approved: !!role, sunday: '2026-12-27' });
+    example.extra = [
+      { id: 'prev', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: '2026-12-20', isPublished: true },
+      { id: 'draft', nextGenerationTabSlug: 'family_column', nextGenerationWeekKey: '2026-12-20', isPublished: false },
+      { id: 'older', nextGenerationTabSlug: 'family_column', nextGenerationWeekKey: '2026-12-13', isPublished: true },
+      { id: 'old-sheet', nextGenerationTabSlug: 'family_worship', nextGenerationWeekKey: '2026-12-20', isPublished: true },
+    ];
+    const html = renderHome('?highlight=journey');
+    expect(html).toContain('다음 수업');
+    expect(html).toContain('2027년 1월 3일');
+    expect(html).toContain('12월 27일은 주일학교 수업이 없습니다.');
+    expect(html).toContain('최근 강의자료');
+    expect(html).toContain('2026년 12월 20일');
+    expect(html).toContain('/next/post/prev');
+    expect(html).not.toMatch(/주일 자료를 준비|예배지를 준비|\/next\/post\/(draft|older|old-sheet|2027-01-03-elementary_script)/);
+    expect(html.includes('/next/post/2027-01-03-guide_seum')).toBe(role === '교사');
+    if (role === '학부모') expect(html).toContain('2026-12-27 주일부터 이어지는 한 주');
+  });
+
+  it('skips empty weeks, drafts and other classes, without mixing the current worship sheet into old lessons', () => {
+    example.sunday = '2027-01-24';
+    example.extra = [
+      { id: 'wrong-class', nextGenerationTabSlug: 'workbook_jaram', nextGenerationWeekKey: '2027-01-17', isPublished: true },
+      { id: 'archived', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: '2027-01-17', isPublished: true, isArchived: true },
+      { id: 'draft', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: '2027-01-17', isPublished: false },
+      { id: 'weekday', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: '2027-01-19', isPublished: true },
+      { id: 'current', nextGenerationTabSlug: 'family_worship', nextGenerationWeekKey: example.sunday, isPublished: true },
+    ];
+    const html = renderHome('?highlight=journey');
+    expect(html).toContain('2027년 1월 10일');
+    expect(html).toContain('/next/post/2027-01-10-workbook_seum');
+    expect(html).not.toMatch(/\/next\/post\/(wrong-class|archived|draft|weekday|2027-01-10-family_worship)/);
+    expect(html).toContain('1월 24일 가정예배지');
+    expect(html).toContain('이번 주 가정예배지 보기');
+    expect(html).toContain('2027-01-24 주일부터 이어지는 한 주');
+    expect(html).not.toContain('예배를 잇는 가정 읽기');
+    example.extra.push({ id: 'new', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: example.sunday, isPublished: true });
+    const updated = renderHome();
+    expect(updated).toContain('이번 주 강의자료');
+    expect(updated).toContain('/next/post/new');
+    expect(updated).not.toMatch(/최근 강의자료|\/next\/post\/2027-01-10-/);
   });
 
   it.each([

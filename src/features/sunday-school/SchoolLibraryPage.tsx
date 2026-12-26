@@ -30,8 +30,9 @@ import { nextWeekKey } from './journey/journey';
 import { useJourneyChildren } from './journey/useJourneyChildren';
 import { SCHOOL_CLASS_IDS, canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
 import { guideOpenFor, lessonDate } from './releaseDay';
+import { isSunday } from './uploadPolicy';
 import SchoolParticipation from './home/SchoolParticipation';
-import { buildWeekHeroModel, upcomingSchoolEvents } from './home/weekHero';
+import { buildWeekHeroModel, upcomingSchoolEvents, YEAR_END_BREAK } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
   GUIDE_RESOURCE,
@@ -58,6 +59,23 @@ import { useSchoolPosts } from './home/useSchoolPosts';
 
 const RESOURCE_PAGE_SIZE = 8;
 const selectStyle = 'min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-2 sm:max-w-72';
+
+function mostRecentLessons(posts: NextGenerationPost[], sunday: string, tabs: Set<string>) {
+  let week: string | undefined;
+  const published: NextGenerationPost[] = [];
+  for (const post of posts) {
+    const key = post.nextGenerationWeekKey;
+    if (post.isPublished !== true || post.isArchived || !tabs.has(post.nextGenerationTabSlug || post.subCategory || '')) continue;
+    if (!isSunday(key) || key >= sunday || (week && key < week)) continue;
+    if (key !== week) {
+      week = key;
+      published.length = 0;
+    }
+    published.push(post);
+  }
+  return { week, published };
+}
+
 interface SchoolLibraryPageProps {
   /** Elementary tabs mapped by the page shell; hidden ones carry isVisible: false. */
   tabs: ResourceTabItem[];
@@ -171,14 +189,20 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     return loaded.filter(post => guideOpenFor(post, today, taught));
   }, [loaded, today, taughtKey]);
 
-  const weeklyGroups = groupWeeklyMaterials({
-    posts, sundayKey, classFilter, allowedTabIds: weeklyAllowed,
-    postLimit: isGuest ? guestPostLimit : undefined,
-  });
+  const weeklyOptions = { classFilter, allowedTabIds: weeklyAllowed, postLimit: isGuest ? guestPostLimit : undefined };
+  const weeklyGroups = groupWeeklyMaterials({ posts, sundayKey, ...weeklyOptions });
   const links = currentWeekLinks(weeklyGroups, classFilter);
+  // Keep records and home worship on the real week. Only the lesson list can
+  // roll back, as one complete week, after applying this viewer's class filter.
+  const hasLessons = weeklyGroups.some(group => group.tabId !== 'family_worship' && group.posts.length);
+  const lessonTabs = weeklyGroups.map(group => group.tabId).filter(id => id !== 'family_worship');
+  const recent = hasLessons ? null : mostRecentLessons(posts, sundayKey, new Set(lessonTabs));
+  const materialGroups = recent?.week ? groupWeeklyMaterials({
+    posts: recent.published, sundayKey: recent.week, ...weeklyOptions,
+  }) : weeklyGroups;
   // Guides open a week early. Point teachers to the next lesson from the home screen.
   const nextSunday = nextWeekKey(sundayKey);
-  const nextGuides = teacher ? groupWeeklyMaterials({
+  const nextGuides = teacher && (!heroModel.nextLessonDate || heroModel.nextLessonDate === nextSunday) ? groupWeeklyMaterials({
     posts, sundayKey: nextSunday, classFilter, allowedTabIds: weeklyAllowed.filter(id => guideClass(id)),
   }) : [];
   const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
@@ -277,7 +301,8 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
         <p className="mx-auto max-w-7xl px-4 pt-3 text-sm font-semibold text-emerald-900 sm:px-6 lg:px-8">{missingClassHint}</p>
       )}
       <ThisWeekMaterials
-        groups={weeklyGroups} links={links} events={events} sundayKey={sundayKey}
+        groups={materialGroups} links={links} events={events} sundayKey={sundayKey}
+        recentSunday={recent?.week} noClass={sundayKey === YEAR_END_BREAK || heroModel.tone === 'holiday'}
         teacher={teacher} student={isRestricted} nextSunday={nextSunday} nextGuides={nextGuides}
         loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />

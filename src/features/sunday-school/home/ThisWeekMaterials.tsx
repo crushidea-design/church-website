@@ -18,11 +18,13 @@ const materials: Record<string, typeof workbook> = {
   family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
 };
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, nextSunday, nextGuides, teacher, student, guest, guestMessage, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, recentSunday, noClass, nextSunday, nextGuides, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
   sundayKey: string;
+  recentSunday?: string;
+  noClass: boolean;
   nextSunday: string;
   nextGuides: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   teacher: boolean;
@@ -37,6 +39,11 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, ne
   const state = { nextGenerationBackPath: location.pathname + location.search };
   const [, month, day] = sundayKey.split('-').map(Number);
   const date = month + '월 ' + day + '일';
+  const showRecent = !!recentSunday && !loading && !error;
+  const materialDate = showRecent
+    ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
+      .format(new Date(recentSunday + 'T12:00:00+09:00'))
+    : date;
   const [, nextMonth, nextDay] = nextSunday.split('-').map(Number);
   const guides = nextGuides.flatMap(group => group.posts.map(post => ({ post, name: group.name })));
   const family = !guest && !student;
@@ -61,14 +68,17 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, ne
       <RefreshCw size={15} aria-hidden="true" />다시 확인
     </button>
   );
+  const notice = noClass ? '' : showRecent ? '이번 주 수업 자료가 올라오면 여기에 표시됩니다.'
+    : family && !links.worship ? `${date} 주일 말씀으로 예배지를 준비하고 있어요.`
+    : !items.length ? `${date} 주일 자료를 준비하고 있어요.` : '';
 
   return (
     <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
       <div className="flex items-center justify-between gap-2">
         <h2 id="school-week" className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
           <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
-          이번 주 강의자료
-          <time dateTime={sundayKey} className="text-sm font-medium text-slate-500">{date}</time>
+          {showRecent ? '최근 강의자료' : '이번 주 강의자료'}
+          <time dateTime={showRecent ? recentSunday : sundayKey} className="text-sm font-medium text-slate-500">{materialDate}</time>
         </h2>
         {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
       </div>
@@ -106,13 +116,14 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, ne
               })}
             </ul>
           )}
-          {family && !links.worship ? (
+          {showRecent && links.worship && (
+            <Link to={links.worship} state={state} className={secondary}>
+              <HouseHeart size={17} aria-hidden="true" />{date} 가정예배지
+            </Link>
+          )}
+          {notice && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
-              {date} 주일 말씀으로 예배지를 준비하고 있어요.{retry}
-            </div>
-          ) : !items.length && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
-              {date} 주일 자료를 준비하고 있어요.{retry}
+              {notice}{retry}
             </div>
           )}
           {guides.length > 0 && (

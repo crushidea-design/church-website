@@ -25,7 +25,7 @@ function metadata(hostname: string, pathname: string, surface?: string) {
   const script = sourceHtml.match(/<script>([\s\S]*?)<\/script>/)?.[1];
   expect(script).toBeTruthy();
   vm.runInNewContext(script!, { window: { location: { hostname, pathname } }, document });
-  return { title: document.title, manifest: values['app-manifest'] };
+  return { title: document.title, manifest: values['app-manifest'], appleIcon: values['app-apple-icon'] };
 }
 
 describe('Hosting surface selection', () => {
@@ -38,14 +38,44 @@ describe('Hosting surface selection', () => {
   });
 
   it.each(['/', '/members', '/next', '/next-generation/example'])('keeps preview RAAH metadata at %s', (pathname) => {
-    expect(metadata('preview.web.app', pathname, 'raah')).toEqual({ title: 'RAAH', manifest: '/raah.webmanifest' });
+    expect(metadata('preview.web.app', pathname, 'raah')).toEqual({ title: 'RAAH', manifest: '/raah.webmanifest', appleIcon: '/raah-apple-touch-icon.png' });
   });
 
   it('preserves church, next-generation and path-based RAAH metadata', () => {
-    expect(metadata('preview.web.app', '/')).toEqual({ title: '함께 지어져가는 교회', manifest: undefined });
-    expect(metadata('preview.web.app', '/next/children')).toEqual({ title: '한우리 다음세대', manifest: '/next.webmanifest' });
-    expect(metadata('preview.web.app', '/raah')).toEqual({ title: 'RAAH', manifest: '/raah-path.webmanifest' });
-    expect(metadata('raah.builttogether.church', '/')).toEqual({ title: 'RAAH', manifest: '/raah.webmanifest' });
+    expect(metadata('preview.web.app', '/')).toEqual({ title: '함께 지어져가는 교회', manifest: undefined, appleIcon: undefined });
+    expect(metadata('preview.web.app', '/raah')).toEqual({ title: 'RAAH', manifest: '/raah-path.webmanifest', appleIcon: '/raah-apple-touch-icon.png' });
+    expect(metadata('raah.builttogether.church', '/')).toEqual({ title: 'RAAH', manifest: '/raah.webmanifest', appleIcon: '/raah-apple-touch-icon.png' });
+  });
+
+  it.each(['/next', '/next/school/intro', '/next/young-adults', '/next/post/id', '/next-generation/children'])('uses the school app identity at %s', pathname => {
+    expect(metadata('preview.web.app', pathname)).toEqual({
+      title: '한우리 주일학교', manifest: '/next.webmanifest', appleIcon: '/sunday-school-apple-touch-icon.png',
+    });
+  });
+
+  it('keeps the school icons consistent across standalone HTML and both install manifests', async () => {
+    for (const name of ['next.html', 'public/next-generation-preview.html']) {
+      const html = await readFile(new URL(name, root), 'utf8');
+      expect(html).toContain('name="apple-mobile-web-app-title" content="한우리 주일학교"');
+      expect(html).toContain('rel="apple-touch-icon" sizes="180x180" href="/sunday-school-apple-touch-icon.png"');
+      expect(html).toContain('href="/sunday-school-logo.svg"');
+    }
+    const checkPng = async (src: string, size: number) => {
+      const png = await readFile(new URL('public' + src, root));
+      expect(png.toString('ascii', 1, 4)).toBe('PNG');
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([size, size]);
+    };
+    await checkPng('/sunday-school-apple-touch-icon.png', 180);
+    for (const app of ['next', 'next-generation']) {
+      const manifest = JSON.parse(await readFile(new URL(`public/${app}.webmanifest`, root), 'utf8'));
+      expect(manifest).toMatchObject({ name: '한우리 주일학교', short_name: '한우리 주일학교', start_url: '/' + app, scope: '/' + app });
+      if (app === 'next') expect(manifest.id).toBe('/next');
+      for (const { src, sizes, purpose } of manifest.icons) {
+        const size = parseInt(sizes, 10);
+        expect(src).toBe(`/sunday-school-${purpose === 'maskable' ? 'maskable' : 'icon'}-${size}.png`);
+        await checkPng(src, size);
+      }
+    }
   });
 });
 

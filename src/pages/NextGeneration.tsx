@@ -30,6 +30,8 @@ import NextGenerationPostDetail from '../features/next-generation/NextGeneration
 import ResourceLibraryPage from '../features/next-generation/ResourceLibraryPage';
 import IntroPage from '../features/next-generation/IntroPage';
 import NextGenerationHeader from '../features/next-generation/NextGenerationHeader';
+import SchoolHeader from '../features/sunday-school/SchoolHeader';
+import { SCHOOL_NAME } from '../features/sunday-school/identity';
 import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
 import { ARCHIVED_TAB_IDS } from '../features/sunday-school/home/libraryTabs';
 const NextGenerationMyPage = React.lazy(() => import('../features/next-generation/NextGenerationMyPage'));
@@ -82,15 +84,15 @@ export function useNextGenerationHead() {
       return meta;
     };
 
-    document.title = '한우리 다음세대';
-    ensureMeta('apple-mobile-web-app-title').content = '한우리 다음세대';
-    ensureMeta('theme-color').content = '#16a34a';
+    document.title = SCHOOL_NAME.ko;
+    ensureMeta('apple-mobile-web-app-title').content = SCHOOL_NAME.ko;
+    ensureMeta('theme-color').content = '#2f5e54';
 
-    addHeadLink({ rel: 'icon', type: 'image/svg+xml', href: '/next-generation-favicon.svg' });
-    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '48x48', href: '/next-generation-icon-48.png' });
-    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '192x192', href: '/next-generation-icon-192.png' });
-    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '512x512', href: '/next-generation-icon-512.png' });
-    addHeadLink({ rel: 'apple-touch-icon', sizes: '180x180', href: '/next-generation-apple-touch-icon.png' });
+    addHeadLink({ rel: 'icon', type: 'image/svg+xml', href: '/sunday-school-logo.svg' });
+    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '48x48', href: '/sunday-school-icon-48.png' });
+    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '192x192', href: '/sunday-school-icon-192.png' });
+    addHeadLink({ rel: 'icon', type: 'image/png', sizes: '512x512', href: '/sunday-school-icon-512.png' });
+    addHeadLink({ rel: 'apple-touch-icon', sizes: '180x180', href: '/sunday-school-apple-touch-icon.png' });
     addHeadLink({ rel: 'manifest', href: '/next.webmanifest' });
 
     return () => {
@@ -258,6 +260,25 @@ function NextGenerationInner() {
     [departmentTabs]
   );
 
+  // Resolve the layout before mounting either header and its first-visit tutorial.
+  if (schoolFlag.loading) {
+    return (
+      <div role="status" className="grid min-h-screen place-items-center text-emerald-800">
+        불러오는 중입니다.
+      </div>
+    );
+  }
+
+  // Installed apps and church links open /next. Use the same intro as the school tab.
+  if (schoolFlag.enabled && currentSection === undefined) {
+    return (
+      <Navigate
+        replace
+        to={{ pathname: `${NEXT_GENERATION_PATH}/school/intro`, search: location.search, hash: location.hash }}
+      />
+    );
+  }
+
   let content: React.ReactNode = (
     <IntroPage sections={introSections} departments={mappedDepartments} schoolMode={schoolFlag.enabled} />
   );
@@ -375,7 +396,7 @@ function NextGenerationInner() {
   return (
     <div className={`${youthRenewal ? 'school-theme ' : ''}min-h-screen bg-white font-sans text-slate-900`}>
       {youthRenewal && !schoolFlag.enabled && <p className="bg-amber-100 p-2 text-center text-xs font-bold text-amber-900">교역자 전용 미리보기 · 청년부</p>}
-      <NextGenerationHeader />
+      {schoolFlag.enabled ? <SchoolHeader /> : <NextGenerationHeader />}
       {content}
       <footer className="border-t border-emerald-100 bg-emerald-700 py-8 text-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-sm font-bold sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">

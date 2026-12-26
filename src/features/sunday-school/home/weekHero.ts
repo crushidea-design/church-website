@@ -6,6 +6,8 @@ export interface WeekHeroModel {
   title: string;
   subtitle: string;
   badges: string[];
+  /** Informational only. Records and publication still use the actual Sunday. */
+  nextLessonDate?: string;
   /** e.g. "토 1/9 개강 수련회" */
   eventLine?: string;
 }
@@ -18,6 +20,7 @@ const KIND_LABELS: Partial<Record<CurriculumEntry['kind'], string>> = {
 };
 
 const DAY_NAMES = ['일', '월', '화', '수', '목', '금', '토'];
+export const YEAR_END_BREAK = '2026-12-27';
 
 const parseKey = (key: string) => {
   const [year, month, day] = key.split('-').map(Number);
@@ -84,11 +87,12 @@ export function buildWeekHeroModel(
         .filter((term) => term.kind === 'term' && term.startDate > sundayKey)
         .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
       if (nextTerm) {
-        const { month, day } = parseKey(nextTerm.startDate);
+        const yearEndBreak = sundayKey === '2026-12-20' || sundayKey === YEAR_END_BREAK;
         return {
           tone: 'off',
-          title: `${nextTerm.name} 개강 ${month}월 ${day}일`,
-          subtitle: '새 주일학교가 곧 시작합니다.',
+          nextLessonDate: nextTerm.startDate,
+          title: `${nextTerm.name} 개강`,
+          subtitle: yearEndBreak ? '12월 27일은 주일학교 수업이 없습니다.' : '새 주일학교가 곧 시작합니다.',
           badges: [],
         };
       }

@@ -34,7 +34,7 @@ import {
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
-import { guideClass } from '../sunday-school/home/weeklyMaterials';
+import { guideClass, WEEKLY_TAB_NAMES } from '../sunday-school/home/weeklyMaterials';
 import { schoolDay } from '../sunday-school/home/useSchoolDay';
 import { guideOpenFor, lessonDate } from '../sunday-school/releaseDay';
 import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
@@ -249,12 +249,12 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   const youtubeVideoId = getPostYouTubeVideoId(post);
 
   return (
-    <main className={schoolMode ? 'school-theme py-8 text-emerald-950' : 'bg-sky-50 py-10'}>
+    <main className={schoolMode ? 'school-theme pb-8 pt-2 text-emerald-950 sm:pt-8' : 'bg-sky-50 py-10'}>
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
           <button
             onClick={() => navigate(backPath)}
-            className="inline-flex w-fit items-center rounded-lg bg-white px-4 py-2 text-sm font-bold text-emerald-950 shadow-sm transition hover:bg-emerald-50"
+            className="inline-flex min-h-11 items-center rounded-lg py-2 pr-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-50 sm:px-4"
           >
             <ArrowLeft size={16} className="mr-2" />
             자료 목록으로
@@ -263,7 +263,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
           {isAdmin && (
             <Link
               to={`${NEXT_GENERATION_PATH}/edit/${post.id}`}
-              className="inline-flex w-fit items-center rounded-lg bg-coral-600 px-4 py-2 text-sm font-bold text-white transition hover:bg-coral-700"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
             >
               <Edit3 size={16} className="mr-2" />
               수정하기
@@ -271,11 +271,11 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
           )}
         </div>
 
-        <article className="rounded-lg border border-white bg-white p-6 shadow-sm sm:p-8 lg:p-10">
-          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <article className="bg-white pt-3 sm:rounded-lg sm:border sm:border-white sm:p-8 sm:shadow-sm lg:p-10">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 sm:mb-6">
             <div className="flex flex-wrap gap-2">
                 <span className="inline-flex w-fit rounded-lg bg-amber-100 px-3 py-2 text-sm font-black text-emerald-950">
-                  {getResourceLabel(postTabSlug, mergedTabs)}
+                  {(schoolMode && postTabSlug && WEEKLY_TAB_NAMES[postTabSlug]) || getResourceLabel(postTabSlug, mergedTabs)}
                 </span>
               {supportsNextGenerationTopic(postTabSlug) && (
                 <span className="inline-flex w-fit rounded-lg bg-sky-50 px-3 py-2 text-sm font-black text-emerald-950">
@@ -286,7 +286,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
             <span className="text-sm font-bold text-slate-500">{(schoolMode && lessonDate(post.nextGenerationWeekKey)) || formatDate(post.createdAt, 'yyyy.MM.dd HH:mm')}</span>
           </div>
 
-          <h1 className="text-3xl font-black leading-tight tracking-normal text-emerald-950 sm:text-4xl">
+          <h1 className="text-2xl font-black leading-snug tracking-normal text-emerald-950 sm:text-4xl sm:leading-tight">
             {post.title}
           </h1>
           <p className="mt-3 text-sm font-bold text-slate-500">{post.authorName}</p>
@@ -353,21 +353,21 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
                           <p className="mt-1 text-xs font-bold text-slate-500">{formatFileSize(attachment.size)}</p>
                         )}
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {ngAccess ? (
                           <>
                             <a
                               href={attachment.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center rounded-lg bg-sky-50 px-3 py-2 text-xs font-bold text-emerald-950 transition hover:bg-sky-100"
+                              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-sky-50 px-3 py-2 text-sm max-sm:flex-1 font-bold text-emerald-950 transition hover:bg-sky-100"
                             >
                               새 창에서 열기
                             </a>
                             <a
                               href={attachment.url}
                               download={attachment.name}
-                              className="inline-flex items-center rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
+                              className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-700 px-3 py-2 text-sm max-sm:flex-1 font-bold text-white transition hover:bg-emerald-800"
                             >
                               <Download size={14} className="mr-1" />
                               다운로드
@@ -379,7 +379,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
                             onClick={() =>
                               setAccessNotice(downloadBlockedNotice)
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-xs font-bold text-gray-500 transition hover:bg-gray-200"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-gray-100 px-3 py-2 text-sm font-bold text-gray-500 transition hover:bg-gray-200"
                             title={'\uB85C\uADF8\uC778 \uD6C4 \uB2E4\uC6B4\uB85C\uB4DC\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4'}
                           >
                             <Download size={14} className="mr-1" />

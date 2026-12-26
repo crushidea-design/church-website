@@ -58,7 +58,7 @@ export default function SchoolIntroPage() {
 
   const sectionTitle = 'text-2xl font-black tracking-normal text-emerald-950';
 
-  const shortcutClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-emerald-200 bg-white px-4 text-sm font-bold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
+  const shortcutClass = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-1 text-[13px] min-[375px]:text-sm sm:gap-2 sm:px-4 font-bold text-emerald-800 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700';
 
   return (
     <div>
@@ -73,10 +73,10 @@ export default function SchoolIntroPage() {
               {SCHOOL_NAME.ko}
             </h1>
             <p className="mt-4 text-base font-black text-emerald-800">
-              “{identity.motto}” <span className="font-bold text-emerald-700">({identity.verseRef})</span>
+              “{identity.motto}” <span className="inline-block font-bold text-emerald-700">({identity.verseRef})</span>
             </p>
             <p className="mt-5 max-w-2xl text-lg font-bold leading-8 text-slate-700">{INTRO_HERO.lead}</p>
-            <nav aria-label="주일학교 방문 안내" className="mt-5 flex flex-wrap gap-2">
+            <nav aria-label="주일학교 방문 안내" className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               <a href="#school-classes" className={shortcutClass}>
                 <MapPin size={17} aria-hidden="true" /> 우리 아이 반·장소
               </a>

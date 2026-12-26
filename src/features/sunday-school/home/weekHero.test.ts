@@ -61,8 +61,16 @@ describe('buildWeekHeroModel', () => {
   it('announces the next term before the school year starts', () => {
     const m = model('2026-11-15');
     expect(m.tone).toBe('off');
-    expect(m.title).toBe('2027 1학기 개강 1월 3일');
+    expect(m.title).toBe('2027 1학기 개강');
+    expect(m.nextLessonDate).toBe('2027-01-03');
     expect(m.subtitle).toBe('새 주일학교가 곧 시작합니다.');
+  });
+
+  it.each(['2026-12-20', '2026-12-27'])('skips the year-end break after %s', sunday => {
+    expect(model(sunday)).toMatchObject({
+      nextLessonDate: '2027-01-03', subtitle: '12월 27일은 주일학교 수업이 없습니다.',
+    });
+    expect(model('2027-01-03').nextLessonDate).toBeUndefined();
   });
 
   it('falls back when no later term exists', () => {
