@@ -4,6 +4,7 @@ import {
   canDeleteFamilyWorshipLog,
   setFamilyWorshipLog,
   getFamilyWorshipFamilyLabel,
+  familyStoryVisibility,
   validateFamilyWorshipPhoto,
 } from './familyWorshipApi';
 
@@ -13,6 +14,14 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
 }));
 
 describe('family worship sharing helpers', () => {
+  it('starts private and preserves the author’s existing choice until changed', () => {
+    expect(familyStoryVisibility()).toBe(false);
+    expect(familyStoryVisibility({})).toBe(false);
+    expect(familyStoryVisibility({isPublic:true})).toBe(true);
+    expect(familyStoryVisibility({isPublic:true}, false)).toBe(false);
+    expect(familyStoryVisibility(undefined, true)).toBe(true);
+  });
+
   it('merges notes without overwriting the existing visibility', async () => {
     await setFamilyWorshipLog({ weekKey: '2027-01-03', parentUid: 'parent', childUids: [], note: '감사' });
     const [, fields, options] = vi.mocked(setDoc).mock.lastCall!;
@@ -22,7 +31,7 @@ describe('family worship sharing helpers', () => {
 
   it.each([false, true])('writes an explicit visibility choice of %s', async (isPublic) => {
     await setFamilyWorshipLog({ weekKey: '2027-01-03', parentUid: 'parent', childUids: [], isPublic });
-    expect(vi.mocked(setDoc).mock.lastCall?.[1]).toMatchObject({ isPublic });
+    expect(vi.mocked(setDoc).mock.lastCall?.[1]).toMatchObject({ isPublic, shareWithMembers: isPublic });
   });
 
   it('accepts jpg and png worship photos only', () => {

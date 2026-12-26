@@ -14,18 +14,9 @@ service firebase.storage {
         ];
     }
 
-    function isAllowedImageType() {
-      return request.resource != null &&
-        request.resource.contentType in ['image/jpeg', 'image/png'];
-    }
-
     // 20MB cap matches MAX_MATERIAL_FILE_SIZE (src/lib/attachments.ts).
     function isWithinDocSizeLimit() {
       return request.resource != null && request.resource.size <= 20 * 1024 * 1024;
-    }
-
-    function isWithinFamilyWorshipPhotoSizeLimit() {
-      return request.resource != null && request.resource.size <= 10 * 1024 * 1024;
     }
 
     function isAuthed() {
@@ -49,15 +40,19 @@ service firebase.storage {
     // Post attachment uploads from CreatePost / EditPost / uploadMaterialFiles.
     // Guide objects are served only via siteApi after checking the current
     // teaching assignment. Legacy files also carry this tag after migration.
-    match /pdfs/{allPaths=**} {
+    match /pdfs/{first}/{rest=**} {
+      // Official uploads use siteApi. Existing files include automatic weekly PDFs.
+      function personalFile() {
+        return first != 'materials' && (resource == null || !('schoolMaterial' in resource.metadata));
+      }
       function normalFile() {
         return resource != null && !('schoolGuide' in resource.metadata);
       }
       allow get: if normalFile();
       allow list: if false;
-      allow create: if resource == null && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
-      allow update: if normalFile() && ownsFile() && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
-      allow delete: if (normalFile() && ownsFile()) || verifiedOwnerAdmin();
+      allow create: if personalFile() && resource == null && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
+      allow update: if personalFile() && normalFile() && ownsFile() && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
+      allow delete: if personalFile() && normalFile() && (ownsFile() || verifiedOwnerAdmin());
     }
 
     // Legacy paths kept for older attachments stored under these prefixes.
@@ -75,13 +70,10 @@ service firebase.storage {
       allow delete: if ownsFile() || verifiedOwnerAdmin();
     }
 
-    match /family-worship/{parentUid}/{allPaths=**} {
-      allow read: if isAuthed();
-      allow create, update: if isAuthed() &&
-        request.auth.uid == parentUid &&
-        isAllowedImageType() &&
-        isWithinFamilyWorshipPhotoSizeLimit();
-      allow delete: if isAuthed() && request.auth.uid == parentUid;
+    // The named Firestore database holds approvals and visibility. Only siteApi
+    // can resolve a photo from a family log and return its bytes.
+    match /family-worship/{allPaths=**} {
+      allow read, write: if false;
     }
   }
 }

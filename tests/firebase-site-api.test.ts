@@ -24,6 +24,7 @@ const endpoints = [
   ['POST', '/api/notifications/subscribe'], ['POST', '/api/notifications/send'],
   ['GET', '/api/notifications/health'], ['POST', '/api/word-fruit/check'],
   ['POST', '/api/word-fruit/generate-cards'], ['POST', '/api/word-fruit/notify-publish'], ['POST', '/api/mccheyne/publish'], ['POST', '/api/mccheyne/sync'],
+  ['POST', '/api/school/family-photo'], ['POST', '/api/school/material-upload'],
   ['GET', '/api/admin/automation-status'], ['GET', '/api/school/signup-status'], ['GET', '/api/school/guide-file'], ['POST', '/api/school/guide-upload'], ['GET', '/api/school/materials'],
 ] as const;
 
@@ -53,7 +54,7 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe('general API routing and authentication', () => {
   it('registers exactly the allowlisted HTTP handlers', () => {
-    expect(siteModules).toHaveLength(endpoints.length - 2); // list, file and upload share one module
+    expect(siteModules).toHaveLength(endpoints.length - 3); // two school modules share five routes
     expect(siteRoutes.map((r) => r.pattern).sort()).toEqual(endpoints.map(([, path]) => path).sort());
     for (const [, path] of endpoints) expect(matchRoute(siteRoutes, path)).not.toBeNull();
   });

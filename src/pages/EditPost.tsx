@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { doc, getDoc, updateDoc, serverTimestamp, collection, query, orderBy, getDocs, deleteField, setDoc, deleteDoc, where } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage, handleFirestoreError, OperationType } from '../lib/firebase';
+import { useNextGenerationAuth } from '../lib/nextGenerationAuth';
 import { useAuth } from '../lib/auth';
 import { useStore } from '../store/useStore';
 import { ArrowLeft, Loader2, FileText, X, Plus } from 'lucide-react';
@@ -64,6 +65,8 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
   const id = postId || routeId;
   const navigate = useNavigate();
   const { user, role, loading: authLoading } = useAuth();
+  const { member, isPastor, loading: schoolAuthLoading } = useNextGenerationAuth();
+  const canEditSchool = role === 'admin' || (isPastor && member?.role === 'member');
   
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -126,6 +129,10 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
         if (docSnap.exists()) {
           const data = docSnap.data();
           const next = data.category === 'next_generation';
+          if (next && (authLoading || schoolAuthLoading || !canEditSchool)) {
+            setLoadProblem('공식 자료는 관리자와 관리 교역자만 수정할 수 있습니다.');
+            return;
+          }
           if (nextGenerationMode && !next) {
             setLoadProblem('다음세대 자료가 아닙니다. 원래 게시판에서 수정해 주세요.');
             return;
@@ -210,7 +217,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
           
           // Check permission: only author or admin can edit
           if (!authLoading && user) {
-            if (user.uid !== data.authorId && role !== 'admin') {
+            if (!next && user.uid !== data.authorId && role !== 'admin') {
               alert('수정 권한이 없습니다.');
               navigate(-1);
             }
@@ -231,7 +238,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
 
     if (!authLoading) void fetchPost();
     return () => { cancelled = true; };
-  }, [id, user, role, authLoading, navigate, nextGenerationMode]);
+  }, [id, user, role, authLoading, navigate, nextGenerationMode, canEditSchool, schoolAuthLoading]);
 
   useEffect(() => {
     if (type === 'sermon') {
@@ -315,7 +322,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id || !title.trim() || !content.trim() || submitting || loadProblem) return;
+    if ((isNextGeneration && !canEditSchool) || !id || !title.trim() || !content.trim() || submitting || loadProblem) return;
 
     setError(null);
     setSubmitting(true);

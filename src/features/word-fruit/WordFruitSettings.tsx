@@ -134,7 +134,7 @@ function GroupManager() {
     <section>
       <h3 className="text-base font-black text-emerald-950">반(그룹) 관리</h3>
       <p className="mt-1 text-xs text-slate-500">
-        반을 만들고 학생을 배정하면 교사가 자기 담당 반의 진행만 보게 됩니다. 담당 반이 없는 교사는 모든 반을 볼 수 있습니다(임시 운영).
+        반을 만들고 학생을 배정하면 교사가 자기 담당 반의 진행만 보게 됩니다. 주일학교 수업과 출석을 맡을 반을 선택해 주세요.
       </p>
 
       {msg && (
@@ -269,7 +269,7 @@ function GroupManager() {
                     </div>
                     {t.groupIds.length === 0 && (
                       <p className="mt-2 text-[11px] text-amber-700">
-                        담당 반 미설정 — 모든 반을 볼 수 있는 임시 권한이 적용됩니다.
+                        주일학교 담당 반이 아직 배정되지 않았습니다.
                       </p>
                     )}
                   </div>

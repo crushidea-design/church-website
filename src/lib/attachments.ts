@@ -1,6 +1,6 @@
 import { isGuideTab } from './schoolGuideAccess';
 import { getAuth } from 'firebase/auth';
-import { FirebaseStorage, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import type { FirebaseStorage } from 'firebase/storage';
 
 export type MaterialAttachmentType = 'pdf' | 'presentation' | 'image';
 
@@ -32,10 +32,6 @@ const allowedContentTypes = new Set([
 const getExtension = (name = '') => {
   const lastPart = name.split('.').pop();
   return lastPart ? lastPart.toLowerCase() : '';
-};
-
-const getSafeStorageName = (name: string) => {
-  return name.replace(/[\\/#?[\]@]/g, '_');
 };
 
 export const formatFileSize = (size?: number) => {
@@ -103,27 +99,20 @@ export const uploadMaterialFiles = async (
     const progressBase = total > 0 ? (index / total) * 80 : 0;
     onProgress?.(Math.round(10 + progressBase));
 
-    let storagePath: string;
-    let url: string;
-    if (isGuideTab(tab)) {
-      const type = file.type || ({
-        pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
-        ppt: 'application/vnd.ms-powerpoint',
-        pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-      } as Record<string, string>)[getExtension(file.name)];
-      const res = await fetch('/api/school/guide-upload?tab=' + encodeURIComponent(tab), {
-        method: 'POST', body: file, cache: 'no-store',
-        headers: { 'Content-Type': type, Authorization: 'Bearer ' + await user.getIdToken() },
-      });
-      if (!res.ok) throw Error('교사용 자료를 비공개로 저장하지 못했습니다.');
-      ({ storagePath, url } = await res.json());
-      if (!storagePath || !url) throw Error('교사용 자료 저장을 확인할 수 없습니다.');
-    } else {
-      storagePath = `pdfs/materials/${Date.now()}_${index}_${getSafeStorageName(file.name)}`;
-      const fileRef = ref(storage, storagePath);
-      await uploadBytes(fileRef, file, { contentType: file.type || undefined, customMetadata: { ownerUid: user.uid } });
-      url = await getDownloadURL(fileRef);
-    }
+    const guide = isGuideTab(tab);
+    const type = file.type || ({
+      pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    } as Record<string, string>)[getExtension(file.name)];
+    const endpoint = guide ? '/api/school/guide-upload' : '/api/school/material-upload';
+    const res = await fetch(endpoint + '?tab=' + encodeURIComponent(tab || 'general'), {
+      method: 'POST', body: file, cache: 'no-store',
+      headers: { 'Content-Type': type, Authorization: 'Bearer ' + await user.getIdToken() },
+    });
+    if (!res.ok) throw Error(guide ? '교사용 자료를 비공개로 저장하지 못했습니다.' : '공식 자료를 저장하지 못했습니다. 관리자 권한을 확인해 주세요.');
+    const { storagePath, url } = await res.json();
+    if (!storagePath || !url) throw Error('자료 저장을 확인할 수 없습니다.');
 
     attachments.push({
       name: file.name,

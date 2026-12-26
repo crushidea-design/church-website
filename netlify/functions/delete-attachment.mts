@@ -23,7 +23,13 @@ export default async (req: Request) => {
       throw error;
     });
     if (!metadata) return jsonResponse({ deleted: true });
-    if (!isAdmin && metadata.metadata?.ownerUid !== user.uid) {
+    if (!isAdmin && !metadata.metadata?.schoolGuide &&
+        (path.startsWith('pdfs/materials/') || metadata.metadata?.schoolMaterial)) {
+      const member = (await getAppDb().collection('next_generation_members').doc(user.uid).get()).data();
+      if (member?.role !== 'member' || member.isNextGenerationAdmin !== true) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+    } else if (!isAdmin && metadata.metadata?.ownerUid !== user.uid) {
       // Legacy files lack trustworthy ownership. Preserve them; do not infer ownership
       // from a client-editable post URL, which could point at another person's file.
       return jsonResponse({ deleted: false, code: 'ATTACHMENT_OWNER_UNVERIFIED' }, 403);
