@@ -354,9 +354,11 @@ window.openLibrary = function (libraryData, loadImage) {
   // Cross-dissolve over an opaque painting, never through a blank screen.
   const picture = byId('picture');
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  let fade;
+  let fade, releaseFrame;
   function clearPicture() {
     fade?.cancel();
+    releaseFrame?.();
+    releaseFrame=null;
     fade = null;
     picture.replaceChildren();
   }
@@ -372,8 +374,10 @@ window.openLibrary = function (libraryData, loadImage) {
     if (fade) {
       // A second tap takes effect immediately. No queued transitions after the reader stops.
       fade.cancel();
+      releaseFrame?.();
       picture.replaceChildren(prior);
     }
+    releaseFrame=motion.freeze(prior);
     prior.setAttribute('aria-hidden', 'true');
     picture.append(image);
     const blend = image.animate([{ opacity: 0 }, { opacity: 1 }], {
@@ -383,6 +387,8 @@ window.openLibrary = function (libraryData, loadImage) {
     blend.onfinish = () => {
       if (blend !== fade) return;
       prior.remove();
+      releaseFrame?.();
+      releaseFrame=null;
       fade = null;
     };
   }
@@ -621,6 +627,25 @@ window.createStoryDepth = function (changed) {
     canvas.remove();
     active = null;
   }
+  // Preserve the frame the reader actually saw, even when the next page is still decoding.
+  function freeze(layer) {
+    if (pending && pending.parentElement === layer) {
+      const old=pending;
+      pending=null;
+      return () => old.style.removeProperty('transform');
+    }
+    if (canvas.parentElement !== layer) return;
+    const still=document.createElement('canvas');
+    still.width=canvas.width;
+    still.height=canvas.height;
+    still.style.cssText=canvas.style.cssText;
+    still.setAttribute('aria-hidden','true');
+    const ctx=still.getContext('2d',{alpha:false});
+    if (!ctx) return;
+    ctx.drawImage(canvas,0,0);
+    layer.append(still);
+    return () => {still.remove();still.width=still.height=0;};
+  }
   function fail() {
     stop();
     unsupported = true;
@@ -701,6 +726,11 @@ window.createStoryDepth = function (changed) {
       return [f,Math.max(0,f*(settings.project ? .94 : 1)-1)*x/100,m*y/100];
     }
     const start=endpoint(za,xa,ya), finish=endpoint(zb,xb,yb);
+    const whole=endpoint(100,50,50);
+    const returnSeconds=settings.cue && settings.project && zb>100
+      ? Math.max(3.5,Math.min(6,(zb-100)/13)) : 0;
+    const pause=.85;
+    const duration=seconds+(returnSeconds ? pause+returnSeconds : 0);
     // Do not flash the answer (e.g. the globe) while the depth texture decodes.
     if (settings.cue && settings.project && !wide) {
       pending = image;
@@ -720,16 +750,21 @@ window.createStoryDepth = function (changed) {
       upload(1,map);
       if (gl.getError() !== gl.NO_ERROR) return fail();
       let began, last = -100;
-      function draw(t) {
+      function draw(elapsed) {
+        const t=Math.min(1,elapsed/seconds);
         if (token !== serial) return;
         const v = Math.min(1,Math.max(0,(t-.025)/.95));
         let u = v*v*v*(10+v*(-15+6*v));
         if (Math.abs(start[0]-finish[0])>.5)
           u = (start[0]*Math.pow(finish[0]/start[0],u)-start[0])/(finish[0]-start[0]);
-        const mix = i => start[i]*(1-u)+finish[i]*u;
+        const f=Math.max(0,Math.min(1,(elapsed-seconds-pause)/(returnSeconds||1)));
+        const ease=f*f*(3-2*f);
+        const pull=finish[0]>whole[0]+.001
+          ? (finish[0]*Math.pow(whole[0]/finish[0],ease)-finish[0])/(whole[0]-finish[0]) : ease;
+        const mix = i => (start[i]*(1-u)+finish[i]*u)*(1-pull)+whole[i]*pull;
         const zoom=mix(0);
         const phase=za===100 ? u : zb===100 ? u-1 : u-.5;
-        const shift=dir*phase*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
+        const shift=dir*phase*(1-pull)*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
         gl.uniform4f(cam,mix(1),mix(2),zoom,shift);
         gl.uniform1f(lod,Math.max(0,Math.log2(image.naturalWidth/(canvas.width*zoom))-.35));
         gl.drawArrays(gl.TRIANGLES,0,3);
@@ -747,9 +782,9 @@ window.createStoryDepth = function (changed) {
       function tick(now) {
         if (token!==serial) return;
         if (began===undefined) began=now;
-        const t=Math.min(1,(now-began)/(seconds*1000));
-        if (t-last>=1/(30*seconds) || t===1) {draw(t);last=t;}
-        if (t<1) frame=requestAnimationFrame(tick);
+        const t=Math.min(duration,(now-began)/1000);
+        if (t-last>=1/30 || t===duration) {draw(t);last=t;}
+        if (t<duration) frame=requestAnimationFrame(tick);
       }
       active=resize;
       resize();
@@ -771,5 +806,5 @@ window.createStoryDepth = function (changed) {
   }
   reduce.addEventListener?.('change',()=>set(false,false));
   changed(on,reduce.matches);
-  return {play, stop, set, get enabled(){return on;}};
+  return {play, stop, freeze, set, get enabled(){return on;}};
 };
