@@ -7,6 +7,7 @@ import {
   EmailSignUpData,
   SignUpData,
 } from '../lib/nextGenerationAuth';
+import { noteSignup } from '../features/next-generation/signupStatus';
 import SignupClassSelect from '../features/sunday-school/SignupClassSelect';
 import { getInAppBrowserLoginMessage, isInAppBrowser } from '../lib/inAppBrowser';
 
@@ -32,7 +33,7 @@ const GoogleIcon = () => (
 export default function NextGenerationLoginModal({ onClose, initialView = 'login', rejectionReason }: Props) {
   const {
     signInWithEmail, signUpWithEmail, signInWithGoogle, completeGoogleSignUp,
-    sendPasswordReset, checkEmailExists, member, isPending, isRejected, needsSignUp,
+    user, sendPasswordReset, checkEmailExists, member, isPending, isRejected, needsSignUp,
   } = useNextGenerationAuth();
 
   const [view, setView] = useState<ModalView>(
@@ -72,6 +73,16 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
   const [signupParentEmail, setSignupParentEmail] = useState('');
   const [signupClass, setSignupClass] = useState('');
   const [signupDepartments, setSignupDepartments] = useState<Department[]>([]);
+
+  // A main-site member may see the form just by visiting. Only record an
+  // explicit login/signup or actual editing, never a passive page view.
+  const editedBy = React.useRef<string | null>(null);
+  const markEditing = () => {
+    if (user && !member && editedBy.current !== user.uid) {
+      editedBy.current = user.uid;
+      noteSignup(user);
+    }
+  };
 
   // Complete Google signup form
   const [googleName, setGoogleName] = useState('');
@@ -558,9 +569,9 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
 
           {/* COMPLETE GOOGLE SIGNUP */}
           {view === 'complete_google' && (
-            <form onSubmit={handleCompleteGoogle} className="space-y-4">
+            <form onChangeCapture={markEditing} onSubmit={handleCompleteGoogle} className="space-y-4">
               <p className="text-sm text-gray-500 -mt-2 mb-2">
-                다음세대 이용을 위해 추가 정보를 입력해 주세요.
+                아직 가입 신청이 끝나지 않았어요. 아래 내용을 입력하고 “가입 신청하기”를 눌러 주세요.
               </p>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">이름 <span className="text-red-500">*</span></label>
@@ -688,8 +699,8 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
               <div>
                 <p className="font-semibold text-gray-800">가입 신청이 완료되었습니다!</p>
                 <p className="text-sm text-gray-500 mt-2">
-                  준회원으로 자료 열람과 질문 확인 등 대부분의 기능을 바로 이용할 수 있습니다.<br />
-                  승인 여부는 알림(벨 아이콘)으로 안내해 드립니다.
+                  가입 승인 전에는 공개 자료를 볼 수 있습니다. 승인까지 일주일 이내로 안내드립니다.<br />
+                  같은 계정으로 로그인한 뒤 상단의 종 모양을 눌러 확인하세요.
                 </p>
               </div>
               <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-left">

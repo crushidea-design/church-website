@@ -2,7 +2,7 @@ export type NextGenerationDemoStepId =
   | 'signup'
   | 'children'
   | 'curriculum'
-  | 'word-fruit'
+  | 'journey'
   | 'family-worship'
   | 'qa-notifications';
 
@@ -14,17 +14,16 @@ export interface NextGenerationDemoStep {
   mode: 'real' | 'guide';
 }
 
-export const DEMO_CURRICULUM_PATH = '/next/elementary?resource=elementary_workbook';
-export const DEMO_CURRICULUM_FROM_DEMO_PATH = `${DEMO_CURRICULUM_PATH}&fromDemo=1&scrollTop=1`;
+export const DEMO_CURRICULUM_PATH = '/next/school#school-week';
 export const DEMO_PAGE_PATH = '/next/demo';
 export const NEXT_GENERATION_HOME_PATH = '/next';
 export const NEXT_GENERATION_PARENT_QR_PATH = '/next-generation-parent-qr.png';
 export const DEMO_REAL_PAGE_LINKS = {
   myPage: '/next/me?fromDemo=1&scrollTop=1',
-  curriculum: DEMO_CURRICULUM_FROM_DEMO_PATH,
-  wordFruit: '/next/elementary?highlight=word-fruit&fromDemo=1&scrollTop=1',
-  familyWorship: '/next/elementary?resource=family_worship&fromDemo=1&scrollTop=1',
-  qa: '/next/elementary?highlight=qa&fromDemo=1&scrollTop=1',
+  curriculum: DEMO_CURRICULUM_PATH,
+  journey: '/next/school?highlight=journey#school-journey',
+  familyWorship: '/next/school?resource=family_worship#school-library',
+  qa: '/next/school?highlight=qa#school-qa',
 };
 
 export const NEXT_GENERATION_DEMO_STEPS: NextGenerationDemoStep[] = [
@@ -32,7 +31,7 @@ export const NEXT_GENERATION_DEMO_STEPS: NextGenerationDemoStep[] = [
     id: 'signup',
     title: '학부모로 가입하기',
     shortTitle: '가입',
-    description: 'QR로 접속한 뒤 Google 또는 이메일로 가입하고, 역할에서 “학부모”를 선택합니다.',
+    description: '“로그인”에서 Google 또는 이메일 가입을 선택하고 “학부모” 역할로 신청하세요.',
     mode: 'real',
   },
   {
@@ -50,10 +49,10 @@ export const NEXT_GENERATION_DEMO_STEPS: NextGenerationDemoStep[] = [
     mode: 'real',
   },
   {
-    id: 'word-fruit',
-    title: '우리 아이 말씀열매 돕기',
-    shortTitle: '말씀열매',
-    description: '내 페이지에서 자녀별 말씀열매 진행을 보고, 부모님이 그날의 실천을 함께 확인할 수 있습니다.',
+    id: 'journey',
+    title: '우리 아이 문답 여정',
+    shortTitle: '문답 여정',
+    description: '예배드린 날을 표시하고 아이가 약속한 실천을 함께 돌아봅니다.',
     mode: 'guide',
   },
   {

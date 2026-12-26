@@ -28,6 +28,7 @@ import {
   formatAdminDate as formatDate,
 } from './adminHelpers';
 import type { WordFruitGroup } from '../word-fruit/types';
+import IncompleteSignups from './IncompleteSignups';
 import type { VirtualChildProfile } from './virtualChildren';
 import { getVirtualChildrenForMember } from './virtualChildren';
 import { getRequestedSchoolClass, SCHOOL_CLASS_NAMES } from '../sunday-school/signupClass';
@@ -561,6 +562,19 @@ export default function AdminMembersTab({
         </div>
       </div>
 
+      {pendingMembers.length > 0 && (
+        <div className="mb-4">
+          <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide mb-2 flex items-center gap-1">
+            <Clock size={12} /> 승인 대기 ({pendingMembers.length})
+          </p>
+          {(search ? filteredMembers.filter((m) => m.role === 'pending') : pendingMembers).map((m) => (
+            <MemberRow key={m.uid} m={m} {...memberRowProps} />
+          ))}
+        </div>
+      )}
+
+      <IncompleteSignups members={members} search={search} />
+
       {/* 알림 시스템 상태 */}
       <div className="mb-3 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div className="flex items-center justify-between">
@@ -707,17 +721,6 @@ export default function AdminMembersTab({
         </div>
       </div>
 
-      {pendingMembers.length > 0 && (
-        <div className="mb-4">
-          <p className="text-xs font-semibold text-amber-600 uppercase tracking-wide mb-2 flex items-center gap-1">
-            <Clock size={12} /> 승인 대기 ({pendingMembers.length})
-          </p>
-          {(search ? filteredMembers.filter((m) => m.role === 'pending') : pendingMembers).map((m) => (
-            <MemberRow key={m.uid} m={m} {...memberRowProps} />
-          ))}
-        </div>
-      )}
-
       {approvedMembers.length > 0 && (
         <div className="mb-4">
           <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide mb-2 flex items-center gap-1">
@@ -743,7 +746,7 @@ export default function AdminMembersTab({
       {members.length === 0 && (
         <div className="text-center py-12 text-gray-400">
           <Users size={32} className="mx-auto mb-2 opacity-40" />
-          <p className="text-sm">가입 신청이 없습니다.</p>
+          <p className="text-sm">접수된 가입 신청이 없습니다.</p>
         </div>
       )}
     </div>

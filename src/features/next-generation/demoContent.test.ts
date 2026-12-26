@@ -15,20 +15,20 @@ describe('next generation parent guide content', () => {
       'signup',
       'children',
       'curriculum',
-      'word-fruit',
+      'journey',
       'family-worship',
       'qa-notifications',
     ]);
   });
 
-  it('links the curriculum step to the real elementary workbook tab', () => {
-    expect(DEMO_CURRICULUM_PATH).toBe('/next/elementary?resource=elementary_workbook');
+  it('links the curriculum step to the current Sunday school lesson', () => {
+    expect(DEMO_CURRICULUM_PATH).toBe('/next/school#school-week');
   });
 
   it('marks only explanatory and local interactions as guide-only', () => {
     expect(getGuideOnlyDemoStepIds()).toEqual([
       'children',
-      'word-fruit',
+      'journey',
       'family-worship',
       'qa-notifications',
     ]);
@@ -46,10 +46,10 @@ describe('next generation parent guide content', () => {
   it('provides real-page links for every parent feature', () => {
     expect(DEMO_REAL_PAGE_LINKS).toEqual({
       myPage: '/next/me?fromDemo=1&scrollTop=1',
-      curriculum: '/next/elementary?resource=elementary_workbook&fromDemo=1&scrollTop=1',
-      wordFruit: '/next/elementary?highlight=word-fruit&fromDemo=1&scrollTop=1',
-      familyWorship: '/next/elementary?resource=family_worship&fromDemo=1&scrollTop=1',
-      qa: '/next/elementary?highlight=qa&fromDemo=1&scrollTop=1',
+      curriculum: '/next/school#school-week',
+      journey: '/next/school?highlight=journey#school-journey',
+      familyWorship: '/next/school?resource=family_worship#school-library',
+      qa: '/next/school?highlight=qa#school-qa',
     });
   });
 

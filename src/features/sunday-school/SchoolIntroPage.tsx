@@ -13,6 +13,7 @@ import {
   INTRO_SCHEDULE,
   INTRO_TERMS,
 } from './intro/content';
+import { useLocation } from 'react-router-dom';
 import { classColor } from './classColors';
 import type { IntroGalleryImage } from './intro/content';
 import SchoolIntroIllustration from './intro/SchoolIntroIllustration';
@@ -30,6 +31,7 @@ const formatTermDate = (key: string) => {
 };
 
 export default function SchoolIntroPage() {
+  const location = useLocation();
   const catalog = useSundaySchoolCatalog();
   const { identity } = useSchoolIdentity();
   const classes = catalog.classes.filter((item) => item.isVisible).sort((a, b) => a.order - b.order);
@@ -38,12 +40,12 @@ export default function SchoolIntroPage() {
 
   // The preview gate can mount this page after the browser's initial fragment scroll.
   useEffect(() => {
-    const { hash } = window.location;
+    const { hash } = location;
     if (hash !== '#school-classes' && hash !== '#school-schedule') return;
     const heading = document.getElementById(hash.slice(1));
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView();
-  }, []);
+  }, [location.hash, location.key]);
 
   useEffect(() => {
     if (!lightbox) return;
