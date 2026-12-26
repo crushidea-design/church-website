@@ -47,6 +47,8 @@ describe('renewal usage guide', () => {
     expect(guide('교사')).toContain('/next/school/class');
     expect(guide('교사')).not.toContain('가입 미완료');
     expect(guide('교역자')).toContain('가입 미완료');
+    expect(guide('교역자')).toContain('“관리” → “반 편성”');
+    expect(guide('교사')).not.toContain('“관리” → “반 편성”');
   });
   it('opens the current reading guide directly from the young adult page', () => {
     const page = guide('청년', '/next/young-adults');

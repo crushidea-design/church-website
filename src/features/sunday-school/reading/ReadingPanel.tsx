@@ -16,7 +16,7 @@ export default function ReadingPanel({ viewer, todayKey }: { viewer: JourneyView
   if (readers.length === 0) {
     if (!otherParentView) return null;
     return (
-      <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8" aria-label="올해 성경 읽기">
+      <section className="school-frame py-6" aria-label="올해 성경 읽기">
         <p className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4 text-sm font-bold leading-6 text-emerald-900">
           올해 성경 읽기는 세움반과 디딤반부터 시작해요. 다른 반은 준비되면 알려 드릴게요.
         </p>
@@ -25,7 +25,7 @@ export default function ReadingPanel({ viewer, todayKey }: { viewer: JourneyView
   }
 
   return (
-    <section className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8" aria-labelledby="school-reading-title">
+    <section className="school-frame py-6" aria-labelledby="school-reading-title">
       <h2 id="school-reading-title" className="text-xl font-black text-emerald-950">
         올해 성경 읽기
       </h2>

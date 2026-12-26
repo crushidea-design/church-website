@@ -90,6 +90,14 @@ function useCollectionWithFallback<T extends { id: string }>(
   return slot;
 }
 
+// The intro lists rooms and dates. It has no use for a live subscription
+// to every lesson in the curriculum.
+export function useIntroCatalog() {
+  const terms = useCollectionWithFallback<SchoolTerm>(SCHOOL_TERMS_COLLECTION, 'order', DEFAULT_SCHOOL_TERMS);
+  const classes = useCollectionWithFallback<SchoolClass>(SCHOOL_CLASSES_COLLECTION, 'order', DEFAULT_SCHOOL_CLASSES);
+  return { terms: terms.items, classes: classes.items };
+}
+
 export function useSundaySchoolCatalog(): SundaySchoolCatalog {
   const terms = useCollectionWithFallback<SchoolTerm>(SCHOOL_TERMS_COLLECTION, 'order', DEFAULT_SCHOOL_TERMS);
   const curriculum = useCollectionWithFallback<CurriculumEntry>(

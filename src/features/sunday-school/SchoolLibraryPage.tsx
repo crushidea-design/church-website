@@ -1,6 +1,7 @@
+import MaterialPlaceholder from '../next-generation/MaterialPlaceholder';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, LibraryBig, Loader2, Lock, Paperclip, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, LibraryBig, Lock, Paperclip, Plus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../lib/nextGenerationRoles';
@@ -281,7 +282,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
         <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
       )}
       {isRestricted && !classes.length ? (
-        <p className="mx-auto max-w-7xl px-4 pt-4 text-sm font-bold text-emerald-950 sm:px-6 lg:px-8">
+        <p className="school-frame pt-4 text-sm font-bold text-emerald-950">
           {isMember ? '배정된 반이 보이지 않으면 선생님께 반을 확인해 주세요.' : '가입 승인과 반 배정이 끝나면 우리 반 자료가 보여요.'}
         </p>
       ) : (
@@ -292,7 +293,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
         />
       )}
       {missingClassHint && !loading && (
-        <p className="mx-auto max-w-7xl px-4 pt-3 text-sm font-semibold text-emerald-900 sm:px-6 lg:px-8">{missingClassHint}</p>
+        <p className="school-frame pt-3 text-sm font-semibold text-emerald-900">{missingClassHint}</p>
       )}
       <ThisWeekMaterials
         groups={materialGroups} links={links} events={events} sundayKey={sundayKey}
@@ -304,7 +305,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
       <SchoolParticipation canShareFamily={hasAccess && !isRestricted} sundayKey={sundayKey} todayKey={today} viewer={viewer} links={links} />
       <CurriculumProgress progress={progress} />
 
-      <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-7 sm:px-6 lg:scroll-mt-24 lg:px-8">
+      <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="school-frame scroll-mt-44 py-7 lg:scroll-mt-24">
         <h2 data-next-tour={libraryOpen ? undefined : 'resource-tabs'}>
           <button type="button" aria-expanded={libraryOpen} aria-controls="school-library-content" onClick={toggleLibrary}
             className="flex w-full items-center gap-3 border-y border-slate-200 py-5 text-left text-emerald-950 hover:bg-slate-50">
@@ -404,7 +405,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                     {error ? (
                       <p role="alert" className="py-4 text-sm text-red-800">{error} <button type="button" className="underline" onClick={retry}>다시 확인</button></p>
                     ) : loading ? (
-                      <p role="status" className="flex items-center gap-2 py-5 text-sm text-emerald-800"><Loader2 size={17} className="animate-spin" />자료를 확인하고 있어요.</p>
+                      <MaterialPlaceholder />
                     ) : !filteredPosts.length ? (
                       <p className="pb-5 text-sm text-slate-600">아직 등록된 자료가 없습니다.</p>
                     ) : (

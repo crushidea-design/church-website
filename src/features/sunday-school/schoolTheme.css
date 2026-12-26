@@ -1,39 +1,46 @@
 /* 새싹과 햇살. Keep the 2026 department and the shared CMS outside this scope. */
 .school-theme {
-  --color-emerald-50: #e1f8e8;
-  --color-emerald-100: #c6f1d6;
-  --color-emerald-200: #98e3bb;
-  --color-emerald-300: #67d69e;
-  --color-emerald-400: #37bd85;
-  --color-emerald-500: #1da46d;
-  --color-emerald-600: #108159;
-  --color-emerald-700: #116b4b;
-  --color-emerald-800: #0c553d;
-  --color-emerald-900: #144738;
-  --color-emerald-950: #123f35;
-  --color-amber-50: #fff9e5;
-  --color-amber-100: #fff1bd;
-  --color-amber-200: #ffe184;
-  --color-amber-300: #ffd557;
-  --color-amber-400: #ffcc41;
-  --color-amber-500: #f5b827;
-  --color-amber-600: #b87108;
-  --color-amber-700: #875100;
-  --color-amber-800: #693e07;
-  --color-amber-900: #523400;
-  --color-amber-950: #372302;
-  --color-sky-50: #f0f7ff;
-  --color-sky-100: #e7f1ff;
-  --color-sky-200: #c6ddff;
-  --color-sky-300: #96c1fd;
-  --color-sky-400: #5f90df;
-  --color-sky-500: #3c70c8;
-  --color-sky-600: #2555bb;
-  --color-sky-700: #204faf;
-  --color-sky-800: #1d4389;
-  --color-sky-900: #14366c;
-  --color-sky-950: #102953;
-  --color-slate-500: #50635e;
+  --color-emerald-50: #eef7f2;
+  --color-emerald-100: #dae9e0;
+  --color-emerald-200: #bddecc;
+  --color-emerald-300: #85c6a6;
+  --color-emerald-400: #48aa81;
+  --color-emerald-500: #22875f;
+  --color-emerald-600: #167453;
+  --color-emerald-700: #116349;
+  --color-emerald-800: #14523f;
+  --color-emerald-900: #134537;
+  --color-emerald-950: #133a31;
+  --color-amber-50: #fffbef;
+  --color-amber-100: #fff2cc;
+  --color-amber-200: #ffe4a0;
+  --color-amber-300: #ffd36b;
+  --color-amber-400: #f7c457;
+  --color-amber-500: #e9ac33;
+  --color-amber-600: #b37112;
+  --color-amber-700: #89520f;
+  --color-amber-800: #684210;
+  --color-amber-900: #543709;
+  --color-amber-950: #3d2609;
+  --color-sky-50: #f5f8f7;
+  --color-sky-100: #e5efec;
+  --color-sky-200: #c8ded8;
+  --color-sky-300: #98c5bc;
+  --color-sky-400: #65a79d;
+  --color-sky-500: #408b81;
+  --color-sky-600: #2a7069;
+  --color-sky-700: #215d57;
+  --color-sky-800: #1e504b;
+  --color-sky-900: #1b463f;
+  --color-sky-950: #143833;
+  --color-slate-50: #f7f9f8;
+  --color-slate-100: #edf2ef;
+  --color-slate-200: #dce6e0;
+  --color-slate-300: #c2d0c9;
+  --color-slate-500: #576c64;
+  --color-slate-700: #354d44;
+  --color-slate-800: #233e34;
+  --color-slate-900: #19382e;
   --color-slate-600: #465b55;
   --color-coral-500: #108159;
   --color-coral-600: #116b4b;
@@ -47,7 +54,7 @@
   overflow-wrap: anywhere;
 }
 .school-theme :is(button,a):focus-visible {
-  outline: 3px solid var(--color-sky-700);
+  outline: 2px solid var(--color-emerald-700);
   outline-offset: 3px;
 }
 .school-theme :is(button,a).bg-amber-500.text-white {
@@ -57,3 +64,62 @@
   background: var(--color-emerald-800);
 }
 .school-theme .text-amber-500 { color: var(--color-amber-700); }
+
+
+/* Keep the same center line when switching between long and short pages. */
+html:has(.school-theme, [data-next-pending]) { scrollbar-gutter: stable; }
+.school-theme :is(summary, select):focus-visible {
+  outline: 2px solid var(--color-emerald-700);
+  outline-offset: 3px;
+}
+.school-theme summary.list-none::-webkit-details-marker { display: none; }
+
+.school-frame {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+@media (min-width: 40rem) { .school-frame { padding-inline: 1.5rem; } }
+@media (min-width: 64rem) { .school-frame { padding-inline: 2rem; } }
+.school-theme .school-title {
+  color: var(--color-emerald-950);
+  font-size: clamp(1.65rem, 2.6vw, 2.125rem);
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -.035em;
+}
+.school-theme .school-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: clamp(.25rem, 1.4vw, 1.125rem);
+  border-bottom: 2px solid transparent;
+  font-size: .9375rem;
+  font-weight: 600;
+  color: var(--color-slate-600);
+}
+.school-theme .school-tab:hover { color: var(--color-emerald-700); }
+.school-theme .school-tab[aria-pressed=true] {
+  border-color: var(--color-emerald-700);
+  color: var(--color-emerald-800);
+  font-weight: 800;
+}
+@media (max-width: 24rem) { .school-theme .school-tab { font-size: .8125rem; } }
+.school-theme .school-wash {
+  background: linear-gradient(145deg, #f2f9f0 12%, #f9f8e9 85%);
+}
+
+@media (max-width: 39.99rem) {
+  .school-theme :is(input:not([type=checkbox],[type=radio],[type=file]), textarea, select) {
+    max-width: 100%;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .school-theme .scroll-mt-44 { scroll-margin-top: 7.25rem; }
+}
+@media (max-height: 30rem) and (orientation: landscape) {
+  header.school-theme.sticky { position: static; }
+}

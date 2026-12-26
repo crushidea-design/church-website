@@ -21,7 +21,7 @@ export default function ThisWeekMemory({
 
   return (
     <section className="bg-white pt-8" data-next-tour="school-memory">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="school-frame">
         <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 p-5">
           <div className="flex flex-wrap items-baseline gap-2">
             <h2 className="text-lg font-black text-emerald-950">이번 주 암송</h2>

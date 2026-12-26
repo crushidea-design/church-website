@@ -43,6 +43,7 @@ export interface ContactItem {
 
 export type AdminTab =
   | 'members'
+  | 'assignments'
   | 'classes'
   | 'bibleReading'
   | 'qa'

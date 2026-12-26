@@ -4,6 +4,7 @@ import { Check, Copy, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { buildProxyChildRecords } from '../next-generation/proxyChildren';
+import { SCHOOL_CLASS_IDS, SCHOOL_CLASS_NAMES, isSchoolClassId } from '../sunday-school/classScreen';
 import { subscribeGroups } from './api';
 import type { WordFruitGroup } from './types';
 
@@ -19,6 +20,7 @@ interface DraftChild {
 }
 
 interface Props {
+  schoolMode?: boolean;
   onClose: () => void;
 }
 
@@ -47,13 +49,13 @@ function getKoreanVocativeName(name: string) {
   return `${givenName}${hasFinalConsonant ? '아' : '야'}`;
 }
 
-function buildInitialDrafts(member: NonNullable<ReturnType<typeof useNextGenerationAuth>['member']>) {
+function buildInitialDrafts(member: NonNullable<ReturnType<typeof useNextGenerationAuth>['member']>, schoolMode: boolean) {
   const proxyDrafts = (member.proxyChildren ?? []).map((child) =>
     makeDraft({
       id: child.id,
       name: child.name,
       grade: child.grade ?? '',
-      groupId: child.groupId ?? '',
+      groupId: schoolMode && !isSchoolClassId(child.groupId ?? '') ? '' : child.groupId ?? '',
       usesPhone: 'no',
     }),
   );
@@ -68,10 +70,10 @@ function buildInitialDrafts(member: NonNullable<ReturnType<typeof useNextGenerat
   return drafts.length > 0 ? drafts : [makeDraft()];
 }
 
-export default function ParentOnboardingModal({ onClose }: Props) {
+export default function ParentOnboardingModal({ onClose, schoolMode = false }: Props) {
   const { user, member } = useNextGenerationAuth();
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [drafts, setDrafts] = useState<DraftChild[]>(() => (member ? buildInitialDrafts(member) : [makeDraft()]));
+  const [drafts, setDrafts] = useState<DraftChild[]>(() => (member ? buildInitialDrafts(member, schoolMode) : [makeDraft()]));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -79,10 +81,15 @@ export default function ParentOnboardingModal({ onClose }: Props) {
   const [groupsLoading, setGroupsLoading] = useState(true);
 
   useEffect(() => {
-    if (member) setDrafts(buildInitialDrafts(member));
+    if (member) setDrafts(buildInitialDrafts(member, schoolMode));
   }, [member?.uid]);
 
   useEffect(() => {
+    if (schoolMode) {
+      setGroups(SCHOOL_CLASS_IDS.map(id => ({ id, name: SCHOOL_CLASS_NAMES[id] })));
+      setGroupsLoading(false);
+      return;
+    }
     return subscribeGroups(
       (items) => {
         setGroups(items);
@@ -93,7 +100,7 @@ export default function ParentOnboardingModal({ onClose }: Props) {
         setGroupsLoading(false);
       },
     );
-  }, []);
+  }, [schoolMode]);
 
   const existingProxyIds = useMemo(
     () => new Set((member?.proxyChildren ?? []).map((child) => child.id)),
@@ -208,7 +215,7 @@ export default function ParentOnboardingModal({ onClose }: Props) {
             <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">학부모 설정</p>
             <h2 className="mt-1 text-xl font-black text-emerald-950">우리 아이 등록/수정</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">
-              자녀를 등록하면 내 페이지에서 아이 이름을 확인하고, 말씀 열매와 가정예배 기록에 함께 연결할 수 있어요.
+              자녀를 등록하면 “우리 아이”에서 이름을 확인하고 가정예배를 함께 기록할 수 있어요.
             </p>
           </div>
           <button
@@ -386,7 +393,7 @@ export default function ParentOnboardingModal({ onClose }: Props) {
                   </div>
                 ) : (
                   <p className="mt-2 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800">
-                    부모님 계정에서 직접 말씀 열매와 가정예배를 체크할 수 있어요.
+                    부모님 계정에서 예배드린 날을 기록할 수 있어요.
                   </p>
                 )}
               </div>

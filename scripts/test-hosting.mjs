@@ -11,14 +11,21 @@ if (process.argv.includes('--check')) {
     return response;
   }
   for (const surface of ['church', 'raah']) {
-    for (const pathname of ['/', '/community/example', '/next', '/next/children', '/next-generation/children']) {
+    for (const pathname of ['/', '/community/example', '/next', '/next/school/intro', '/next/school', '/next/school/class', '/next/young-adults', '/next/children', '/next-generation/children']) {
       const response = await get(surface, pathname);
       assert.equal(response.headers.get('cache-control'), 'no-cache');
       assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
       const html = await response.text();
-      assert.ok(html.includes('<div id="root"></div>'));
+      const schoolEntry = surface === 'church' && pathname.startsWith('/next');
+      if (schoolEntry) {
+        assert.match(html, /<div id="root">\s*(?:<!--[^>]*-->\s*)?<div data-next-pending role="status"/);
+        assert.ok(html.includes('src="/sunday-school-logo.svg"'));
+        assert.ok(html.includes('<title>한우리 주일학교</title>'));
+      } else {
+        assert.ok(html.includes('<div id="root"></div>'));
+        assert.ok(!html.includes('data-next-pending'));
+      }
       assert.equal(html.includes('data-app-surface="raah"'), surface === 'raah');
-      if (surface === 'church' && pathname.startsWith('/next')) assert.ok(html.includes('<title>한우리 주일학교</title>'));
     }
     const sw = await get(surface, '/firebase-messaging-sw.js');
     assert.equal(sw.headers.get('cache-control'), 'no-cache');

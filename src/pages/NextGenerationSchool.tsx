@@ -1,11 +1,9 @@
-// Preview-gated shell for the 2027 Sunday school pages (/next/school/*).
-// Copy of the NextGeneration.tsx structure; the original keeps serving the
-// public site until the sunday_school_2027 flag is switched on.
+// The public intro can render once the rollout is confirmed. Keep all other pages behind the full access check.
 import React, { lazy, Suspense, useEffect, useMemo } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { FileText, Loader2 } from 'lucide-react';
-import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGenerationAuth';
-import { NextGenerationCmsProvider, useNextGenerationCms } from '../lib/nextGenerationCms';
+import { FileText } from 'lucide-react';
+import { useNextGenerationAuth } from '../lib/nextGenerationAuth';
+import { useNextGenerationCms } from '../lib/nextGenerationCms';
 import { NEXT_GENERATION_PATH } from '../lib/nextGenerationResources';
 import { supportsNextGenerationTopic } from '../lib/nextGenerationTopics';
 import {
@@ -15,16 +13,15 @@ import {
   mergeTabsWithRequiredDefaults,
   youngAdultResourceTabs,
 } from '../features/next-generation/sharedConstants';
-import { useNextGenerationAppBadge, useNextGenerationHead } from './NextGeneration';
+import NextPagePlaceholder from '../features/next-generation/NextPagePlaceholder';
 import { hasDepartment } from '../lib/nextGenerationRoles';
 import SchoolHeader from '../features/sunday-school/SchoolHeader';
 import { withClassGuideTabs } from '../features/sunday-school/admin/preparationCatalog';
-import SchoolLibraryPage from '../features/sunday-school/SchoolLibraryPage';
+const SchoolLibraryPage = lazy(() => import('../features/sunday-school/SchoolLibraryPage'));
 import SchoolIntroPage from '../features/sunday-school/SchoolIntroPage';
-import SchoolClassPage from '../features/sunday-school/class/SchoolClassPage';
+const SchoolClassPage = lazy(() => import('../features/sunday-school/class/SchoolClassPage'));
 import { SCHOOL_REDIRECT_PATH, decideSchoolAccess } from '../features/sunday-school/access';
 import '../features/sunday-school/schoolTheme.css';
-import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
 
 const SchoolStorybooks = lazy(() => import('../features/sunday-school/SchoolStorybooks'));
 
@@ -56,9 +53,6 @@ function PreviewBanner() {
 }
 
 function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
-  useNextGenerationHead();
-  useNextGenerationAppBadge();
-
   const location = useLocation();
   const { isPastor } = useNextGenerationAuth();
   const { tabs: cmsTabs } = useNextGenerationCms();
@@ -108,47 +102,29 @@ function SchoolInner({ flagEnabled }: { flagEnabled: boolean }) {
     <div className="school-theme min-h-screen font-sans text-slate-900">
       {!flagEnabled && isPastor && <PreviewBanner />}
       <SchoolHeader />
-      {content}
-      <footer className="border-t border-emerald-100 bg-emerald-700 py-8 text-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-sm font-bold sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+      <Suspense fallback={<NextPagePlaceholder bodyOnly />}>{content}</Suspense>
+      <footer className="border-t border-emerald-100 bg-slate-50 py-7 text-emerald-950">
+        <div className="school-frame flex flex-col gap-3 text-sm font-bold lg:flex-row lg:items-center lg:justify-between">
           <span>한우리교회 다음세대</span>
-          <span className="text-emerald-100">예배를 중심으로 가정과 동행하며 성경과 교리를 가르칩니다.</span>
+          <span className="font-medium text-slate-600">예배를 중심으로 가정과 동행하며 성경과 교리를 가르칩니다.</span>
         </div>
       </footer>
     </div>
   );
 }
 
-function SchoolGate() {
-  const { enabled, loading: flagLoading } = useSundaySchool2027Flag();
+export default function NextGenerationSchool({ enabled }: { enabled: boolean }) {
   const { pathname } = useLocation();
   const { loading: authLoading, isPastor, isMember, member, user } = useNextGenerationAuth();
-  const decision = decideSchoolAccess({ flagEnabled: enabled, flagLoading, authLoading, isPastor });
+  const decision = decideSchoolAccess({ flagEnabled: enabled, flagLoading: false, authLoading, isPastor });
 
-  if (decision === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
-        <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
-      </div>
-    );
-  }
+  const publicIntro = enabled && pathname.replace(/\/$/, '') === SCHOOL_PATH + '/intro';
+  if (decision === 'loading' && !publicIntro) return <NextPagePlaceholder />;
   if (pathname === SCHOOL_PATH + '/storybooks') {
     const allowed = isPastor || (isMember && (hasDepartment(member, '교사') || hasDepartment(member, '학부모')));
     if (!user || !allowed) return <Navigate to={enabled ? SCHOOL_PATH : SCHOOL_REDIRECT_PATH} replace />;
     return <Suspense fallback={<p>구연동화를 준비하고 있어요.</p>}><SchoolStorybooks key={user.uid + String(isPastor)} pastor={isPastor} /></Suspense>;
   }
   if (decision === 'redirect') return <Navigate to={SCHOOL_REDIRECT_PATH} replace />;
-  return (
-    <NextGenerationCmsProvider>
-      <SchoolInner flagEnabled={enabled} />
-    </NextGenerationCmsProvider>
-  );
-}
-
-export default function NextGenerationSchool() {
-  return (
-    <NextGenerationAuthProvider>
-      <SchoolGate />
-    </NextGenerationAuthProvider>
-  );
+  return <SchoolInner flagEnabled={enabled} />;
 }

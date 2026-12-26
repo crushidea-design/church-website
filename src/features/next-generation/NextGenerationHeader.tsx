@@ -15,9 +15,9 @@ import {
   markNextGenerationTutorialSeen,
   shouldAutoOpenNextGenerationTutorial,
 } from '../../lib/nextGenerationTutorial';
-import NextGenerationLoginModal from '../../pages/NextGenerationLoginModal';
-import NextGenerationAdmin from '../../pages/NextGenerationAdmin';
-import NextGenerationTutorialModal from './NextGenerationTutorialModal';
+const NextGenerationLoginModal = React.lazy(() => import('../../pages/NextGenerationLoginModal'));
+const NextGenerationAdmin = React.lazy(() => import('../../pages/NextGenerationAdmin'));
+const NextGenerationTutorialModal = React.lazy(() => import('./NextGenerationTutorialModal'));
 import { getRejectedNoticeVersion } from './sharedConstants';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 
@@ -388,14 +388,16 @@ export default function NextGenerationHeader() {
         </div>
       )}
 
-      {showTutorial && <NextGenerationTutorialModal onClose={closeTutorial} schoolMode={schoolFlag.enabled} />}
-      {showLoginModal && (
-        <NextGenerationLoginModal
-          onClose={() => setShowLoginModal(false)}
-          initialView={isRejected ? 'rejected' : isPending ? 'pending' : needsSignUp ? 'complete_google' : 'login'}
-        />
-      )}
-      {showAdminModal && <NextGenerationAdmin onClose={() => setShowAdminModal(false)} />}
+      <React.Suspense fallback={<div role="status" aria-label="창 준비 중" className="fixed inset-x-0 top-0 z-50 h-1 bg-emerald-600 motion-safe:animate-pulse" />}>
+        {showTutorial && <NextGenerationTutorialModal onClose={closeTutorial} schoolMode={schoolFlag.enabled} />}
+        {showLoginModal && (
+          <NextGenerationLoginModal
+            onClose={() => setShowLoginModal(false)}
+            initialView={isRejected ? 'rejected' : isPending ? 'pending' : needsSignUp ? 'complete_google' : 'login'}
+          />
+        )}
+        {showAdminModal && <NextGenerationAdmin onClose={() => setShowAdminModal(false)} />}
+      </React.Suspense>
     </>
   );
 }

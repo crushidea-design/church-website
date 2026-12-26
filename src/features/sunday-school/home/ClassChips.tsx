@@ -1,7 +1,6 @@
 import React from 'react';
 import StorybooksLink from './StorybooksLink';
 import type { SchoolClass } from '../types';
-import { DEFAULT_CLASS_STYLE, classColor } from '../classColors';
 import type { ClassFilter } from './weeklyMaterials';
 
 export default function ClassChips({
@@ -21,17 +20,12 @@ export default function ClassChips({
 }) {
   const visible = classes.filter((item) => item.isVisible).sort((a, b) => a.order - b.order);
   const selected = visible.find((item) => item.id === value);
-  const chipClass = (active: boolean, id?: string) => {
-    const color = (id ? classColor(id) : undefined) ?? DEFAULT_CLASS_STYLE;
-    return `min-w-11 rounded-lg px-1.5 py-2.5 text-[13px] sm:px-4 sm:text-sm font-black transition min-h-[44px] ${active ? color.active : color.idle}`;
-  };
-
   return (
     <section id="school-class-picker" tabIndex={-1} className="scroll-mt-44 bg-white pt-4 lg:scroll-mt-24" data-next-tour="school-classes">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div className="school-frame">
         {!ownClassOnly && (
-          <div className="flex flex-wrap items-center justify-between gap-0.5 sm:justify-start sm:gap-2" role="group" aria-label="반 선택">
-            <button type="button" onClick={() => onChange('all')} className={chipClass(value === 'all')} aria-pressed={value === 'all'}>
+          <div className="flex flex-wrap items-center justify-between border-b border-slate-200 sm:justify-start sm:gap-2" role="group" aria-label="반 선택">
+            <button type="button" onClick={() => onChange('all')} className="school-tab min-w-11" aria-pressed={value === 'all'}>
               전체
             </button>
             {visible.map((item) => (
@@ -39,7 +33,7 @@ export default function ClassChips({
                 key={item.id}
                 type="button"
                 onClick={() => onChange(item.id)}
-                className={chipClass(value === item.id, item.id)}
+                className="school-tab min-w-11"
                 aria-pressed={value === item.id}
               >
                 {item.name}

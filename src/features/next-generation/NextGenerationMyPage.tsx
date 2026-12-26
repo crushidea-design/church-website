@@ -117,7 +117,7 @@ function ParentChildrenCard({
   );
 }
 
-export default function NextGenerationMyPage() {
+export default function NextGenerationMyPage({ schoolMode = false }: { schoolMode?: boolean }) {
   const [searchParams] = useSearchParams();
   const {
     user,
@@ -135,7 +135,7 @@ export default function NextGenerationMyPage() {
   const [showParentChildrenModal, setShowParentChildrenModal] = useState(false);
   const isFromDemo = searchParams.get('fromDemo') === '1';
   const demoReturnBanner = isFromDemo ? (
-    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+    <div className="school-frame pt-6">
       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-black text-emerald-900">부모용 안내에서 실제 내 페이지를 확인하고 있습니다</p>
@@ -242,7 +242,7 @@ export default function NextGenerationMyPage() {
   return (
     <div className="bg-slate-50">
       <section className="border-b border-emerald-100 bg-white">
-        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="school-frame py-10">
           <Link to={NEXT_GENERATION_PATH} className="inline-flex items-center gap-2 text-sm font-bold text-emerald-700 hover:text-emerald-900">
             <ArrowLeft size={16} /> 다음세대
           </Link>
@@ -267,7 +267,7 @@ export default function NextGenerationMyPage() {
 
       {demoReturnBanner}
 
-      <section className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[1.25fr_0.75fr] lg:px-8">
+      <section className="school-frame grid gap-6 py-8 lg:grid-cols-[1.25fr_0.75fr]">
         <div className="space-y-6">
           {isStudentRole && <BibleReadingChart enableBrowse />}
 
@@ -316,9 +316,14 @@ export default function NextGenerationMyPage() {
             </div>
           )}
 
-          {isTeacherRole && <TeacherRoleCards />}
+          {isTeacherRole && (schoolMode ? (
+            <Link to={`${NEXT_GENERATION_PATH}/school/class`} className="block rounded-2xl border border-emerald-200 bg-emerald-50 p-5 font-black text-emerald-900">
+              반 관리
+              <span className="mt-1 block text-sm font-medium">담당 반 출석과 이번 주 약속을 확인하세요.</span>
+            </Link>
+          ) : <TeacherRoleCards />)}
 
-          {!isStudentRole && !isYoungAdultRole && !isTeacherRole && (
+          {!isStudentRole && !isYoungAdultRole && !isTeacherRole && !(schoolMode && isParentRole) && (
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <h2 className="text-xl font-black tracking-normal text-emerald-950">{roleLabel} 활동</h2>
               <p className="mt-3 text-sm font-medium leading-6 text-slate-600">
@@ -373,7 +378,12 @@ export default function NextGenerationMyPage() {
           {isParentRole && (
             <>
               <ParentChildrenCard member={member} onOpen={() => setShowParentChildrenModal(true)} />
-              <ParentRoleCards />
+              {schoolMode ? (
+                <Link to={`${NEXT_GENERATION_PATH}/school?highlight=journey#school-journey`} className="block rounded-2xl border border-emerald-200 bg-emerald-50 p-5 font-black text-emerald-900">
+                  이번 주 문답 여정
+                  <span className="mt-1 block text-sm font-medium">예배드린 날을 기록하고 아이와 약속을 확인하세요.</span>
+                </Link>
+              ) : <ParentRoleCards />}
             </>
           )}
 
@@ -416,7 +426,7 @@ export default function NextGenerationMyPage() {
         </aside>
       </section>
       {showParentChildrenModal && (
-        <ParentOnboardingModal onClose={() => setShowParentChildrenModal(false)} />
+        <ParentOnboardingModal schoolMode={schoolMode} onClose={() => setShowParentChildrenModal(false)} />
       )}
     </div>
   );

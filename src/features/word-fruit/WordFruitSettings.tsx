@@ -302,7 +302,14 @@ function proxySummariesForParent(children: VirtualChildProfile[], parentUid: str
     }));
 }
 
-function VirtualChildrenManager() {
+export function FamilyLinks() {
+  return <div className="space-y-6">
+    <VirtualChildrenManager schoolMode />
+    <ParentLinkManager />
+  </div>;
+}
+
+function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }) {
   const [children, setChildren] = useState<VirtualChildProfile[]>([]);
   const [members, setMembers] = useState<NextGenerationMember[]>([]);
   const [groups, setGroups] = useState<WordFruitGroup[]>([]);
@@ -374,14 +381,14 @@ function VirtualChildrenManager() {
       teacherUid: child.assignedTeacherUids?.[0] ?? '',
     };
     const displayName = draft.displayName.trim();
-    if (!displayName || !draft.groupId) {
+    if (!displayName || !(schoolMode ? child.groupId : draft.groupId)) {
       setMsg({ tone: 'err', text: '아이 이름과 반을 입력해 주세요.' });
       return;
     }
     const nextChild: VirtualChildProfile = {
       ...child,
       displayName,
-      groupId: draft.groupId,
+      groupId: schoolMode ? child.groupId : draft.groupId,
       parentUids: draft.parentUid ? [draft.parentUid] : [],
       assignedTeacherUids: draft.teacherUid ? [draft.teacherUid] : [],
       careType: draft.teacherUid ? 'teacher_assigned' : child.careType,
@@ -394,7 +401,7 @@ function VirtualChildrenManager() {
     try {
       batch.update(doc(db, 'next_generation_children', child.id), {
         displayName: nextChild.displayName,
-        groupId: nextChild.groupId,
+        ...(!schoolMode ? { groupId: nextChild.groupId } : {}),
         parentUids: nextChild.parentUids ?? [],
         assignedTeacherUids: nextChild.assignedTeacherUids ?? [],
         careType: nextChild.careType ?? deleteField(),
@@ -453,10 +460,10 @@ function VirtualChildrenManager() {
     <section>
       <div className="flex items-center gap-2">
         <Users2 size={16} className="text-sky-700" />
-        <h3 className="text-base font-black text-emerald-950">가상/전담 아이 관리</h3>
+        <h3 className="text-base font-black text-emerald-950">{schoolMode ? '등록 자녀와 전담 교사' : '가상/전담 아이 관리'}</h3>
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        부모가 등록한 폰 없는 아이와 관리자가 교사에게 붙인 아이를 한곳에서 확인하고 수정합니다.
+        학생 계정이 없는 자녀의 이름과 보호자, 전담 교사를 확인하고 수정할 수 있어요.
       </p>
       <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
         <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
@@ -488,7 +495,7 @@ function VirtualChildrenManager() {
 
       {children.length === 0 ? (
         <p className="mt-3 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-sm text-slate-500">
-          등록된 가상/전담 아이가 없습니다.
+          등록된 자녀가 없습니다.
         </p>
       ) : (
         <div className="mt-3 space-y-2">
@@ -508,7 +515,9 @@ function VirtualChildrenManager() {
                     onChange={(e) => updateDraft(child, { displayName: e.target.value })}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-800"
                   />
-                  <select
+                  {schoolMode ? (
+                    <span className="self-center text-sm font-bold text-emerald-800">{groupNameById.get(child.groupId ?? '') ?? '미배정'}</span>
+                  ) : <select
                     value={draft.groupId}
                     onChange={(e) => updateDraft(child, { groupId: e.target.value })}
                     className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
@@ -517,7 +526,7 @@ function VirtualChildrenManager() {
                     {groups.map((group) => (
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
-                  </select>
+                  </select>}
                   <select
                     value={draft.parentUid}
                     onChange={(e) => updateDraft(child, { parentUid: e.target.value })}
@@ -548,14 +557,14 @@ function VirtualChildrenManager() {
                       {busyId === child.id ? <Loader2 className="animate-spin" size={12} /> : <Save size={12} />}
                       저장
                     </button>
-                    <button
+                    {!schoolMode && <button
                       type="button"
                       onClick={() => deleteChild(child)}
                       disabled={busyId === child.id}
                       className="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-60"
                     >
                       삭제
-                    </button>
+                    </button>}
                   </div>
                 </div>
                 <p className="mt-2 text-[11px] leading-5 text-slate-500">

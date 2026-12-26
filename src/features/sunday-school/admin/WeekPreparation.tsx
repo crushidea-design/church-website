@@ -42,7 +42,7 @@ export default function WeekPreparation({ sunday, catalog, tabIds }: {
   });
   const published = rows.filter(row => row.label === '공개').length;
   return (
-    <aside className="mx-auto mt-4 max-w-7xl px-4 sm:px-6 lg:px-8" aria-label="관리자 자료 준비">
+    <aside className="school-frame mt-4" aria-label="관리자 자료 준비">
       <details className="rounded-xl border border-sky-200 bg-sky-50 px-4">
         <summary className="cursor-pointer py-3 text-sm font-bold text-sky-900">
           {sunday} 자료 준비 · {error ? '조회 실패' : !posts ? '확인 중' : !plan ? '학사 일정 확인' : '공개 ' + published + ' / ' + rows.length + '건'}

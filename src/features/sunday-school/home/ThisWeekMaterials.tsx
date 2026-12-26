@@ -1,5 +1,6 @@
+import MaterialPlaceholder from '../../next-generation/MaterialPlaceholder';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpenText, CalendarDays, ChevronDown, ChevronRight, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Loader2, Lock, RefreshCw } from 'lucide-react';
+import { BookOpenText, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Lock, RefreshCw } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import { guideClass, type WeekLinks, type WeeklyMaterialGroup } from './weeklyMaterials';
@@ -10,12 +11,12 @@ export function UnpublishedBadge() {
 }
 
 const secondary = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-emerald-700 underline-offset-4 hover:underline';
-const workbook = { Icon: NotebookPen, color: 'bg-amber-100 text-amber-800' };
+const workbook = { Icon: NotebookPen, color: 'bg-emerald-100 text-emerald-800' };
 const materials: Record<string, typeof workbook> = {
   elementary_script: { Icon: BookOpenText, color: 'bg-emerald-100 text-emerald-800' },
-  elementary_guide: { Icon: ClipboardList, color: 'bg-sky-100 text-sky-700' },
-  family_column: { Icon: HeartHandshake, color: 'bg-orange-100 text-orange-800' },
-  family_worship: { Icon: HouseHeart, color: 'bg-amber-200 text-amber-900' },
+  elementary_guide: { Icon: ClipboardList, color: 'bg-emerald-100 text-emerald-800' },
+  family_column: { Icon: HeartHandshake, color: 'bg-amber-100 text-amber-900' },
+  family_worship: { Icon: HouseHeart, color: 'bg-amber-100 text-amber-900' },
 };
 
 export default function ThisWeekMaterials({ groups, links, events, sundayKey, recentSunday, noClass, nextSunday, nextGuides, teacher, student, guest, guestMessage, loading, error, onRetry }: {
@@ -73,17 +74,17 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
     : !items.length ? `${date} 주일 자료를 준비하고 있어요.` : '';
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
+    <section className="school-frame pt-5" data-next-tour="school-week" aria-labelledby="school-week">
       <div className="flex items-center justify-between gap-2">
         <h2 id="school-week" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24 flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
           <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
           {showRecent ? '최근 강의자료' : '이번 주 강의자료'}
-          <time dateTime={showRecent ? recentSunday : sundayKey} className="text-sm font-medium text-slate-500">{materialDate}</time>
+          <time dateTime={showRecent ? recentSunday : sundayKey} className="whitespace-nowrap text-sm font-medium text-slate-500">{materialDate}</time>
         </h2>
-        {teacher && <Link to={classPath} className={secondary}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
+        {teacher && <Link to={classPath} className={`${secondary} shrink-0`}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
       </div>
       {loading ? (
-        <p role="status" className="flex items-center gap-2 py-5 text-sm text-emerald-800"><Loader2 size={18} className="animate-spin" />자료를 확인하고 있어요.</p>
+        <MaterialPlaceholder weekly />
       ) : error ? (
         <div role="alert" className="my-4 flex flex-wrap items-center gap-3 text-rose-800">
           {error}{retry}
@@ -92,24 +93,23 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
         <>
           {sharedTitle && <h3 className="mt-1 text-xl font-black leading-snug tracking-tight text-emerald-950 sm:text-2xl">{sharedTitle}</h3>}
           {items.length > 0 && (
-            <ul className="mt-4 flex flex-wrap gap-px overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
+            <ul className="mt-4 grid grid-cols-2 gap-px sm:flex sm:flex-wrap overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
               {items.map(({ post, name, title, tabId, multiple }) => {
                 const worship = tabId === 'family_worship';
                 const { Icon, color } = materials[guideClass(tabId) ? 'elementary_guide' : tabId] ?? workbook;
                 const showTitle = title && (multiple || (title !== sharedTitle && (!worship || !post.isPublished)));
                 return (
-                  <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
+                  <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length % 2 === 1 ? 'first:col-span-2' : ''} ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
                     <Link state={state} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}
-                      className="group flex h-full min-h-14 items-center gap-3 px-4 py-2.5 text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
-                      <span className={`grid size-9 shrink-0 place-items-center rounded-full motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 sm:size-11 ${color}`}>
+                      className="group flex h-full min-h-14 flex-wrap items-center gap-2 px-2 py-2.5 min-[380px]:px-3 sm:flex-nowrap text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
+                      <span className={`grid size-8 shrink-0 place-items-center rounded-full motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 sm:size-11 ${color}`}>
                         <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1 sm:flex-initial">
-                        <span className="break-keep text-[15px] font-bold tracking-tight">{name}</span>
+                        <span className="break-keep text-sm font-bold leading-snug tracking-tight sm:text-[15px]">{name}</span>
                         {showTitle && <span className="mt-1 block text-sm text-slate-600">{title}</span>}
                       </span>
                       {post.isPublished === false && <UnpublishedBadge />}
-                      <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-emerald-700 sm:hidden" />
                     </Link>
                   </li>
                 );

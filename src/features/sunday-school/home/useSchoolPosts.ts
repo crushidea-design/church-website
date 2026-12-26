@@ -48,17 +48,17 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
       setLoading(true);
       setError(null);
       try {
-        const published = await fetchResourcePosts(ids);
-        let merged = published;
-        if (includeUnpublished) {
-          try {
-            const unpublished = await fetchUnpublishedPosts();
-            const seen = new Set(published.map((post) => post.id));
-            merged = [...published, ...unpublished.filter((post) => !seen.has(post.id))];
-          } catch (err) {
+        // Admin drafts are independent of published resources. A failed draft
+        // request must not prevent the regular list from rendering.
+        const [published, drafts] = await Promise.all([
+          fetchResourcePosts(ids),
+          includeUnpublished ? fetchUnpublishedPosts().catch(err => {
             console.error('Error fetching unpublished posts:', err);
-          }
-        }
+            return [];
+          }) : [],
+        ]);
+        const seen = new Set(published.map(post => post.id));
+        const merged = [...published, ...drafts.filter(post => !seen.has(post.id))];
         if (cancelled) return;
         setPosts(merged.filter((post) => isSchoolPost(post, ids)));
       } catch (err) {
