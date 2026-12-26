@@ -1,24 +1,22 @@
 // Keep the source directory outside the deployed site. Never import executable code from it.
-// node scripts/import-storybooks.mjs <source-dir> [--emulator | --publish-private]
-import { readFile } from 'node:fs/promises';
+// node scripts/import-storybooks.mjs <source-dir> [--emulator]
 import { readStories } from './storybook-source.mjs';
 import assert from 'node:assert/strict';
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const [, , root, mode] = process.argv;
-assert(root && [undefined, '--emulator', '--publish-private'].includes(mode));
+if (mode && mode !== '--emulator') throw Error('Production Firestore import disabled. Use scripts/stage-storybooks.mjs for Cloud Storage.');
+assert(root && process.argv.length <= 4);
+if (mode === '--emulator') {
+  assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127[.]0[.]0[.]1:[0-9]{1,5}$/, 'Local emulator required');
+}
 const { episodes, files, pages, animated, upgraded } = await readStories(root);
 console.log('KST release dates', episodes.map(([, , date]) => new Date(+date + 9 * 3600000).toISOString().slice(0, 10)));
 console.log({ stories: episodes.length, pages, images: files.length, upgraded, animated });
-if (mode) {
-  const demo = mode === '--emulator';
-  if (demo) assert.match(process.env.FIRESTORE_EMULATOR_HOST || '', /^127\.0\.0\.1:\d+$/);
-  else assert(!process.env.FIRESTORE_EMULATOR_HOST);
-  const config = JSON.parse(await readFile('firebase-applet-config.json', 'utf8'));
-  const projectId = demo ? 'demo-church-review' : config.projectId;
-  const app = initializeApp({ projectId });
-  const db = demo ? getFirestore(app) : getFirestore(app, config.firestoreDatabaseId);
+if (mode === '--emulator') {
+  const projectId = 'demo-church-review';
+  const db = getFirestore(initializeApp({projectId}));
   const collection = db.collection('next_generation_storybooks');
   async function store([id, data, releaseAt, camera, slides]) {
     const ref = collection.doc(id);

@@ -28,7 +28,12 @@ window.openLibrary = function (libraryData, loadImage) {
   byId('opening').hidden = true;
   const covers = new Map();
   function cover(name) {
-    if (!covers.has(name)) covers.set(name, loadImage(name).then(blob => URL.createObjectURL(blob)));
+    if (!covers.has(name)) {
+      covers.set(name, loadImage(name).then(blob => URL.createObjectURL(blob)).catch(error => {
+        covers.delete(name);
+        throw error;
+      }));
+    }
     return covers.get(name);
   }
   cover('header').then(url => document.documentElement.style.setProperty('--cover-art', 'url(' + url + ')')).catch(() => {});
@@ -127,7 +132,25 @@ window.openLibrary = function (libraryData, loadImage) {
     try { return Number(localStorage.getItem((reading ? 'storybook:read:' : 'storybook:page:') + id)) || 0; }
     catch { return 0; }
   }
+  // The image's loading=lazy attribute does not defer authenticated fetches.
+  function loadCover(img) {
+    cover(img.dataset.cover).then(url => { img.src = url; }).catch(() => {});
+  }
+  const visibleCovers = typeof IntersectionObserver === 'function' && new IntersectionObserver(entries => {
+    for (const {isIntersecting, target} of entries) {
+      if (!isIntersecting || !target.isConnected || prepare.open || !screen.hidden) continue;
+      visibleCovers.unobserve(target);
+      loadCover(target);
+    }
+  });
+  function observeCovers() {
+    for (const img of byId('books').querySelectorAll('img[data-cover]:not([src])')) {
+      if (visibleCovers) visibleCovers.observe(img);
+      else loadCover(img);
+    }
+  }
   function renderList() {
+    if (visibleCovers) visibleCovers.disconnect();
     const list = books.filter(item => !collection.value ||
       item.testament + ' · ' + item.book === collection.value);
     if (reverse) list.reverse();
@@ -140,7 +163,7 @@ window.openLibrary = function (libraryData, loadImage) {
       tile.innerHTML = '<span class="cover"><img alt="" loading="lazy"></span>' +
         '<span class="meta"><span></span><small></small></span><b></b>';
       tile.querySelector('img').toggleAttribute('data-project-view', !!book.camera?.some(page => page.project));
-      cover('cover' + book.id).then(url => { tile.querySelector('img').src = url; }).catch(() => {});
+      tile.querySelector('img').dataset.cover = 'cover' + book.id;
       tile.querySelector('.meta span').textContent = book.id + '화';
       tile.querySelector('small').textContent = '그림 ' + book.pages.length + '장';
       tile.querySelector('b').textContent = book.title;
@@ -150,6 +173,7 @@ window.openLibrary = function (libraryData, loadImage) {
       tile.append(release);
       return tile;
     }));
+    if (!location.hash) observeCovers();
   }
   byId('order').onclick = () => {
     reverse = !reverse;
@@ -187,6 +211,7 @@ window.openLibrary = function (libraryData, loadImage) {
     status.textContent = '그림을 준비하고 있어요.';
     start.textContent = '그림 준비 중';
     start.disabled = true;
+    watch.disabled = true;
     resume.hidden = true;
     read.disabled = true;
     continueReading.hidden = true;
@@ -199,16 +224,19 @@ window.openLibrary = function (libraryData, loadImage) {
         let blob, map;
         if (item && /^[a-f0-9]{24}$/.test(item.key)) {
           try {
-            const packed=await loadImage('motion-'+item.key);
+            const packed=await loadImage('motion-'+item.key, signal);
             const size=new DataView(await packed.slice(0,4).arrayBuffer()).getUint32(0);
             if (size>12 && size+4<packed.size) {
               blob=packed.slice(4,4+size,'image/webp');
               map=packed.slice(4+size,packed.size,'image/jpeg');
             }
-          } catch { /* An episode can still be read while the HD edition is unavailable. */ }
+          } catch (error) {
+            // Missing art has a fallback. Never double requests after denial, throttling or an outage.
+            if (signal.aborted || error?.status !== 404) throw error;
+          }
         }
         if (signal.aborted) return;
-        if (!blob) blob=await loadImage(name);
+        if (!blob) blob=await loadImage(name, signal);
         if (signal.aborted) return;
         const image = new Image();
         pictures[index] = image;
@@ -232,7 +260,7 @@ window.openLibrary = function (libraryData, loadImage) {
           URL.revokeObjectURL(image.fileUrl);
           if (image.camera) URL.revokeObjectURL(image.camera.depth);
           image.camera = null;
-          const original = await loadImage(name);
+          const original = await loadImage(name, signal);
           if (signal.aborted) return;
           await preparePicture(original);
         }
@@ -247,10 +275,12 @@ window.openLibrary = function (libraryData, loadImage) {
       if (!signal.aborted) failed();
     }, 60000);
     function failed() {
+      if (signal.aborted) return;
       releasePictures();
       status.textContent = '그림을 모두 불러오지 못했어요. 연결을 확인해 주세요.';
-      start.textContent = '다시 불러오기';
-      start.disabled = false;
+      start.textContent = '그림만 다시 불러오기';
+      read.disabled = false;
+      start.disabled = watch.disabled = false;
     }
     try {
       await Promise.all(Array.from({ length: 3 }, worker));
@@ -259,7 +289,7 @@ window.openLibrary = function (libraryData, loadImage) {
       const animated=pictures.filter(img=>img.camera?.shot?.[6]).length;
       byId('motion').hidden=byId('motion-now').hidden=!animated;
       status.textContent = '그림 ' + total + '장 준비 완료' + (animated?' · 움직이는 그림 '+animated+'장':'');
-      start.disabled = false;
+      start.disabled = watch.disabled = false;
       start.textContent = '그림만 상영하기';
       read.disabled = false;
       const bookmark = lastRead(book.id, true);
@@ -289,6 +319,7 @@ window.openLibrary = function (libraryData, loadImage) {
     document.title = title;
     parent.history.replaceState(parent.history.state, '', schoolRoute + preview);
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    observeCovers();
     if (oldId) byId('book-' + oldId)?.focus({ preventScroll: true });
   }
 
@@ -297,6 +328,7 @@ window.openLibrary = function (libraryData, loadImage) {
     if (!book) return goHome();
     if (book === selected) return;
     goHomeWithoutChangingLink();
+    if (visibleCovers) visibleCovers.disconnect();
     selected = book;
     document.title = book.title + ' · ' + title;
     parent.history.replaceState(parent.history.state, '', schoolRoute + preview + location.hash);
@@ -308,13 +340,12 @@ window.openLibrary = function (libraryData, loadImage) {
     byId('copy').hidden = true;
     watch.hidden = !hasVideo(book);
     prepare.showModal();
-    byId('progress').hidden = hasVideo(book);
-    if (!hasVideo(book)) return loadEpisode(book);
+    byId('progress').hidden = true;
     releasePictures();
-    // Watching on YouTube should not download a book of 4K pictures.
+    // Browsing a chapter or watching a video should not download the entire book.
     byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
     byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
-    start.disabled = read.disabled = false;
+    start.disabled = read.disabled = watch.disabled = false;
     start.textContent = '그림만 상영하기';
     read.hidden = lines?.[book.id]?.length !== book.pages.length;
     const saved = lastRead(book.id), bookmark = lastRead(book.id, true);
@@ -528,6 +559,7 @@ window.openLibrary = function (libraryData, loadImage) {
   continueReading.onclick = () => show(lastRead(selected.id, true), true);
   async function show(index, withScript = false) {
     if (!ready) {
+      if (start.disabled) return;
       const book = selected;
       byId('progress').hidden = false;
       await loadEpisode(book);

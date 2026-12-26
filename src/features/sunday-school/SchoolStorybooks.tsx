@@ -14,17 +14,20 @@ async function request(name: string, signal: AbortSignal) {
   const response = await fetch(base + path, {
     cache: 'no-store', signal, headers: { Authorization: 'Bearer ' + token },
   });
-  if (!response.ok) throw new Error('Storybook unavailable');
+  if (!response.ok) {
+    throw Object.assign(new Error('Storybook unavailable'), { status: response.status });
+  }
   return response;
 }
 
-async function loadImage(name: string, slides: SlideIndex, signal: AbortSignal) {
+async function loadImage(name: string, slides: SlideIndex, signal: AbortSignal, episode?: AbortSignal) {
   const id = /^motion-[a-f0-9]{24}$/.test(name) ? name : 'slide-' + slides[name];
   if (!/^(motion-[a-f0-9]{24}|slide-[a-f0-9]{32})$/.test(id)) throw new Error('Invalid picture');
-  return (await request(id, signal)).blob();
+  const combined = episode && AbortSignal.any ? AbortSignal.any([signal, episode]) : signal;
+  return (await request(id, combined)).blob();
 }
 
-type Player = Window & { openLibrary?: (library: unknown, getImage: (name: string) => Promise<Blob>) => void };
+type Player = Window & { openLibrary?: (library: unknown, getImage: (name: string, episode?: AbortSignal) => Promise<Blob>) => void };
 
 export default function SchoolStorybooks(_props: { pastor: boolean }) {
   const { hash } = useLocation();
@@ -59,7 +62,7 @@ export default function SchoolStorybooks(_props: { pastor: boolean }) {
       hasSession.current = localPreview;
       if (!frame.isConnected) return;
       if (!library.books.length) { setWaiting(true); return; }
-      if (frame.isConnected && player?.openLibrary === open) open(library, name => loadImage(name, library.slides, controller.signal));
+      if (frame.isConnected && player?.openLibrary === open) open(library, (name, signal) => loadImage(name, library.slides, controller.signal, signal));
     } catch {
       if (frame.isConnected) setFailed(true);
     }
