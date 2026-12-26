@@ -51,7 +51,7 @@ describe('Sunday school stories',()=>{
     expect(player).not.toMatch(/youtube(-nocookie)?\.com\/embed\/[a-zA-Z0-9_-]{11}/);
     expect(player.indexOf('watch.onclick')).toBeLessThan(player.indexOf('youtube-nocookie.com/embed/'));
     expect(player).toContain('player.replaceChildren()');
-    expect(player).toContain('if (!hasVideo(book)) return loadEpisode(book)');
+    expect(player.slice(player.indexOf('function route()'),player.indexOf('function goHomeWithoutChangingLink'))).not.toContain('loadEpisode(');
   });
   it('keeps slide editions immutable and tied to their original release',()=>{
     const id=slideVersion(Buffer.from('first'),1);
