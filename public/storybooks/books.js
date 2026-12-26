@@ -310,6 +310,7 @@ window.openLibrary = function (libraryData, loadImage) {
     prepare.showModal();
     byId('progress').hidden = hasVideo(book);
     if (!hasVideo(book)) return loadEpisode(book);
+    releasePictures();
     // Watching on YouTube should not download a book of 4K pictures.
     byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
     byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
