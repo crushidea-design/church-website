@@ -34,9 +34,9 @@ import {
 import { formatDate } from '../../lib/utils';
 import { useSundaySchool2027Flag } from '../sunday-school/flags';
 import '../sunday-school/schoolTheme.css';
-import { guideClass, WEEKLY_TAB_NAMES } from '../sunday-school/home/weeklyMaterials';
-import { schoolDay } from '../sunday-school/home/useSchoolDay';
-import { guideOpenFor, lessonDate } from '../sunday-school/releaseDay';
+import { WEEKLY_TAB_NAMES } from '../sunday-school/home/weeklyMaterials';
+import { canReadGuide, isGuidePost } from '../../lib/schoolGuideAccess';
+import { lessonDate } from '../sunday-school/releaseDay';
 import { schoolStudentTabIds } from '../sunday-school/home/libraryTabs';
 import {
   DepartmentCardItem,
@@ -78,6 +78,8 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   useEffect(() => {
     if (authLoading || memberLoading || schoolFlag.loading) return;
     let cancelled = false;
+    const abort = new AbortController();
+    const localUrls: string[] = [];
     const fetchPost = async () => {
       setLoading(true);
       setPost(null);
@@ -116,23 +118,9 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
           }
         }
 
-        // Check bookmarked guides before loading their files. The selected
-        // class in the URL is never a source of membership.
-        const guideFor = guideClass(data.nextGenerationTabSlug || data.subCategory);
-        if (guideFor && !isAdmin && !isPastor) {
-          const assigned = isMember && hasDepartment(member, '교사') && member?.groupIds?.includes(guideFor);
-          const children = !assigned && isMember && hasDepartment(member, '학부모') ? [
-            ...(member?.childIds ?? []).map(uid => doc(db, 'next_generation_members', uid)),
-            ...(member?.proxyChildren ?? []).map(child => doc(db, 'next_generation_children', child.id)),
-          ] : [];
-          const linked = await Promise.allSettled(children.map(ref => getDoc(ref)));
-          if (cancelled) return;
-          // Published a week early for teachers; a parent's saved link opens on the Sunday.
-          const open = guideOpenFor(data, schoolDay().today, []);
-          if (!assigned && !(open && linked.some(row => row.status === 'fulfilled' && row.value.data()?.groupId === guideFor))) {
-            navigate(NEXT_GENERATION_PATH + '/school', { replace: true });
-            return;
-          }
+        if (!canReadGuide(data, member, isAdmin || isPastor)) {
+          setDetailError('담당 교사만 열 수 있는 자료입니다.');
+          return;
         }
 
         setPost(data);
@@ -161,11 +149,28 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
         };
         const loadFiles = async () => {
           try {
-            // Public metadata is also used for guest previews; download controls
-            // continue to follow membership status below.
             const fileSnap = await getDoc(doc(db, 'next_generation_post_files', id));
             if (cancelled || !fileSnap.exists()) return;
             const fileData = fileSnap.data();
+            if (isGuidePost(data)) {
+              if (!ngUser) throw Error('Login required');
+              const token = await ngUser.getIdToken();
+              const attachments = [];
+              for (const [index, file] of getPostAttachments(fileData).entries()) {
+                const query = new URLSearchParams({ post: id, index: String(index) });
+                const res = await fetch('/api/school/guide-file?' + query, {
+                  headers: { Authorization: 'Bearer ' + token }, cache: 'no-store', signal: abort.signal,
+                });
+                if (!res.ok) throw Error('Guide unavailable');
+                const blob = await res.blob();
+                if (cancelled) return;
+                const url = URL.createObjectURL(blob);
+                localUrls.push(url);
+                attachments.push({ ...file, url });
+              }
+              if (!cancelled) setPost(current => current ? { ...current, attachments } : current);
+              return;
+            }
             const files: Partial<NextGenerationPost> = {};
             for (const key of ['pdfUrl', 'pdfName', 'pdfBase64', 'attachments'] as const) {
               if (fileData[key]) files[key] = fileData[key];
@@ -180,6 +185,10 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
         await Promise.all([loadContent(), loadFiles()]);
       } catch (err: any) {
         if (cancelled) return;
+        if (err?.code === 'permission-denied') {
+          setDetailError('이 계정에서 열 수 없는 자료입니다. 로그인과 담당 반을 확인해 주세요.');
+          return;
+        }
         setDetailError('자료를 불러오지 못했습니다. 새로고침해 주세요.');
         console.error('Error fetching next generation post:', err);
         try {
@@ -191,8 +200,12 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     };
 
     void fetchPost();
-    return () => { cancelled = true; };
-  }, [id, navigate, isRestricted, assignedClass, isAdmin, isPastor, isMember, member, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
+    return () => {
+      cancelled = true;
+      abort.abort();
+      localUrls.forEach(url => URL.revokeObjectURL(url));
+    };
+  }, [id, ngUser, navigate, isRestricted, assignedClass, isAdmin, isPastor, isMember, member, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
 
   if (loading || authLoading || memberLoading || schoolFlag.loading || (post && post.id !== id)) {
     return (
@@ -202,6 +215,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     );
   }
 
+  if (post && !canReadGuide(post, member, isAdmin || isPastor)) return <p role="alert">담당 교사만 열 수 있는 자료입니다.</p>;
   if (!post || (post.isPublished !== true && !isAdmin)) return <p role="alert" className="p-8 text-center">{detailError}</p>;
 
   const mergedTabs: ResourceTabItem[] = withClassGuideTabs(cmsTabs.length > 0 ? cmsTabs : (allResourceTabs as any)).map((tab: any) => ({
@@ -244,7 +258,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
   );
   const fromSchool = backPath.split('?')[0] === NEXT_GENERATION_PATH + '/school';
   const schoolMode = postDepartmentSlug === 'elementary' && (schoolFlag.enabled || (isPastor && fromSchool));
-  const attachments = getPostAttachments(post);
+  const attachments = getPostAttachments(post).filter(file => !isGuidePost(post) || file.url.startsWith('blob:'));
   const inlinePreviewAttachments = getInlinePreviewAttachments(attachments);
   const youtubeVideoId = getPostYouTubeVideoId(post);
 

@@ -332,7 +332,7 @@ export default function EditPost({ postId, nextGenerationMode = false }: EditPos
           if (material.source.nextGenerationWeekKey !== nextGenerationWeekKey &&
             !window.confirm(nextGenerationWeekKey + ' 말씀 선포와 예배지 검수를 마치셨나요? 공개 주일을 변경합니다.')) return;
         }
-        const uploaded = materialFiles.length ? await uploadMaterialFiles(storage, materialFiles, setUploadProgress) : [];
+        const uploaded = materialFiles.length ? await uploadMaterialFiles(storage, materialFiles, setUploadProgress, fields.tab) : [];
         await saveMaterialEdit({
           ...material, fields, admin: role === 'admin', week: nextGenerationWeekKey, chosenTopic,
           title, content, youtubeUrl, attachments: [...existingAttachments, ...uploaded],

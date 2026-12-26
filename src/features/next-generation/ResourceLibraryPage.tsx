@@ -45,6 +45,7 @@ import { getPostAttachments } from '../../lib/attachments';
 import { fruitWeekIdFromSundayKey } from '../word-fruit/api';
 import { formatDate } from '../../lib/utils';
 import { NextGenerationPost, ResourceTabItem } from './sharedConstants';
+import { canReadGuide, canReadGuideTab } from '../../lib/schoolGuideAccess';
 import { fetchResourcePosts } from '../../lib/nextGenerationPostQuery';
 
 const EMPTY_RESOURCE_IDS: string[] = [];
@@ -96,10 +97,10 @@ export default function ResourceLibraryPage({
   const [searchParams, setSearchParams] = useSearchParams();
   // Restricted departments (e.g. 학생) only see the workbook tab; other tabs are hidden entirely.
   const isRestricted = departmentSlug === 'elementary' && hasDepartment(member, '학생');
-  const allowedTabs = isRestricted
-    ? tabs.filter((tab) => (STUDENT_ACCESSIBLE_TAB_SLUGS as readonly string[]).includes(tab.id))
-    : tabs;
-  const fallbackTab = allowedTabs[0] || tabs[0];
+  const guideManager = isPastor || (!authLoading && role === 'admin');
+  const allowedTabs = tabs.filter(tab => canReadGuideTab(tab.id, member, guideManager) &&
+    (!isRestricted || (STUDENT_ACCESSIBLE_TAB_SLUGS as readonly string[]).includes(tab.id)));
+  const fallbackTab = allowedTabs[0];
   const rawActiveResource = searchParams.get('resource') || fallbackTab?.id;
   // Tab/post restrictions apply only to unauthenticated visitors (pending/rejected users see everything)
   const isGuest = !ngUser;
@@ -112,7 +113,8 @@ export default function ResourceLibraryPage({
   const requestedTopic = searchParams.get('topic');
   const isFromDemo = searchParams.get('fromDemo') === '1';
   const postCache = useRef(new Map<string, { posts: NextGenerationPost[]; expiresAt: number }>());
-  const [posts, setPosts] = useState<NextGenerationPost[]>([]);
+  const [loaded, setPosts] = useState<NextGenerationPost[]>([]);
+  const posts = useMemo(() => loaded.filter(post => canReadGuide(post, member, guideManager)), [loaded, member, guideManager]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
@@ -173,7 +175,8 @@ export default function ResourceLibraryPage({
         return;
       }
 
-      const resourceIds = isWeeklyTab ? weeklyResourceIds : [activeTab.id];
+      const resourceIds = (isWeeklyTab ? weeklyResourceIds : [activeTab.id])
+        .filter(id => canReadGuideTab(id, member, guideManager));
       const cacheKey = JSON.stringify([ngUser?.uid, departmentSlug, resourceIds]);
       const cached = postCache.current.get(cacheKey);
       setError(null);
@@ -213,7 +216,7 @@ export default function ResourceLibraryPage({
 
     void fetchPosts();
     return () => { cancelled = true; };
-  }, [activeTab.id, departmentSlug, isWeeklyTab, weeklyResourceIds, ngUser?.uid]);
+  }, [activeTab.id, departmentSlug, isWeeklyTab, weeklyResourceIds, ngUser?.uid, member, guideManager]);
 
   const topicOptions = useMemo(() => {
     if (!usesTopicFolders) return [];

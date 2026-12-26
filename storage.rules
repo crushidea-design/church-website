@@ -47,12 +47,17 @@ service firebase.storage {
     }
 
     // Post attachment uploads from CreatePost / EditPost / uploadMaterialFiles.
-    // Reads stay public because download URLs are tokenized and shared on posts.
+    // Guide objects are served only via siteApi after checking the current
+    // teaching assignment. Legacy files also carry this tag after migration.
     match /pdfs/{allPaths=**} {
-      allow read: if true;
+      function normalFile() {
+        return resource != null && !('schoolGuide' in resource.metadata);
+      }
+      allow get: if normalFile();
+      allow list: if false;
       allow create: if resource == null && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
-      allow update: if ownsFile() && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
-      allow delete: if ownsFile() || verifiedOwnerAdmin();
+      allow update: if normalFile() && ownsFile() && validUploadOwner() && isAllowedDocType() && isWithinDocSizeLimit();
+      allow delete: if (normalFile() && ownsFile()) || verifiedOwnerAdmin();
     }
 
     // Legacy paths kept for older attachments stored under these prefixes.

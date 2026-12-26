@@ -246,6 +246,11 @@ describe('게시 직전 보호', () => {
     const early = plan(opening).tabs.filter(tab => tab.startsWith('guide_'));
     expect(await run()).toMatchObject({ pending: 5, published: 3, held: 0, failed: 0 });
     expect([...rows.keys()].filter(key => key.startsWith('posts/')).sort()).toEqual(early.map(tab => 'posts/school-' + opening + '-' + tab).sort());
+    for (const tab of early) {
+      const file = rows.get('next_generation_post_files/school-' + opening + '-' + tab);
+      expect(file?.pdfUrl).toMatch(/^https:.*pdf$/);
+      expect(file?.pdfBase64).not.toContain('token=');
+    }
     vi.setSystemTime(new Date('2027-01-03T05:25:00+09:00'));
     expect(await run()).toMatchObject({ published: 5, skipped: 3, held: 0, failed: 0 });
     expect(await run()).toMatchObject({ published: 0, skipped: 8 });

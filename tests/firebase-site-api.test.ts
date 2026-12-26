@@ -24,7 +24,7 @@ const endpoints = [
   ['POST', '/api/notifications/subscribe'], ['POST', '/api/notifications/send'],
   ['GET', '/api/notifications/health'], ['POST', '/api/word-fruit/check'],
   ['POST', '/api/word-fruit/generate-cards'], ['POST', '/api/word-fruit/notify-publish'], ['POST', '/api/mccheyne/publish'], ['POST', '/api/mccheyne/sync'],
-  ['GET', '/api/admin/automation-status'], ['GET', '/api/school/signup-status'],
+  ['GET', '/api/admin/automation-status'], ['GET', '/api/school/signup-status'], ['GET', '/api/school/guide-file'], ['POST', '/api/school/guide-upload'], ['GET', '/api/school/materials'],
 ] as const;
 
 const call = async (method: string, path: string, body: unknown = {}, token?: string) => {
@@ -53,16 +53,16 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe('general API routing and authentication', () => {
   it('registers exactly the allowlisted HTTP handlers', () => {
-    expect(siteModules).toHaveLength(endpoints.length);
+    expect(siteModules).toHaveLength(endpoints.length - 2); // list, file and upload share one module
     expect(siteRoutes.map((r) => r.pattern).sort()).toEqual(endpoints.map(([, path]) => path).sort());
     for (const [, path] of endpoints) expect(matchRoute(siteRoutes, path)).not.toBeNull();
   });
 
-  it.each(endpoints)('rejects unauthenticated %s %s before SDK effects', async (method, path) => {
+  it.each(endpoints.filter(([, path]) => path !== '/api/school/materials'))('rejects unauthenticated %s %s before SDK effects', async (method, path) => {
     // subscribe validates its shape before checking authentication.
     const response = await call(method, `/siteApi${path}`, { token: 'test-device' });
     expect(response.status).toBe(401);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toContain('no-store');
     expect(sdk.verifyIdToken).not.toHaveBeenCalled();
     expect(sdk.collection).not.toHaveBeenCalled();
     expect(sdk.bucket).not.toHaveBeenCalled();
@@ -197,7 +197,7 @@ describe('administrator automation status', () => {
     expect((await call('GET', path, {}, 'revoked')).status).toBe(401);
     const response = await call('GET', path, {}, 'member');
     expect(response.status).toBe(403);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toContain('no-store');
     expect(sdk.verifyIdToken).toHaveBeenCalledWith('member', true);
     expect(sdk.collection.mock.calls).toEqual([['users']]);
   });
@@ -216,7 +216,7 @@ describe('administrator automation status', () => {
     });
     const response = await call('GET', '/siteApi' + path, {}, 'admin');
     expect(response.status).toBe(200);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toContain('no-store');
     expect(getAll).toHaveBeenCalledWith('_material_automation_status/familyWorship',
       '_material_automation_status/schoolMaterials', '_material_automation_status/missingAlert');
     expect(response.body).toEqual({

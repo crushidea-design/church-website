@@ -291,7 +291,7 @@ export default function NextGenerationCreatePost() {
           const target = weeklyTargets[targetIndex];
           const attachments = await uploadMaterialFiles(storage, target.files, (progress) => {
             setUploadProgress(Math.round(((targetIndex + progress / 100) / weeklyTargets.length) * 100));
-          });
+          }, target.tab.id);
           const firstPdfAttachment = getFirstPdfAttachment(attachments);
 
           const postData: any = {
@@ -394,7 +394,7 @@ export default function NextGenerationCreatePost() {
           return;
         }
       }
-      const attachments = await uploadMaterialFiles(storage, materialFiles, setUploadProgress);
+      const attachments = await uploadMaterialFiles(storage, materialFiles, setUploadProgress, selectedResourceId);
       const firstPdfAttachment = getFirstPdfAttachment(attachments);
       if (checkFamily && !publishPrivately && !familyWorshipReady(firstPdfAttachment?.url, youtubeUrl)) {
         setError('예배지 PDF 주소와 찬송 링크를 다시 확인해 주세요.');

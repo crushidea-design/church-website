@@ -88,14 +88,44 @@ service cloud.firestore {
          currentUserData().role in ['admin', 'regular']);
     }
 
+    // Both tab fields are in use. An old bookmark, the author exception or
+    // a linked child must not extend an answer key to a non-teacher.
+    function guideTab(tab) {
+      return tab in ['elementary_guide', 'guide_jaram', 'guide_seum', 'guide_didim'];
+    }
+
+    function guidePost(data) {
+      return data.category == 'next_generation' && (guideTab(data.get('nextGenerationTabSlug', '')) ||
+        guideTab(data.get('subCategory', '')));
+    }
+
+    function teachesGuide(tab, groups) {
+      return !guideTab(tab) || tab == 'elementary_guide' ||
+        (tab == 'guide_jaram' && 'jaram' in groups) ||
+        (tab == 'guide_seum' && 'seum' in groups) ||
+        (tab == 'guide_didim' && 'didim' in groups);
+    }
+
+    function guideTeacher(data) {
+      let member = ngMemberData();
+      let roles = member.get('departments', []);
+      let groups = member.get('groupIds', []);
+      return member.role == 'member' && roles is list &&
+        (roles.size() > 0 ? '교사' in roles : member.get('department', '') == '교사') &&
+        groups is list && teachesGuide(data.get('nextGenerationTabSlug', ''), groups) &&
+        teachesGuide(data.get('subCategory', ''), groups);
+    }
+
     function canReadPostData(postData) {
       return isAdmin() ||
              (postData.get('isPublished', false) == true &&
+              (!guidePost(postData) || isNextGenerationPastor() ||
+               (isAuthenticated() && guideTeacher(postData))) &&
               (postData.category != 'sermon' ||
                isRegularMember() ||
                (isAuthenticated() && postData.authorId == request.auth.uid)));
     }
-    
+
     function hasOnlyAllowedFields(fields) {
       return request.resource.data.keys().hasOnly(fields);
     }
@@ -305,13 +335,21 @@ service cloud.firestore {
     }
 
     match /posts/{postId} {
-      allow read: if canReadPostData(resource.data);
+      // Broad next-generation lists include answer keys. The public material
+      // list is projected and filtered by siteApi before it reaches the browser.
+      allow get: if canReadPostData(resource.data);
+      allow list: if isAdmin() ||
+        (resource.data.category != 'next_generation' && canReadPostData(resource.data)) ||
+        (resource.data.category == 'next_generation' && resource.data.isPublished == true &&
+          isNextGenerationPastor());
       allow create: if isAuthenticated() && isValidPost(request.resource.data) &&
                     request.resource.data.authorId == request.auth.uid &&
                     request.resource.data.get('commentCount', 0) == 0 &&
+                    (!guidePost(request.resource.data) || isNextGenerationPastor()) &&
                     (request.resource.data.category in ['community', 'next_generation'] || isAdmin());
       allow update: if isAuthenticated() && isValidPost(request.resource.data) &&
                     (isDocOwner() || isAdmin()) &&
+                    ((!guidePost(resource.data) && !guidePost(request.resource.data)) || isNextGenerationPastor()) &&
                     request.resource.data.get('commentCount', 0) == resource.data.get('commentCount', 0) &&
                     request.resource.data.authorId == resource.data.authorId &&
                     request.resource.data.createdAt == resource.data.createdAt &&
@@ -723,7 +761,8 @@ service cloud.firestore {
       // Files are always fetched by id, so listing the collection is not allowed.
       allow get: if isNextGenerationPastor() ||
         canReadPostData(get(/databases/$(database)/documents/posts/$(postId)).data) ||
-        (isAuthenticated() && get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        (isAuthenticated() && !guidePost(get(/databases/$(database)/documents/posts/$(postId)).data) &&
+          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
       allow list: if false;
       // Only the post author (or pastor) can write file data
       allow create, update: if isAuthenticated() &&
@@ -734,8 +773,9 @@ service cloud.firestore {
         (!('pdfBase64' in request.resource.data) || (request.resource.data.pdfBase64 is string && request.resource.data.pdfBase64.size() < 1000000)) &&
         (!('attachments' in request.resource.data) || (request.resource.data.attachments is list && request.resource.data.attachments.size() <= 10)) &&
         request.resource.data.updatedAt is timestamp &&
-        (isAdmin() || isNextGenerationPastor() ||
-          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        (isNextGenerationPastor() ||
+          (!guidePost(get(/databases/$(database)/documents/posts/$(postId)).data) &&
+            get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid));
       allow delete: if isAdmin() || isNextGenerationPastor() ||
         (isAuthenticated() &&
           exists(/databases/$(database)/documents/posts/$(postId)) &&

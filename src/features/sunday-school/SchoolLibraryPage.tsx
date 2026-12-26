@@ -28,8 +28,9 @@ import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
 import { useSchoolDay } from './home/useSchoolDay';
 import { nextWeekKey } from './journey/journey';
 import { useJourneyChildren } from './journey/useJourneyChildren';
-import { SCHOOL_CLASS_IDS, canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
-import { guideOpenFor, lessonDate } from './releaseDay';
+import { canUseClassScreen, manageableClassIds, sundayKeyFromDateParam } from './classScreen';
+import { canReadGuide, canReadGuideTab } from '../../lib/schoolGuideAccess';
+import { lessonDate } from './releaseDay';
 import { isSunday } from './uploadPolicy';
 import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents, YEAR_END_BREAK } from './home/weekHero';
@@ -158,11 +159,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const roleTabs = schoolTabs.filter(tab => {
     if (studentTabs && !studentTabs.includes(tab.id)) return false;
     if (isWorkbook(tab.id)) return workbookIds.includes(tab.id);
-    if (isGuide(tab.id)) {
-      const id = guideClass(tab.id);
-      const adult = teacher || isAdmin || (isMember && hasDepartment(member, '학부모'));
-      return adult && (!id || workbookIds.includes(CLASS_TAB_IDS[id]));
-    }
+    if (isGuide(tab.id)) return canReadGuideTab(tab.id, member, isPastor || isAdmin);
     return true;
   });
   const { visible: allowedTabs, workbooks, guides, activeTab, unavailable } = libraryNavigation(
@@ -182,12 +179,9 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   ])).sort();
   const { posts: loaded, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
 
-  // Parents, including teachers of another class, wait for the Sunday itself.
-  const taughtKey = manageableClassIds(isPastor || isAdmin, teacher && isMember ? member?.groupIds : undefined).join('|');
-  const posts = useMemo(() => {
-    const taught = SCHOOL_CLASS_IDS.filter(id => taughtKey.split('|').includes(id));
-    return loaded.filter(post => guideOpenFor(post, today, taught));
-  }, [loaded, today, taughtKey]);
+  // Also filter any previous view while a new membership or tab selection loads.
+  const posts = useMemo(() => loaded.filter(post => canReadGuide(post, member, isPastor || isAdmin)),
+    [loaded, member, isPastor, isAdmin]);
 
   const weeklyOptions = { classFilter, allowedTabIds: weeklyAllowed, postLimit: isGuest ? guestPostLimit : undefined };
   const weeklyGroups = groupWeeklyMaterials({ posts, sundayKey, ...weeklyOptions });
