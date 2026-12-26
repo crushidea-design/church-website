@@ -7,6 +7,8 @@ import { addDoc, collection, doc, serverTimestamp, setDoc } from 'firebase/fires
 import { publishUploadedMaterial } from '../sunday-school/api';
 import { ArrowLeft, FileText, Loader2, X } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, storage } from '../../lib/firebase';
+import { isGuideTab } from '../../lib/schoolGuideAccess';
+import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { useAuth } from '../../lib/auth';
 import { withClassGuideTabs } from '../sunday-school/admin/preparationCatalog';
 import { useNextGenerationCms } from '../../lib/nextGenerationCms';
@@ -61,7 +63,8 @@ const NEXT_GENERATION_CATEGORY = 'next_generation';
 export default function NextGenerationCreatePost() {
   const navigate = useNavigate();
   const { user, role, loading: authLoading } = useAuth();
-  const isAdmin = role === 'admin';
+  const { member, isPastor, loading: schoolAuthLoading } = useNextGenerationAuth();
+  const manager = isPastor && member?.role === 'member';
   const { tabs: cmsTabs, topics: cmsTopics } = useNextGenerationCms();
   const [searchParams] = useSearchParams();
   const mergedTabs: ResourceTabItem[] = useMemo(
@@ -122,6 +125,7 @@ export default function NextGenerationCreatePost() {
   const [error, setError] = useState<string | null>(null);
   const [successPostId, setSuccessPostId] = useState<string | null>(null);
   const [successPostCount, setSuccessPostCount] = useState(0);
+  const isAdmin = role === 'admin' || (manager && !isGuideTab(selectedResourceId) && !isWeeklyCreate);
   const selectedTab = mergedTabs.find((tab) => tab.id === selectedResourceId);
   const topicDepartmentSlug = selectedTab?.departmentSlug || activeTab.departmentSlug;
   const elementary = topicDepartmentSlug === 'elementary';
@@ -239,12 +243,8 @@ export default function NextGenerationCreatePost() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!user || !title.trim() || !content.trim() || submitting) return;
+    if (!user || !isAdmin || !title.trim() || !content.trim() || submitting) return;
 
-    if (forcedPrivateReason && !isAdmin) {
-      setError('이 자료는 관리자가 비공개로 준비할 수 있습니다.');
-      return;
-    }
     if (elementary && usesWeekKey && !isSunday(weekKey)) {
       setError('해당 주일을 일요일 날짜로 선택해 주세요.');
       return;
@@ -522,7 +522,7 @@ export default function NextGenerationCreatePost() {
     }
   };
 
-  if (authLoading || flag.loading) {
+  if (authLoading || schoolAuthLoading || flag.loading) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center bg-sky-50">
         <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
@@ -530,7 +530,7 @@ export default function NextGenerationCreatePost() {
     );
   }
 
-  if (!user) {
+  if (!user || !isAdmin) {
     return (
       <main className="bg-sky-50 py-12">
         <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
@@ -542,8 +542,8 @@ export default function NextGenerationCreatePost() {
             자료실로 돌아가기
           </button>
           <div className="rounded-lg border border-sky-100 bg-white p-8 text-center shadow-sm">
-            <h1 className="text-2xl font-black text-emerald-950">로그인이 필요합니다</h1>
-            <p className="mt-3 text-slate-700">자료를 올리려면 먼저 관리자 계정으로 로그인해 주세요.</p>
+            <h1 className="text-2xl font-black text-emerald-950">{user ? '자료 등록 권한이 없습니다' : '로그인이 필요합니다'}</h1>
+            <p className="mt-3 text-slate-700">공식 자료는 관리자와 관리 교역자만 올릴 수 있습니다.</p>
           </div>
         </div>
       </main>

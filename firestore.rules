@@ -334,6 +334,17 @@ service cloud.firestore {
                    request.resource.data.updatedAt is timestamp;
     }
 
+    // Official lesson posts and their separately stored text/PDF chunks share a write boundary.
+    function canEditPostData(data) {
+      return data.category == 'next_generation'
+        ? (isNextGenerationPastor() && (!guidePost(data) || isAdmin() || data.authorId == request.auth.uid))
+        : (data.authorId == request.auth.uid || isAdmin());
+    }
+
+    function canEditPostPart(postId) {
+      return isAdmin() || canEditPostData(get(/databases/$(database)/documents/posts/$(postId)).data);
+    }
+
     match /posts/{postId} {
       // Broad next-generation lists include answer keys. The public material
       // list is projected and filtered by siteApi before it reaches the browser.
@@ -346,16 +357,17 @@ service cloud.firestore {
                     request.resource.data.authorId == request.auth.uid &&
                     request.resource.data.get('commentCount', 0) == 0 &&
                     (!guidePost(request.resource.data) || isNextGenerationPastor()) &&
-                    (request.resource.data.category in ['community', 'next_generation'] || isAdmin());
+                    (request.resource.data.category == 'community' ||
+                      (request.resource.data.category == 'next_generation' && isNextGenerationPastor()) || isAdmin());
       allow update: if isAuthenticated() && isValidPost(request.resource.data) &&
-                    (isDocOwner() || isAdmin()) &&
+                    canEditPostData(resource.data) &&
                     ((!guidePost(resource.data) && !guidePost(request.resource.data)) || isNextGenerationPastor()) &&
                     request.resource.data.get('commentCount', 0) == resource.data.get('commentCount', 0) &&
                     request.resource.data.authorId == resource.data.authorId &&
                     request.resource.data.createdAt == resource.data.createdAt &&
                     // Ensure non-admins cannot change category
                     (isAdmin() || request.resource.data.category == resource.data.category);
-      allow delete: if isAuthenticated() && (isDocOwner() || isAdmin());
+      allow delete: if isAuthenticated() && canEditPostData(resource.data);
     }
 
     match /post_pdfs/{chunkId} {
@@ -364,10 +376,10 @@ service cloud.firestore {
                     request.resource.data.keys().hasAll(['postId', 'index', 'data']) &&
                     request.resource.data.data is string && request.resource.data.data.size() <= 1000000 &&
                     request.resource.data.index is number &&
-                    (isAdmin() || get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.authorId == request.auth.uid);
+                    canEditPostPart(request.resource.data.postId);
       allow update: if false; // Chunks should never be updated, only deleted and recreated
       allow delete: if isAuthenticated() && 
-                    (isAdmin() || get(/databases/$(database)/documents/posts/$(resource.data.postId)).data.authorId == request.auth.uid);
+                    canEditPostPart(resource.data.postId);
     }
 
     match /post_contents/{chunkId} {
@@ -375,13 +387,14 @@ service cloud.firestore {
       allow create, update: if isAuthenticated() &&
                     request.resource.data.keys().hasOnly(['postId', 'index', 'content', 'createdAt']) &&
                     request.resource.data.postId is string &&
+                    (resource == null || resource.data.postId == request.resource.data.postId) &&
                     request.resource.data.index is number &&
                     request.resource.data.content is string &&
                     request.resource.data.content.size() <= 50000 &&
                     request.resource.data.createdAt is timestamp &&
-                    (isAdmin() || get(/databases/$(database)/documents/posts/$(request.resource.data.postId)).data.authorId == request.auth.uid);
+                    canEditPostPart(request.resource.data.postId);
       allow delete: if isAuthenticated() &&
-                    (isAdmin() || get(/databases/$(database)/documents/posts/$(resource.data.postId)).data.authorId == request.auth.uid);
+                    canEditPostPart(resource.data.postId);
     }
 
     match /comments/{commentId} {
@@ -764,22 +777,16 @@ service cloud.firestore {
         (isAuthenticated() && !guidePost(get(/databases/$(database)/documents/posts/$(postId)).data) &&
           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
       allow list: if false;
-      // Only the post author (or pastor) can write file data
-      allow create, update: if isAuthenticated() &&
+      // Only management may bind files to official materials.
+      allow create, update: if isNextGenerationPastor() &&
         request.resource.data.keys().hasOnly(['postId', 'pdfUrl', 'pdfName', 'pdfBase64', 'attachments', 'updatedAt']) &&
         request.resource.data.postId == postId &&
         (!('pdfUrl' in request.resource.data) || (request.resource.data.pdfUrl is string && request.resource.data.pdfUrl.size() < 2000)) &&
         (!('pdfName' in request.resource.data) || (request.resource.data.pdfName is string && request.resource.data.pdfName.size() < 500)) &&
         (!('pdfBase64' in request.resource.data) || (request.resource.data.pdfBase64 is string && request.resource.data.pdfBase64.size() < 1000000)) &&
         (!('attachments' in request.resource.data) || (request.resource.data.attachments is list && request.resource.data.attachments.size() <= 10)) &&
-        request.resource.data.updatedAt is timestamp &&
-        (isNextGenerationPastor() ||
-          (!guidePost(get(/databases/$(database)/documents/posts/$(postId)).data) &&
-            get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid));
-      allow delete: if isAdmin() || isNextGenerationPastor() ||
-        (isAuthenticated() &&
-          exists(/databases/$(database)/documents/posts/$(postId)) &&
-          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
+        request.resource.data.updatedAt is timestamp;
+      allow delete: if isNextGenerationPastor();
     }
 
     // The private player reads individual files. Publishing is a separate IAM operation.
@@ -1099,35 +1106,35 @@ service cloud.firestore {
 
     // ─── 가정예배 로그 ─────────────────────────────────────────────────
     match /next_generation_family_worship_logs/{logId} {
-      allow read: if isAuthenticated() && (
-        isNextGenerationPastor() ||
-        isNextGenerationTeacher() ||
-        resource.data.parentUid == request.auth.uid ||
-        (isNextGenerationAccess() && resource.data.isPublic == true)
+      function validFamilyLog(data) {
+        return data.parentUid == request.auth.uid &&
+          data.weekKey is string && data.weekKey.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') &&
+          logId == data.weekKey + '_' + request.auth.uid &&
+          data.keys().hasOnly(['weekKey','parentUid','parentName','completedAt','childUids','childNames',
+            'note','isPublic','shareWithMembers','photoUrl','photoPath','photoName','photoContentType','photoSize']) &&
+          data.childUids is list &&
+          (!('childNames' in data) || data.childNames is list) &&
+          data.get('isPublic', false) is bool &&
+          (!('note' in data) || (data.note is string && data.note.size() <= 600)) &&
+          (!('photoPath' in data) || (data.photoPath is string &&
+            data.photoPath.matches('family-worship/[^/]+/[0-9-]+_[^/]+') &&
+            data.photoPath.split('/')[1] == request.auth.uid));
+      }
+      allow read: if isNextGenerationAccess() && (
+        isNextGenerationPastor() || isNextGenerationTeacher() ||
+        resource.data.parentUid == request.auth.uid || resource.data.isPublic == true
       );
-      allow create: if isAuthenticated() &&
-        request.resource.data.parentUid == request.auth.uid &&
-        request.resource.data.keys().hasOnly(['weekKey','parentUid','parentName','completedAt','childUids','childNames','note','isPublic','photoUrl','photoPath','photoName','photoContentType','photoSize']) &&
-        request.resource.data.weekKey is string &&
-        request.resource.data.childUids is list &&
-        (!('childNames' in request.resource.data) || request.resource.data.childNames is list) &&
-        (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool) &&
-        (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 600)) &&
-        (!('photoUrl' in request.resource.data) || request.resource.data.photoUrl is string) &&
-        (!('photoPath' in request.resource.data) || request.resource.data.photoPath is string);
-      allow update: if isAuthenticated() &&
-        resource.data.parentUid == request.auth.uid &&
-        request.resource.data.parentUid == request.auth.uid &&
-        request.resource.data.keys().hasOnly(['weekKey','parentUid','parentName','completedAt','childUids','childNames','note','isPublic','photoUrl','photoPath','photoName','photoContentType','photoSize']) &&
-        request.resource.data.weekKey is string &&
-        request.resource.data.childUids is list &&
-        (!('childNames' in request.resource.data) || request.resource.data.childNames is list) &&
-        (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool) &&
-        (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 600)) &&
-        (!('photoUrl' in request.resource.data) || request.resource.data.photoUrl is string) &&
-        (!('photoPath' in request.resource.data) || request.resource.data.photoPath is string);
+      // Reject a stale client's old public-by-default form. Preserve existing choices on merge.
+      allow create: if isNextGenerationAccess() && validFamilyLog(request.resource.data) &&
+        !('photoUrl' in request.resource.data) &&
+        (!request.resource.data.get('isPublic', false) || request.resource.data.get('shareWithMembers', false) == true);
+      allow update: if isNextGenerationAccess() && resource.data.parentUid == request.auth.uid &&
+        validFamilyLog(request.resource.data) &&
+        request.resource.data.get('photoUrl', '') == resource.data.get('photoUrl', '') &&
+        (!request.resource.data.get('isPublic', false) || resource.data.get('isPublic', false) ||
+          request.resource.data.get('shareWithMembers', false) == true);
       allow delete: if isNextGenerationPastor() ||
-        (isAuthenticated() && resource.data.parentUid == request.auth.uid);
+        (isNextGenerationAccess() && resource.data.parentUid == request.auth.uid);
     }
     // ──────────────────────────────────────────────────────────────────
 

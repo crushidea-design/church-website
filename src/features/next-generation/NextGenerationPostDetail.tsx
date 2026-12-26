@@ -274,7 +274,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
             자료 목록으로
           </button>
 
-          {isAdmin && (
+          {(isAdmin || (!isGuidePost(post) && isPastor && member?.role === 'member')) && (
             <Link
               to={`${NEXT_GENERATION_PATH}/edit/${post.id}`}
               className="inline-flex min-h-11 items-center rounded-lg px-3 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"

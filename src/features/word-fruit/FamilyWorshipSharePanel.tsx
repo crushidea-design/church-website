@@ -4,12 +4,15 @@ import { BookOpen, CheckCircle2, ImagePlus, Loader2, Trash2, Upload, X } from 'l
 import { Link, useLocation } from 'react-router-dom';
 import { db } from '../../lib/firebase';
 import { getFamilyWorshipResourcePath } from '../../lib/nextGenerationResources';
+import { hasDepartment } from '../../lib/nextGenerationRoles';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import {
   FamilyWorshipLog,
   canDeleteFamilyWorshipLog,
   deleteFamilyWorshipLog,
   getFamilyWorshipFamilyLabel,
+  loadFamilyPhoto,
+  familyStoryVisibility,
   setFamilyWorshipLog,
   subscribeMyFamilyWorshipLogs,
   subscribeFamilyWorshipStats,
@@ -31,9 +34,31 @@ const formatCompletedAt = (value: any) => {
   return '';
 };
 
+function FamilyPhoto({ logId }: { logId: string }) {
+  const [url, setUrl] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    let localUrl = '';
+    loadFamilyPhoto(logId, controller.signal).then(blob => {
+      if (controller.signal.aborted) return;
+      localUrl = URL.createObjectURL(blob);
+      setUrl(localUrl);
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => {
+      controller.abort();
+      if (localUrl) URL.revokeObjectURL(localUrl);
+    };
+  }, [logId]);
+  if (failed) return <p className="p-4 text-sm">사진을 불러올 수 없습니다.</p>;
+  return url ? <img src={url} alt="가정예배 인증샷" className="aspect-[4/3] w-full object-cover" /> : null;
+}
+
 export default function FamilyWorshipSharePanel(props: FamilyWorshipSharePanelProps) {
   const auth = useNextGenerationAuth();
-  return <FamilyWorshipPanel key={JSON.stringify([auth.user?.uid, props.weekKey])} {...props} auth={auth} />;
+  return <FamilyWorshipPanel key={JSON.stringify([auth.user?.uid, props.weekKey, auth.hasAccess, auth.isPastor, hasDepartment(auth.member, '교사')])} {...props} auth={auth} />;
 }
 
 function FamilyWorshipPanel({
@@ -63,7 +88,7 @@ function FamilyWorshipPanel({
     () => [...(member?.childNames ?? []), ...linkedChildNames, ...proxyChildren.map((child) => child.name)].filter(Boolean),
     [member?.childNames?.join('|'), linkedChildNames.join('|'), proxyChildren.map((child) => child.name).join('|')],
   );
-  const canReviewAllLogs = isPastor || (member?.groupIds?.length ?? 0) > 0;
+  const canReviewAllLogs = isPastor || (auth.isMember && hasDepartment(member, '교사'));
   const visibleLogs = useMemo(() => {
     const byId = new Map<string, FamilyWorshipLog>();
     [...logs, ...myLogs.filter((log) => log.weekKey === weekKey)].forEach((log) => byId.set(log.id, log));
@@ -74,12 +99,11 @@ function FamilyWorshipPanel({
     });
   }, [logs, myLogs, weekKey]);
   const myLog = myLogs.find((log) => log.weekKey === weekKey);
-  const savedVisibility = myLog ? myLog.isPublic === true : true;
-  const isPublic = visibilityChoice ?? savedVisibility;
+  const isPublic = familyStoryVisibility(myLog, visibilityChoice);
   const canSave = ownLogsState === 'ready' && !saving;
 
   useEffect(() => {
-    if (!weekKey) return;
+    if (!weekKey || !hasAccess) return;
     if (canReviewAllLogs) {
       return subscribeFamilyWorshipStats([weekKey], setLogs, () => {
         setLogs([]);
@@ -89,10 +113,10 @@ function FamilyWorshipPanel({
     return subscribePublicFamilyWorshipLogs(weekKey, setLogs, () => {
       setLogs([]);
     });
-  }, [weekKey, canReviewAllLogs]);
+  }, [weekKey, canReviewAllLogs, hasAccess]);
 
   useEffect(() => {
-    if (!user) {
+    if (!user || !hasAccess) {
       setMyLogs([]);
       return;
     }
@@ -101,7 +125,7 @@ function FamilyWorshipPanel({
       setMyLogs(rows);
       setOwnLogsState(fromCache ? 'loading' : 'ready');
     }, () => setOwnLogsState('error'));
-  }, [user?.uid]);
+  }, [user?.uid, hasAccess]);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,7 +182,7 @@ function FamilyWorshipPanel({
 
     try {
       const uploadedPhoto = photo
-        ? await uploadFamilyWorshipPhoto(user.uid, weekKey, photo)
+        ? await uploadFamilyWorshipPhoto(weekKey, photo)
         : {};
 
       await setFamilyWorshipLog({
@@ -233,7 +257,7 @@ function FamilyWorshipPanel({
         )}
         {!hasAccess ? (
           <p className="mt-5 rounded-lg bg-white px-4 py-3 text-sm font-bold text-slate-600">
-            다음세대 로그인 후 가정예배 기록과 나눔을 남길 수 있습니다.
+            승인된 다음세대 회원으로 로그인하면 가정 이야기를 남길 수 있습니다.
           </p>
         ) : (
           <div className="mt-5 space-y-4">
@@ -274,7 +298,7 @@ function FamilyWorshipPanel({
               />
               <span>
                 다른 가정에도 공개
-                <span className="block text-xs font-medium text-slate-500">체크를 끄면 관리자와 교사 확인용으로만 저장됩니다.</span>
+                <span className="block text-xs font-medium text-slate-500">기본은 비공개입니다. 작성자와 교사, 관리자가 볼 수 있고, 선택하면 승인된 다음세대 회원도 볼 수 있습니다.</span>
               </span>
             </label>
 
@@ -312,8 +336,8 @@ function FamilyWorshipPanel({
           <div className="mt-5 grid gap-4 sm:grid-cols-2">
             {visibleLogs.map((log) => (
               <article key={log.id} className="overflow-hidden rounded-lg border border-sky-100 bg-sky-50/50">
-                {log.photoUrl && (
-                  <img src={log.photoUrl} alt="가정예배 인증샷" className="aspect-[4/3] w-full object-cover" />
+                {hasAccess && log.photoPath && (
+                  <FamilyPhoto key={log.photoPath} logId={log.id} />
                 )}
                 <div className="p-4">
                   <div className="flex items-center justify-between gap-3">

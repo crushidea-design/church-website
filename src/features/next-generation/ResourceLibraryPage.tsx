@@ -45,7 +45,7 @@ import { getPostAttachments } from '../../lib/attachments';
 import { fruitWeekIdFromSundayKey } from '../word-fruit/api';
 import { formatDate } from '../../lib/utils';
 import { NextGenerationPost, ResourceTabItem } from './sharedConstants';
-import { canReadGuide, canReadGuideTab } from '../../lib/schoolGuideAccess';
+import { canReadGuide, canReadGuideTab, isGuideTab } from '../../lib/schoolGuideAccess';
 import { fetchResourcePosts } from '../../lib/nextGenerationPostQuery';
 
 const EMPTY_RESOURCE_IDS: string[] = [];
@@ -471,7 +471,7 @@ export default function ResourceLibraryPage({
                   {sortDir === 'asc' ? '이름 오름차순' : '이름 내림차순'}
                 </button>
               )}
-              {isAdmin && (
+              {(isAdmin || (!isGuideTab(activeTab.id) && isPastor && member?.role === 'member')) && (
                 <Link
                   to={
                     usesTopicFolders && activeTopicId

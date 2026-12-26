@@ -394,7 +394,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                         </select>
                       )}
                       {!loading && !error && filteredPosts.length > 0 && <span aria-live="polite">총 {filteredPosts.length}건</span>}
-                      {isAdmin && !overrideKey && (
+                      {(isAdmin || (!isGuide(activeTab.id) && isPastor && member?.role === 'member')) && !overrideKey && (
                         <Link to={`${NEXT_GENERATION_PATH}/create?${uploadSearch}`}
                           className="ml-auto inline-flex min-h-11 items-center gap-1 font-bold text-emerald-700 hover:underline">
                           <Plus size={16} aria-hidden="true" />자료 올리기

@@ -44,6 +44,92 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
   });
   afterAll(async () => { await env?.cleanup(); });
 
+  it('requires approval, private defaults and explicit sharing for family logs', async () => {
+    const make = (user: string) => env.authenticatedContext(user).firestore();
+    const path = 'next_generation_family_worship_logs/2027-01-03_owner';
+    const family = make('owner').doc(path);
+    const row = { parentUid: 'owner', weekKey: '2027-01-03', childUids: [], photoPath: 'family-worship/owner/2027-01-03_photo' };
+    const register = (uid: string, role: string, department = '학부모') => env.withSecurityRulesDisabled(async c => {
+      await c.firestore().doc('next_generation_members/' + uid).set({ role, department, isNextGenerationAdmin: false });
+    });
+    await register('owner', 'pending');
+    await register('other', 'member');
+    await register('teacher', 'member', '교사');
+    await assertFails(family.set(row));
+    await register('owner', 'member');
+    await assertFails(family.set({ ...row, isPublic: true }));
+    await assertFails(family.set({ ...row, photoUrl: 'https://example.com/photo' }));
+    await assertFails(family.set({ ...row, photoPath: 'family-worship/other/2027-01-03_photo' }));
+    await assertSucceeds(family.set(row));
+    await assertSucceeds(family.get());
+    await assertSucceeds(make('teacher').doc(path).get());
+    await assertFails(make('other').doc(path).get());
+    await assertFails(family.update({isPublic: true}));
+    await assertSucceeds(family.update({isPublic: true, shareWithMembers: true}));
+    await assertSucceeds(make('other').doc(path).get());
+    await assertFails(env.unauthenticatedContext().firestore().doc(path).get());
+    await register('other', 'pending');
+    await register('owner', 'rejected');
+    await assertFails(make('other').doc(path).get());
+    await assertFails(family.get());
+    await assertFails(family.update({note: 'x'}));
+  });
+
+  it('reserves official posts and all linked data for management, including former authors', async () => {
+    const post = { title: 'lesson', content: 'text', isPublished: true, category: 'next_generation',
+      subCategory: 'workbook_seum', authorId: 'owner', authorName: 'Test', createdAt: new Date() };
+    const school = 'posts/lesson';
+    const chunk = { postId: 'lesson', content: 'body', index: 0, createdAt: new Date() };
+    const files = { postId: 'lesson', pdfName: 'lesson.pdf', updatedAt: new Date() };
+    await env.withSecurityRulesDisabled(async c => {
+      const db = c.firestore();
+      await db.doc(school).set(post);
+      await db.doc('post_contents/old').set(chunk);
+      await db.doc('post_pdfs/old').set({ postId: 'lesson', index: 0, data: 'a' });
+      await db.doc('next_generation_post_files/lesson').set(files);
+      await db.doc('next_generation_members/owner').set({role:'member',department:'교사'});
+      await db.doc('next_generation_members/manager').set({role:'member',isNextGenerationAdmin:true});
+    });
+    const db = env.authenticatedContext('owner').firestore();
+    await assertFails(db.doc('posts/new').set(post));
+    await assertFails(db.doc(school).update({title:'edited'}));
+    await assertFails(db.doc(school).delete());
+    await assertFails(db.doc('post_contents/new').set(chunk));
+    await assertFails(db.doc('post_contents/old').set({...chunk,postId:'post1'}));
+    await assertFails(db.doc('post_pdfs/new').set({postId:'lesson',index:0,data:'b'}));
+    await assertFails(db.doc('next_generation_post_files/lesson').set(files));
+    for (const path of ['post_contents/old','post_pdfs/old','next_generation_post_files/lesson']) {
+      await assertFails(db.doc(path).delete());
+    }
+    const manager = env.authenticatedContext('manager').firestore();
+    await assertSucceeds(manager.doc('posts/new').set({...post,authorId:'manager'}));
+    await assertSucceeds(manager.doc(school).update({title:'updated'}));
+    await assertSucceeds(manager.doc('post_contents/new').set(chunk));
+    await assertSucceeds(manager.doc('next_generation_post_files/lesson').set(files));
+    await assertFails(manager.doc('posts/post1').update({title:'unrelated'}));
+  });
+
+  it('blocks direct access to family photos and direct writes to official files', async () => {
+    const path = 'family-worship/owner/2027-01-03_test';
+    const official = 'pdfs/materials/test.pdf';
+    const store = env.authenticatedContext('owner').storage();
+    const meta = { contentType:'application/pdf', customMetadata: {ownerUid:'owner'} };
+    const photoMeta = {contentType:'image/png'};
+    const bytes = new Uint8Array([1]);
+    await env.withSecurityRulesDisabled(async c => {
+      await c.storage().ref(path).put(bytes,photoMeta);
+      await c.storage().ref(official).put(bytes,meta);
+    });
+    await assertFails(store.ref(path).getDownloadURL());
+    await assertFails(env.unauthenticatedContext().storage().ref(path).getDownloadURL());
+    await assertFails(store.ref(path).delete());
+    await assertFails(Promise.resolve(store.ref(path+'2').put(bytes,photoMeta)));
+    await assertFails(Promise.resolve(store.ref(official+'2').put(bytes,meta)));
+    await assertFails(Promise.resolve(store.ref(official).put(bytes,meta)));
+    await assertFails(store.ref(official).delete());
+    await assertSucceeds(store.ref(official).getDownloadURL());
+  });
+
   it('protects guide posts, text, PDFs and lists even on past Sundays', async () => {
     const profiles = {
       parent: { department: '학부모', groupIds: ['seum'] }, student: { department: '학생', groupId: 'seum' },

@@ -9,8 +9,7 @@ import {
   setDoc,
   where,
 } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { db, storage } from '../../lib/firebase';
+import { auth, db } from '../../lib/firebase';
 
 export const FAMILY_WORSHIP_COLLECTION = 'next_generation_family_worship_logs';
 export const MAX_FAMILY_WORSHIP_PHOTO_SIZE = 10 * 1024 * 1024;
@@ -25,20 +24,19 @@ export interface FamilyWorshipLog {
   childNames?: string[];
   note?: string;
   isPublic?: boolean;
-  photoUrl?: string;
   photoPath?: string;
   photoName?: string;
   photoContentType?: string;
   photoSize?: number;
 }
 
+export function familyStoryVisibility(log?: Pick<FamilyWorshipLog, 'isPublic'>, choice?: boolean) {
+  return choice ?? (log?.isPublic === true);
+}
+
 export function familyWorshipDocId(weekKey: string, parentUid: string) {
   return `${weekKey}_${parentUid}`;
 }
-
-const getSafeStorageName = (name: string) => {
-  return name.replace(/[\\/#?[\]@]/g, '_');
-};
 
 export function getFamilyWorshipFamilyLabel(parentName?: string, childNames: string[] = []) {
   const childName = childNames.map((name) => name.trim()).find(Boolean);
@@ -74,22 +72,31 @@ export function validateFamilyWorshipPhoto(file: File | null | undefined) {
   return null;
 }
 
-export async function uploadFamilyWorshipPhoto(parentUid: string, weekKey: string, file: File) {
+async function photoRequest(method: 'POST' | 'DELETE' | 'PUT', body: string | File, signal?: AbortSignal, week?: string) {
+  const user = auth.currentUser;
+  if (!user) throw Error('다시 로그인해 주세요.');
+  const response = await fetch('/api/school/family-photo' + (week ? '?week=' + encodeURIComponent(week) : ''), {
+    method, body, signal, cache: 'no-store',
+    headers: {
+      Authorization: 'Bearer ' + await user.getIdToken(),
+      'Content-Type': typeof body === 'string' ? 'application/json' :
+        body.type || (/\.png$/i.test(body.name) ? 'image/png' : 'image/jpeg'),
+    },
+  });
+  if (!response.ok) throw Error(response.status === 403 ? '사진을 볼 권한이 없습니다.' : '사진을 처리하지 못했습니다. 다시 시도해 주세요.');
+  return response;
+}
+
+export async function loadFamilyPhoto(logId: string, signal: AbortSignal) {
+  return (await photoRequest('POST', JSON.stringify({ logId }), signal)).blob();
+}
+
+export async function uploadFamilyWorshipPhoto(weekKey: string, file: File) {
   const validationError = validateFamilyWorshipPhoto(file);
   if (validationError) throw new Error(validationError);
-
-  const photoPath = `family-worship/${parentUid}/${weekKey}_${Date.now()}_${getSafeStorageName(file.name)}`;
-  const photoRef = ref(storage, photoPath);
-  await uploadBytes(photoRef, file, { contentType: file.type || undefined });
-  const photoUrl = await getDownloadURL(photoRef);
-
-  return {
-    photoUrl,
-    photoPath,
-    photoName: file.name,
-    photoContentType: file.type,
-    photoSize: file.size,
-  };
+  const { photoPath } = await (await photoRequest('PUT', file, undefined, weekKey)).json();
+  if (!photoPath) throw Error('사진이 저장되지 않았습니다.');
+  return { photoPath, photoName: file.name, photoContentType: file.type, photoSize: file.size };
 }
 
 export async function setFamilyWorshipLog(input: {
@@ -100,7 +107,6 @@ export async function setFamilyWorshipLog(input: {
   childNames?: string[];
   note?: string;
   isPublic?: boolean;
-  photoUrl?: string;
   photoPath?: string;
   photoName?: string;
   photoContentType?: string;
@@ -116,8 +122,7 @@ export async function setFamilyWorshipLog(input: {
       childUids: input.childUids,
       childNames: input.childNames || [],
       ...(input.note ? { note: input.note } : {}),
-      ...(input.isPublic === undefined ? {} : { isPublic: input.isPublic }),
-      ...(input.photoUrl ? { photoUrl: input.photoUrl } : {}),
+      ...(input.isPublic === undefined ? {} : { isPublic: input.isPublic, shareWithMembers: input.isPublic }),
       ...(input.photoPath ? { photoPath: input.photoPath } : {}),
       ...(input.photoName ? { photoName: input.photoName } : {}),
       ...(input.photoContentType ? { photoContentType: input.photoContentType } : {}),
@@ -168,13 +173,9 @@ export function subscribeFamilyWorshipStats(
 
 export async function deleteFamilyWorshipLog(log: FamilyWorshipLog) {
   if (log.photoPath) {
-    try {
-      await deleteObject(ref(storage, log.photoPath));
-    } catch (err) {
-      console.warn('Failed to delete family worship photo. Deleting log only.', err);
-    }
+    await photoRequest('DELETE', JSON.stringify({ logId: log.id }));
+    return;
   }
-
   await deleteDoc(doc(db, FAMILY_WORSHIP_COLLECTION, log.id));
 }
 

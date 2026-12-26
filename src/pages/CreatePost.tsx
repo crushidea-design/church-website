@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { collection, addDoc, serverTimestamp, query, orderBy, getDocs, setDoc, doc, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage, handleFirestoreError, OperationType } from '../lib/firebase';
@@ -123,6 +123,11 @@ export default function CreatePost() {
         </div>
       </div>
     );
+  }
+
+  // Old registration links must use the same managed storage as the school library.
+  if (isNextGeneration) {
+    return <Navigate replace to={'/next/create?resource=' + encodeURIComponent(searchParams.get('subCategory') || 'elementary_script')} />;
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

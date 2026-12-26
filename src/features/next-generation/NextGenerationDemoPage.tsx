@@ -342,7 +342,7 @@ export default function NextGenerationDemoPage() {
                   {[
                     ['자료 보기', '“가정예배지”에서 예배 순서와 말씀을 확인하세요.'],
                     ['나눔 기록', '“가정 이야기”에 글이나 사진을 남길 수 있어요.'],
-                    ['공개 선택', '“다른 가정에도 공개”를 끄면 교사와 관리자가 확인합니다.'],
+                    ['공개 선택', '새 글은 비공개입니다. “다른 가정에도 공개”를 선택하면 승인된 다음세대 회원에게도 보입니다.'],
                   ].map(([title, body]) => (
                     <div key={title} className="rounded-xl border border-amber-100 bg-white p-5">
                       <p className="text-xl font-black text-emerald-950">{title}</p>
