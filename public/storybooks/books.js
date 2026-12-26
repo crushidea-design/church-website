@@ -52,10 +52,19 @@ window.openLibrary = function (libraryData, loadImage) {
       button.textContent=(id==='motion'?'그림 ':'')+'움직임 '+(enabled?'켬':'끔');
     }
   });
+  const player = byId('youtube-player');
+  const external = byId('youtube-open');
+  function hasYouTube(book) {
+    return typeof book?.youtubeId === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(book.youtubeId);
+  }
   function hasVideo(book) {
-    return (book?.id === 1 || book?.id === 2) && book.video === true;
+    return hasYouTube(book) || (libraryData.localPreview && book?.id===1 && book.video === true);
   }
   function unloadVideo() {
+    player.replaceChildren();
+    external.removeAttribute('href');
+    player.hidden = external.hidden = true;
+    film.hidden = false;
     if (!film.hasAttribute('src')) return;
     film.pause();
     film.removeAttribute('src');
@@ -76,8 +85,22 @@ window.openLibrary = function (libraryData, loadImage) {
     motion.stop();
     byId('movie-error').hidden = true;
     byId('movie-title').textContent = selected.id + '화 · ' + selected.title;
-    const base = libraryData.localPreview ? '/api/local-storybooks/videos/' : '/api/storybook-video/';
-    const path = base + '0' + selected.id;
+    if (hasYouTube(selected)) {
+      const frame = document.createElement('iframe');
+      frame.title = selected.title;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.allow = 'encrypted-media; picture-in-picture; web-share; fullscreen';
+      frame.allowFullscreen = true;
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + selected.youtubeId + '?playsinline=1&rel=0&cc_lang_pref=ko';
+      player.replaceChildren(frame);
+      external.href = 'https://www.youtube.com/watch?v=' + selected.youtubeId;
+      film.hidden = true;
+      player.hidden = external.hidden = false;
+      movie.showModal();
+      return;
+    }
+    if (!libraryData.localPreview) return;
+    const path = '/api/local-storybooks/videos/01';
     const track = document.createElement('track');
     track.kind = 'captions';
     track.srclang = 'ko';
@@ -285,7 +308,19 @@ window.openLibrary = function (libraryData, loadImage) {
     byId('copy').hidden = true;
     watch.hidden = !hasVideo(book);
     prepare.showModal();
-    loadEpisode(book);
+    byId('progress').hidden = hasVideo(book);
+    if (!hasVideo(book)) return loadEpisode(book);
+    // Watching on YouTube should not download a book of 4K pictures.
+    byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
+    byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
+    start.disabled = read.disabled = false;
+    start.textContent = '그림만 상영하기';
+    read.hidden = lines?.[book.id]?.length !== book.pages.length;
+    const saved = lastRead(book.id), bookmark = lastRead(book.id, true);
+    resume.hidden = !(saved > 0 && saved < book.pages.length - 1);
+    continueReading.hidden = read.hidden || !(bookmark > 0 && bookmark < book.pages.length);
+    resume.textContent = (saved + 1) + '번째 그림부터 이어 보기';
+    continueReading.textContent = (bookmark + 1) + '장부터 이어 읽기';
   }
   function goHomeWithoutChangingLink() {
     closeVideo();
@@ -484,8 +519,13 @@ window.openLibrary = function (libraryData, loadImage) {
   jump.onchange = () => turn(Number(jump.value));
   read.onclick = () => show(0, true);
   continueReading.onclick = () => show(lastRead(selected.id, true), true);
-  function show(index, withScript = false) {
-    if (!ready) return loadEpisode(selected);
+  async function show(index, withScript = false) {
+    if (!ready) {
+      const book = selected;
+      byId('progress').hidden = false;
+      await loadEpisode(book);
+      if (!ready || selected !== book || movie.open || !prepare.open) return;
+    }
     setReader(withScript);
     screen.hidden = false;
     prepare.close();

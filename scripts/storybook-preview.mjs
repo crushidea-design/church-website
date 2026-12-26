@@ -15,7 +15,7 @@ export async function verifiedVideos(root, episodes) {
   const manifest = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
   assert.equal(manifest.version, 1);
   const files = new Map();
-  for (const id of [1, 2]) {
+  for (const id of [1]) {
     const rows = manifest.videos.filter(video => video.id === id);
     assert.equal(rows.length, 1);
     const video = rows[0];
