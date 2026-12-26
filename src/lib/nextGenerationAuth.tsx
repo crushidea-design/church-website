@@ -22,6 +22,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db, googleProvider, signInWithGoogle as firebaseSignInWithGoogle } from './firebase';
 import { buildMemberRoleFields } from './nextGenerationRoles';
+import { noteSignup } from '../features/next-generation/signupStatus';
 import { isSchoolClassId } from '../features/sunday-school/signupClass';
 
 const ADMIN_EMAIL = 'crushidea@gmail.com';
@@ -261,6 +262,7 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
   const signUpWithEmail = useCallback(async (data: EmailSignUpData) => {
     const credential = await createUserWithEmailAndPassword(auth, data.email, data.password);
     signingUp.current = true;
+    noteSignup(credential.user);
     try {
       await updateProfile(credential.user, { displayName: data.displayName });
       const memberRef = doc(db, 'next_generation_members', credential.user.uid);
@@ -281,6 +283,7 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
       }
       applyRequestedGroup(payload, roleFields, data.requestedGroupId);
       await setDoc(memberRef, payload);
+      noteSignup(credential.user);
     } catch (err) {
       // Roll back the Auth account if Firestore write fails
       await credential.user.delete().catch(() => {});
@@ -296,6 +299,7 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
     const memberRef = doc(db, 'next_generation_members', googleUser.uid);
     const snap = await getDoc(memberRef);
     if (!snap.exists()) {
+      noteSignup(googleUser);
       setNeedsSignUp(true);
       return { needsSignUp: true };
     }
@@ -322,6 +326,7 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
     }
     applyRequestedGroup(payload, roleFields, data.requestedGroupId);
     await setDoc(memberRef, payload);
+    noteSignup(user);
     setNeedsSignUp(false);
   }, [user]);
 

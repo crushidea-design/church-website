@@ -24,7 +24,7 @@ const endpoints = [
   ['POST', '/api/notifications/subscribe'], ['POST', '/api/notifications/send'],
   ['GET', '/api/notifications/health'], ['POST', '/api/word-fruit/check'],
   ['POST', '/api/word-fruit/generate-cards'], ['POST', '/api/word-fruit/notify-publish'], ['POST', '/api/mccheyne/publish'], ['POST', '/api/mccheyne/sync'],
-  ['GET', '/api/admin/automation-status'],
+  ['GET', '/api/admin/automation-status'], ['GET', '/api/school/signup-status'],
 ] as const;
 
 const call = async (method: string, path: string, body: unknown = {}, token?: string) => {

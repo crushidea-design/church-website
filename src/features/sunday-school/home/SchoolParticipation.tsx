@@ -26,7 +26,7 @@ export default function SchoolParticipation({ sundayKey, todayKey, viewer, links
     {
       id: 'qa', icon: <HelpCircle size={18} />, label: '질문하기',
       summary: '궁금한 내용을 물어보세요', tourTarget: 'qa',
-      content: <NextGenerationQA compact department="elementary" />,
+      content: <div id="school-qa" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24"><NextGenerationQA compact department="elementary" /></div>,
     },
   ];
   // A bookmarked highlight must not mount the family form or its members-only

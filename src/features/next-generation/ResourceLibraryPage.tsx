@@ -89,6 +89,10 @@ export default function ResourceLibraryPage({
   const { role, loading: authLoading } = useAuth();
   const { user: ngUser, member, isPastor } = useNextGenerationAuth();
   const location = useLocation();
+  useEffect(() => {
+    if (!youthRenewal || !['#young-reading', '#young-resources'].includes(location.hash)) return;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' });
+  }, [location.hash, location.key, youthRenewal]);
   const [searchParams, setSearchParams] = useSearchParams();
   // Restricted departments (e.g. 학생) only see the workbook tab; other tabs are hidden entirely.
   const isRestricted = departmentSlug === 'elementary' && hasDepartment(member, '학생');
@@ -143,7 +147,7 @@ export default function ResourceLibraryPage({
         <div>
           <p className="text-sm font-black text-emerald-900">부모용 안내에서 실제 기능을 확인하고 있습니다</p>
           <p className="mt-1 text-sm font-bold text-slate-600">
-            공과와 말씀열매·가정예배·질문 기능을 살펴본 뒤 부모 안내로 돌아갈 수 있습니다.
+            공과와 문답 여정, 가정예배, 질문 기능을 살펴본 뒤 부모 안내로 돌아갈 수 있습니다.
           </p>
         </div>
         <Link
@@ -281,7 +285,8 @@ export default function ResourceLibraryPage({
       </div>
     </section>
   );
-  if (youthRenewal && !visibleTabs.length) return <>{youthIntro}{midSection}<p id="young-resources" className="p-6 text-center">현재 열람할 수 있는 강의 자료가 없습니다.</p></>;
+  const highlights = youthRenewal ? <div id="young-reading" className="scroll-mt-44 lg:scroll-mt-24">{midSection}</div> : midSection;
+  if (youthRenewal && !visibleTabs.length) return <>{youthIntro}{highlights}<p id="young-resources" className="p-6 text-center">현재 열람할 수 있는 강의 자료가 없습니다.</p></>;
   if (visibleTabs.length === 0) {
     return (
       <div>
@@ -338,7 +343,7 @@ export default function ResourceLibraryPage({
 
       {demoReturnBanner}
 
-      {midSection}
+      {highlights}
 
       <section id={youthRenewal ? 'young-resources' : undefined} className="scroll-mt-44 bg-white py-10">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

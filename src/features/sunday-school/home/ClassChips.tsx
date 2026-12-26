@@ -27,7 +27,7 @@ export default function ClassChips({
   };
 
   return (
-    <section className="bg-white pt-4" data-next-tour="school-classes">
+    <section id="school-class-picker" tabIndex={-1} className="scroll-mt-44 bg-white pt-4 lg:scroll-mt-24" data-next-tour="school-classes">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {!ownClassOnly && (
           <div className="flex flex-wrap items-center justify-between gap-0.5 sm:justify-start sm:gap-2" role="group" aria-label="반 선택">

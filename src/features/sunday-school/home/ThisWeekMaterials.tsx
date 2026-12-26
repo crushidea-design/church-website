@@ -75,7 +75,7 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
   return (
     <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8" data-next-tour="school-week" aria-labelledby="school-week">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="school-week" className="flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
+        <h2 id="school-week" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24 flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
           <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
           {showRecent ? '최근 강의자료' : '이번 주 강의자료'}
           <time dateTime={showRecent ? recentSunday : sundayKey} className="text-sm font-medium text-slate-500">{materialDate}</time>

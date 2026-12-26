@@ -43,7 +43,7 @@ function getStepIcon(id: NextGenerationDemoStepId) {
       return Users;
     case 'curriculum':
       return BookOpen;
-    case 'word-fruit':
+    case 'journey':
       return Apple;
     case 'family-worship':
       return Home;
@@ -92,7 +92,7 @@ export default function NextGenerationDemoPage() {
           <div className="mt-8 grid gap-3 sm:grid-cols-3">
             {[
               ['주일 자료', '이번 주 공과와 가정예배 자료를 한곳에서 확인합니다.'],
-              ['자녀의 신앙 습관', '우리 아이 말씀열매를 보고 오늘의 실천을 함께 격려합니다.'],
+              ['자녀의 신앙 습관', '문답 여정에서 예배드린 날과 실천한 날을 확인합니다.'],
               ['교회와의 연결', '질문과 알림을 통해 목회자·교사와 신앙 대화를 이어 갑니다.'],
             ].map(([title, body]) => (
               <div key={title} className="rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
@@ -178,9 +178,9 @@ export default function NextGenerationDemoPage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   {[
                     ['QR 접속', '휴대폰 카메라로 QR을 찍습니다.'],
-                    ['가입 선택', 'Google 또는 이메일로 가입합니다.'],
-                    ['역할 확인', '역할에서 “학부모”를 선택합니다.'],
-                    ['승인 후 이용', '교회 승인 뒤 로그인하면 모든 기능이 열립니다.'],
+                    ['가입 선택', '“Google로 계속하기” 또는 이메일 “가입 신청”을 선택하세요.'],
+                    ['역할 확인', '이름과 소속 교회를 적고 “학부모”를 선택하세요.'],
+                    ['신청 마치기', '“가입 신청하기”를 누르고 “가입 신청이 완료되었습니다!”가 뜨는지 확인하세요.'],
                   ].map(([title, body], index) => (
                     <div key={title} className="rounded-xl border border-amber-100 bg-amber-50 p-4">
                       <p className="text-sm font-black text-amber-700">가입 {index + 1}</p>
@@ -198,7 +198,7 @@ export default function NextGenerationDemoPage() {
                   로그인·가입 화면 열기
                 </button>
                 <p className="mt-4 rounded-xl border border-sky-100 bg-sky-50 px-4 py-3 text-sm font-bold leading-6 text-slate-700">
-                  가입 신청 직후에는 승인 대기 화면이 보입니다. 교회에서 승인하면 같은 계정으로 로그인해 이용할 수 있습니다.
+                  “추가 정보 입력”이 보이면 신청을 마쳐 주세요. 승인은 일주일 이내에 진행됩니다. 같은 계정으로 로그인해 확인하세요.
                 </p>
               </div>
             </div>
@@ -217,7 +217,7 @@ export default function NextGenerationDemoPage() {
                     <li>1. 부모님이 먼저 학부모로 가입합니다.</li>
                     <li>2. 아이가 “학생” 역할로 가입합니다.</li>
                     <li>3. 아이 가입 때 부모님의 가입 이메일을 입력합니다.</li>
-                    <li>4. 승인되면 부모님 내 페이지에 자동으로 연결됩니다.</li>
+                    <li>4. 승인 후 “우리 아이”에서 연결을 확인하세요.</li>
                   </ol>
                 </article>
                 <article className="rounded-2xl border border-amber-100 bg-amber-50 p-5">
@@ -227,10 +227,10 @@ export default function NextGenerationDemoPage() {
                   <p className="mt-4 text-sm font-black text-amber-700">아이가 아직 휴대폰을 쓰지 않는 경우</p>
                   <h3 className="mt-1 text-2xl font-black text-emerald-950">부모 계정에서 등록해요</h3>
                   <ol className="mt-4 space-y-3 text-sm font-bold leading-6 text-slate-700">
-                    <li>1. 내 페이지의 “우리 아이”를 엽니다.</li>
-                    <li>2. 자녀 이름과 학년·반을 등록합니다.</li>
-                    <li>3. 부모님이 아이의 말씀열매를 대신 확인합니다.</li>
-                    <li>4. 가정예배 기록도 아이와 함께 연결됩니다.</li>
+                    <li>1. 상단의 역할 이름이나 종 모양을 누릅니다.</li>
+                    <li>2. “우리 아이”에서 “추가/수정”을 누릅니다.</li>
+                    <li>3. 자녀 이름과 학년을 등록합니다.</li>
+                    <li>4. 반이 보이지 않으면 교역자에게 문의하세요.</li>
                   </ol>
                 </article>
               </div>
@@ -254,16 +254,16 @@ export default function NextGenerationDemoPage() {
             <div className="grid gap-6 lg:grid-cols-[1fr_0.85fr] lg:items-center">
               <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-6">
                 <p className="text-sm font-black text-emerald-700">부모님이 미리 보면 좋은 곳</p>
-                <h3 className="mt-2 text-3xl font-black text-emerald-950">이번 주 공과 탭</h3>
+                <h3 className="mt-2 text-3xl font-black text-emerald-950">이번 주 강의자료</h3>
                 <p className="mt-4 text-lg font-bold leading-8 text-slate-700">
-                  아이가 배운 본문과 공과 자료를 확인하면, 집에서도 “오늘 어떤 말씀을 들었어?”라고 자연스럽게 대화를 시작할 수 있습니다.
+                  “주일학교”에서 날짜와 자녀의 반을 확인하세요. 자람반·세움반·디딤반은 배정된 반의 공과를, 씨앗반은 “유치부 구연동화”를 열어 주세요.
                 </p>
                 <Link
                   to={DEMO_REAL_PAGE_LINKS.curriculum}
                   className="mt-6 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-black text-white shadow-sm transition hover:bg-emerald-800"
                 >
                   <BookOpen size={22} />
-                  실제 공과 탭 열기
+                  이번 주 자료 보기
                 </Link>
               </div>
               <div className="rounded-2xl border border-sky-100 bg-white p-5 shadow-sm">
@@ -271,23 +271,23 @@ export default function NextGenerationDemoPage() {
                 <ul className="mt-4 space-y-3 text-base font-bold leading-7 text-slate-700">
                   <li>주일 전, 이번 주 성경 본문을 먼저 읽습니다.</li>
                   <li>주일 후, 공과의 질문 한 가지를 골라 대화합니다.</li>
-                  <li>첨부된 활동지나 자료가 있으면 함께 확인합니다.</li>
-                  <li>가정예배 자료로 한 주의 말씀을 다시 이어 갑니다.</li>
+                  <li>지난 공과는 “전체 자료실”에서 “반별공과”를 선택하세요.</li>
+                  <li>“예배를 잇는 가정”과 “가정예배지”도 함께 읽어 보세요.</li>
                 </ul>
               </div>
             </div>
           )}
 
-          {activeStep === 'word-fruit' && (
+          {activeStep === 'journey' && (
             <div className="grid gap-7 lg:grid-cols-[340px_1fr] lg:items-center">
-              <WordFruitTree stage={fruitStage} fruitName="우리 아이 말씀열매" className="max-w-[320px]" />
+              <WordFruitTree stage={fruitStage} fruitName="우리 아이 문답 여정" className="max-w-[320px]" />
               <div>
                 <div className="rounded-2xl border border-amber-100 bg-amber-50 p-6">
-                  <p className="text-sm font-black text-amber-700">내 페이지 → 우리 아이 열매</p>
+                  <p className="text-sm font-black text-amber-700">주일학교 → 예배드린 날 기록하기</p>
                   <h3 className="mt-2 text-3xl font-black text-emerald-950">작은 실천을 함께 확인해요</h3>
                   <p className="mt-4 text-xl font-black leading-8 text-emerald-800">{wordFruitMessages[fruitStage]}</p>
                   <p className="mt-3 text-sm font-bold leading-6 text-slate-600">
-                    부모님은 연결된 자녀별 진행을 보고, 아이와 이야기한 뒤 하루 한 번 “오늘 +1”로 격려할 수 있습니다.
+                    가정예배를 드린 날짜를 누르고 “실천”에서 이번 주 약속을 확인하세요. 아래는 연습용 예시로, 실제 기록에는 저장되지 않아요.
                   </p>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-3">
@@ -297,7 +297,7 @@ export default function NextGenerationDemoPage() {
                     className="inline-flex items-center gap-2 rounded-xl bg-amber-500 px-5 py-4 text-lg font-black text-white shadow-sm transition hover:bg-amber-600"
                   >
                     <Apple size={22} />
-                    오늘의 실천 +1
+                    다음 예시 보기
                   </button>
                   <button
                     type="button"
@@ -307,11 +307,11 @@ export default function NextGenerationDemoPage() {
                     다시 보기
                   </button>
                   <Link
-                    to={DEMO_REAL_PAGE_LINKS.wordFruit}
+                    to={DEMO_REAL_PAGE_LINKS.journey}
                     className="inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-black text-white shadow-sm transition hover:bg-emerald-800"
                   >
                     <Apple size={22} />
-                    실제 말씀열매 열기
+                    문답 여정 열기
                   </Link>
                 </div>
               </div>
@@ -340,9 +340,9 @@ export default function NextGenerationDemoPage() {
                 </div>
                 <div className="mt-6 grid gap-4 md:grid-cols-3">
                   {[
-                    ['자료 보기', '이번 주 가정예배 순서와 말씀을 확인합니다.'],
-                    ['나눔 기록', '감사와 기도제목을 600자 안에서 남깁니다.'],
-                    ['공개 선택', '다른 가정에 공개하거나 교사·관리자만 보게 정합니다.'],
+                    ['자료 보기', '“가정예배지”에서 예배 순서와 말씀을 확인하세요.'],
+                    ['나눔 기록', '“가정 이야기”에 글이나 사진을 남길 수 있어요.'],
+                    ['공개 선택', '“다른 가정에도 공개”를 끄면 교사와 관리자가 확인합니다.'],
                   ].map(([title, body]) => (
                     <div key={title} className="rounded-xl border border-amber-100 bg-white p-5">
                       <p className="text-xl font-black text-emerald-950">{title}</p>
@@ -353,7 +353,7 @@ export default function NextGenerationDemoPage() {
                 {familyLogged && (
                   <div className="mt-5 flex items-center gap-3 rounded-xl border border-emerald-100 bg-white px-5 py-4 text-lg font-black text-emerald-800">
                     <CheckCircle2 size={24} />
-                    이번 주 가정예배 기록이 우리 아이와 함께 연결됐어요.
+                    예시입니다. 실제로 기록하려면 “예배드린 날 기록하기”에서 날짜를 누르세요.
                   </div>
                 )}
               </div>
@@ -362,7 +362,7 @@ export default function NextGenerationDemoPage() {
                 className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-black text-white shadow-sm transition hover:bg-emerald-800 sm:w-auto"
               >
                 <Home size={22} />
-                실제 가정예배 탭 열기
+                가정예배 자료 보기
               </Link>
             </div>
           )}
@@ -388,7 +388,7 @@ export default function NextGenerationDemoPage() {
                   className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-5 py-4 text-lg font-black text-white shadow-sm transition hover:bg-emerald-800"
                 >
                   <HelpCircle size={22} />
-                  실제 질문있습니다 열기
+                  질문하기
                 </Link>
               </div>
               <div className="space-y-4">
@@ -411,7 +411,7 @@ export default function NextGenerationDemoPage() {
                     <h4 className="text-xl font-black text-emerald-950">알림으로 놓치지 않아요</h4>
                   </div>
                   <p className="mt-3 text-sm font-bold leading-6 text-slate-600">
-                    상단 종 모양에서 새 자료와 가입 승인, 질문 답변 안내를 확인할 수 있습니다. 휴대폰 알림은 브라우저에서 허용한 경우에만 도착합니다.
+                    휴대폰에서는 상단 종 모양을 눌러 내 정보를 확인하세요. 휴대폰 알림을 받으려면 브라우저에서 알림을 허용해야 합니다.
                   </p>
                 </div>
               </div>

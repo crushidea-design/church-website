@@ -140,7 +140,7 @@ export default function NextGenerationMyPage() {
         <div>
           <p className="text-sm font-black text-emerald-900">부모용 안내에서 실제 내 페이지를 확인하고 있습니다</p>
           <p className="mt-1 text-sm font-bold text-slate-600">
-            자녀 등록과 우리 아이 말씀열매·가정예배 기록 위치를 살펴본 뒤 부모 안내로 돌아가세요.
+            자녀 등록을 마치고 부모 안내로 돌아가세요. 예배드린 날은 주일학교에서 기록할 수 있어요.
           </p>
         </div>
         <Link
