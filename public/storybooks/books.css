@@ -196,3 +196,9 @@ body.showing{background:#000;overflow:hidden;overscroll-behavior:none}
   #movie h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #movie video{max-height:calc(92dvh - 44px)}
 }
+
+#youtube-player iframe{display:block;border:0;width:100%;aspect-ratio:16/9;max-height:calc(92dvh - 118px);background:black}
+#youtube-open{display:flex;min-height:48px;align-items:center;justify-content:center;font-weight:650;color:#ffe6a8;text-decoration:none}
+@media (orientation:landscape) and (max-height:540px){
+  #youtube-player iframe{max-height:calc(95dvh - 94px)}
+}
