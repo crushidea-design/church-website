@@ -46,6 +46,15 @@ const fixture = createFixtureRest();
 fixture.tables.set('raah_members', [{ id: 'fixture-member', name: '테스트 성도', search_name: '테스트 성도', status: 'active', created_at: new Date().toISOString() }]);
 const restServer = fixture.app.listen(54399, '127.0.0.1');
 const app = express();
+if (process.env.STORYBOOK_PRIVATE_ROOT) {
+  const { prefix, previewSource, storyRouter } = await import('../../scripts/storybook-preview.mjs');
+  const source = await previewSource(process.env.STORYBOOK_PRIVATE_ROOT);
+  app.use(prefix, storyRouter(source, async (token: string) => {
+    const { uid } = await getAuth().verifyIdToken(token, true);
+    return (await db.doc('next_generation_members/' + uid).get()).data();
+  }));
+  process.env.VITE_LOCAL_STORIES = 'true';
+}
 app.use(express.json());
 registerLocalRoutes(app);
 // Never forward unsupported APIs to production services during tests.

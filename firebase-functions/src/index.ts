@@ -1,7 +1,11 @@
+import { getStorage } from 'firebase-admin/storage';
+import { getAppDb, initializeFirebaseAdmin } from '../../netlify/functions/_shared/firebase-admin.mjs';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import { applySyncConfiguration } from './mccheyne-sync.js';
-import { handleSiteRequest } from './site-api.js';
+import { handleSiteRequest, normalizeSitePath } from './site-api.js';
+import { getAuth } from 'firebase-admin/auth';
+import { serveStoryVideo, videoPrefix } from './storybook-video.js';
 import { DEFAULT_GEMINI_MODEL } from '../../netlify/functions/_shared/gemini-model.mjs';
 
 const siteGeminiModel = defineString('GEMINI_MODEL', { default: DEFAULT_GEMINI_MODEL });
@@ -63,6 +67,14 @@ export const siteApi = onRequest(
     cors: false,
   },
   async (req, res) => {
+    const path = normalizeSitePath(req.path);
+    if (path?.startsWith(videoPrefix + '/')) {
+      if (!initializeFirebaseAdmin()) { res.status(503).end(); return; }
+      await serveStoryVideo(path, req, res, {
+        auth: getAuth(), db: getAppDb(), bucket: getStorage().bucket('gen-lang-client-0036445484.firebasestorage.app'),
+      });
+      return;
+    }
     process.env.GEMINI_MODEL = siteGeminiModel.value();
     applySyncConfiguration();
     await handleSiteRequest(req, res);
