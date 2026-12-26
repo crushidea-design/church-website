@@ -33,6 +33,14 @@ describe('Sunday school stories',()=>{
     expect(artworkFor(catalog,'../'+art,Infinity)).toBeNull();
     expect(libraryFor(catalog,Infinity).books[1].youtubeId).toBeUndefined();
   });
+  it('releases the second video with its story at midnight in Seoul',()=>{
+    const releaseAt=Date.parse('2027-01-03T00:00:00+09:00');
+    const second={...catalog.chapters[1],releaseAt,book:{id:2,youtubeId:'example0002'}};
+    const edition={...catalog,chapters:[catalog.chapters[0],second]};
+    expect(libraryFor(edition,releaseAt-1).books.map(b=>b.id)).toEqual([1]);
+    expect(libraryFor(edition,releaseAt).books[1].youtubeId).toBe('example0002');
+    expect(libraryFor(edition,Infinity).books[1].youtubeId).toBe('example0002');
+  });
   it('rechecks membership even for previously requested files',async()=>{
     const auth={verifyIdToken:async()=>({uid:'reader'})};
     const db={doc:()=>({get:async()=>({data:()=>({role:'pending'})})})};
