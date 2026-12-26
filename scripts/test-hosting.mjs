@@ -18,7 +18,7 @@ if (process.argv.includes('--check')) {
       const html = await response.text();
       assert.ok(html.includes('<div id="root"></div>'));
       assert.equal(html.includes('data-app-surface="raah"'), surface === 'raah');
-      if (surface === 'church' && pathname.startsWith('/next')) assert.ok(html.includes('<title>한우리 다음세대</title>'));
+      if (surface === 'church' && pathname.startsWith('/next')) assert.ok(html.includes('<title>한우리 주일학교</title>'));
     }
     const sw = await get(surface, '/firebase-messaging-sw.js');
     assert.equal(sw.headers.get('cache-control'), 'no-cache');
