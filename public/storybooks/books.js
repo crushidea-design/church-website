@@ -715,7 +715,30 @@ window.createStoryDepth = function (changed) {
     stop();
     if (!on || !settings?.shot?.[6] || !settings.depth || !image) return;
     const token = serial;
-    const [za,xa,ya,zb,xb,yb,seconds] = settings.shot;
+    const [za,xa,ya,targetZoom,xb,yb,shotSeconds] = settings.shot;
+    let zb=targetZoom, seconds=shotSeconds;
+    let wait=settings.cue?.wait || 0;
+    let returnSeconds=settings.cue && settings.project && zb>100
+      ? Math.max(3.5,Math.min(6,(zb-100)/13)) : 0;
+    let pause=.85;
+    // The script cue gives both the delay in ms and its fraction of this page.
+    // Fit the move inside that estimated reading time. Never delay a manual turn.
+    const fraction=settings.cue?.window?.[0];
+    if (settings.fit && zb===100 && wait>0 && fraction>0 && fraction<1) {
+      seconds=Math.min(seconds,Math.max(3,(.8/fraction-1)*wait/1000));
+    }
+    if (returnSeconds && wait>0 && fraction>0 && fraction<1) {
+      const span=wait/1000/fraction;
+      const budget=span-Math.max(1.6,Math.min(3.5,.2*span));
+      if (budget<wait/1000+seconds+pause+returnSeconds) {
+        pause=.62;
+        if (za===100) zb=Math.min(zb,160);
+        const available=Math.max(0,budget-wait/1000-pause);
+        seconds=Math.min(seconds,Math.max(2.3,seconds*.55,available*.55));
+        returnSeconds=Math.min(returnSeconds,Math.max(2.65,available-seconds));
+        wait=Math.max(0,Math.min(wait,Math.floor((budget-seconds-pause-returnSeconds)*1000)));
+      }
+    }
     const wide = !!settings.project && settings.wide === true;
     const fit = !!settings.project && settings.fit === true;
     function endpoint(zoom,x,y) {
@@ -727,9 +750,6 @@ window.createStoryDepth = function (changed) {
     }
     const start=endpoint(za,xa,ya), finish=endpoint(zb,xb,yb);
     const whole=endpoint(100,50,50);
-    const returnSeconds=settings.cue && settings.project && zb>100
-      ? Math.max(3.5,Math.min(6,(zb-100)/13)) : 0;
-    const pause=.85;
     const duration=seconds+(returnSeconds ? pause+returnSeconds : 0);
     // Do not flash the answer (e.g. the globe) while the depth texture decodes.
     if (settings.cue && settings.project && !wide) {
@@ -791,7 +811,6 @@ window.createStoryDepth = function (changed) {
       image.after(canvas);
       if (pending) pending.style.removeProperty('transform');
       pending=null;
-      const wait = settings.cue?.wait || 0;
       if (wait) timer=setTimeout(()=>{ if (token===serial) frame=requestAnimationFrame(tick); },wait);
       else frame=requestAnimationFrame(tick);
     } catch { fail(); }
