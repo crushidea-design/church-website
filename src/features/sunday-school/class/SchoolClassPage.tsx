@@ -35,7 +35,6 @@ import { subscribeJourneyForClass } from '../journey/journeyApi';
 import type { SchoolJourneyDoc } from '../journey/journeyApi';
 import { isReadingClass, formatReadThrough, percentRead, readingYearFor } from '../reading/reading';
 import { subscribeReadingForClass } from '../reading/readingApi';
-import { CLASS_COLORS } from '../classColors';
 import type { ReadingYearDoc } from '../reading/readingApi';
 
 const SCHOOL_PATH = `${NEXT_GENERATION_PATH}/school`;
@@ -72,7 +71,7 @@ function Toggle({
       aria-label={student + " " + label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-lg border px-3 text-sm font-bold transition disabled:opacity-50 ${
+      className={`flex min-h-[44px] min-w-[44px] w-full items-center justify-center gap-1 rounded-lg border px-1 text-sm sm:gap-1.5 sm:px-3 lg:w-auto font-bold transition disabled:opacity-50 ${
         checked
           ? 'border-emerald-700 bg-emerald-700 text-white'
           : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
@@ -279,7 +278,7 @@ function ClassBoard({
                       </p>
                     )}
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-2 lg:mt-0 lg:contents">
+                  <div className="mt-2 grid grid-cols-3 gap-1.5 sm:gap-2 lg:mt-0 lg:contents">
                     <div className="lg:flex lg:justify-center">
                       <Toggle student={row.name} label="1교시" checked={row.present} disabled={saving} onChange={(next) => patch(row.uid, { present: next })} />
                     </div>
@@ -444,8 +443,8 @@ export default function SchoolClassPage() {
   if (!user || !allowed) return <Navigate to={SCHOOL_PATH} replace />;
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-      <h1 className="text-2xl font-black text-emerald-950">반 관리</h1>
+    <main className="school-frame py-6">
+      <h1 className="school-title">반 관리</h1>
       <p className="mt-1 text-sm font-bold text-slate-600">
         {sundayKey} 주일{info.line ? ` · ${info.line}` : ''}
       </p>
@@ -456,7 +455,7 @@ export default function SchoolClassPage() {
         </p>
       ) : (
         <>
-          <div className="mt-4 flex flex-wrap gap-2 border-b border-emerald-100" role="group" aria-label="반 선택">
+          <div className="mt-4 flex flex-wrap gap-2 border-b border-slate-200" role="group" aria-label="반 선택">
             {classIds.map((id) => (
               <button
                 key={id}
@@ -469,9 +468,7 @@ export default function SchoolClassPage() {
                     setPicked(id);
                   }
                 }}
-                className={`min-h-[44px] rounded-xl px-3 text-sm font-black transition ${
-                  id === classId ? CLASS_COLORS[id].active : CLASS_COLORS[id].idle
-                }`}
+                className="school-tab flex-1 sm:flex-none"
               >
                 {SCHOOL_CLASS_NAMES[id]}
               </button>

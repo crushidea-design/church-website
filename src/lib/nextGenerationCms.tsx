@@ -480,7 +480,7 @@ const NextGenerationCmsContext = createContext<NextGenerationCmsContextType>({
 export const isServerConfirmedCatalogSnapshot = (snapshot: { metadata: { fromCache: boolean } }) =>
   !snapshot.metadata.fromCache;
 
-export function NextGenerationCmsProvider({ children }: { children: React.ReactNode }) {
+export function NextGenerationCmsProvider({ children, listen = true }: { children: React.ReactNode; listen?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [tabsLoading, setTabsLoading] = useState(true);
   const [topicsLoading, setTopicsLoading] = useState(true);
@@ -490,6 +490,7 @@ export function NextGenerationCmsProvider({ children }: { children: React.ReactN
   const [topics, setTopics] = useState<NextGenerationTopic[]>(DEFAULT_NEXT_GENERATION_TOPICS);
 
   useEffect(() => {
+    if (!listen) return;
     const unsubs = [
       onSnapshot(
         query(collection(db, 'next_generation_departments'), orderBy('order', 'asc')),
@@ -532,7 +533,7 @@ export function NextGenerationCmsProvider({ children }: { children: React.ReactN
     return () => {
       unsubs.forEach((unsub) => unsub());
     };
-  }, []);
+  }, [listen]);
 
   const value = useMemo(
     () => ({ loading, tabsLoading, topicsLoading, departments, tabs, introSections, topics, isProvided: true }),

@@ -277,25 +277,25 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2 sm:p-4"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto">
+      <div role="dialog" aria-modal="true" aria-labelledby="next-login-title" className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain sm:max-h-[90dvh]">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-full hover:bg-gray-100 transition-colors z-10"
+          className="absolute top-2 right-2 grid size-11 place-items-center rounded-full hover:bg-gray-100 transition-colors z-10"
           aria-label="닫기"
         >
           <X size={20} />
         </button>
 
-        <div className="p-8">
+        <div className="px-4 py-6 sm:p-8">
           {/* Header */}
           <div className="text-center mb-6">
             <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-3">
               <span className="text-2xl">✝</span>
             </div>
-            <h2 className="text-xl font-bold text-gray-900">
+            <h2 id="next-login-title" className="text-xl font-bold text-gray-900">
               {view === 'login' && '다음세대 로그인'}
               {view === 'signup' && '다음세대 가입 신청'}
               {view === 'complete_google' && '추가 정보 입력'}
@@ -353,7 +353,8 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
                     <button
                       type="button"
                       onClick={() => setShowPassword(v => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                      className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-slate-600 hover:text-slate-800"
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>
@@ -396,13 +397,13 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
               <div className="flex justify-between mt-4 text-sm">
                 <button
                   onClick={() => { setError(''); setView('forgot_password'); }}
-                  className="text-amber-600 hover:underline"
+                  className="inline-flex min-h-11 items-center font-semibold text-emerald-700 hover:underline"
                 >
                   비밀번호 찾기
                 </button>
                 <button
                   onClick={() => { setError(''); setView('signup'); }}
-                  className="text-amber-600 hover:underline"
+                  className="inline-flex min-h-11 items-center font-semibold text-emerald-700 hover:underline"
                 >
                   가입 신청
                 </button>
@@ -452,7 +453,8 @@ export default function NextGenerationLoginModal({ onClose, initialView = 'login
                     <button
                       type="button"
                       onClick={() => setShowPassword(v => !v)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      aria-label={showPassword ? '비밀번호 숨기기' : '비밀번호 보기'}
+                      className="absolute right-0 top-1/2 grid size-11 -translate-y-1/2 place-items-center text-slate-600 hover:text-slate-800"
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </button>

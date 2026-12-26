@@ -8,7 +8,7 @@ export default function CurriculumProgress({ progress }: { progress: HeidelbergP
   const label = `제${formatQuestions(progress.questions)}`;
   const total = `전체 ${progress.total}문`;
   return (
-    <section className="mx-auto max-w-7xl px-3 pt-6 sm:px-6 lg:px-8">
+    <section className="school-frame pt-6">
       <div className="rounded-2xl border border-emerald-100 bg-emerald-50/40 p-4 sm:px-6 sm:py-5">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h2 className="text-sm font-bold text-emerald-950">2년 과정 · 하이델베르크 요리문답</h2>

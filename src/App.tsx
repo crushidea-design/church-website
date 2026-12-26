@@ -1,3 +1,4 @@
+import NextPagePlaceholder from './features/next-generation/NextPagePlaceholder';
 import React from 'react';
 import { Toaster } from 'sonner';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -31,14 +32,21 @@ const Journal = React.lazy(() => import('./pages/Journal'));
 const Contact = React.lazy(() => import('./pages/Contact'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
 const PrayerRoom = React.lazy(() => import('./pages/PrayerRoom'));
-const NextGeneration = React.lazy(() => import('./pages/NextGeneration'));
-const NextGenerationSchool = React.lazy(() => import('./pages/NextGenerationSchool'));
+const NextGenerationRoutes = React.lazy(() => import('./pages/NextGenerationRoutes'));
 const WordFruitPrintView = React.lazy(() => import('./features/word-fruit/WordFruitPrintView'));
 const WordFruitTreePreview = React.lazy(() => import('./features/word-fruit/WordFruitTreePreview'));
 const Login = React.lazy(() => import('./pages/Login'));
 const Profile = React.lazy(() => import('./pages/Profile'));
 
+function ChurchCms({ children }: React.PropsWithChildren) {
+  const { pathname } = useLocation();
+  if (!isRaahSubdomain() && /^\/next(?:-generation)?(?:\/|$)/.test(pathname)) return children;
+  return <SiteCmsProvider>{children}</SiteCmsProvider>;
+}
+
 function RouteLoading() {
+  const { pathname } = useLocation();
+  if (/^\/next(?:-generation)?(?:\/|$)/.test(pathname) && !isRaahSubdomain()) return <NextPagePlaceholder />;
   return (
     <div className="flex min-h-screen items-center justify-center bg-wood-50 px-4 text-sm font-medium text-wood-600">
       불러오는 중입니다.
@@ -93,8 +101,8 @@ export default function App() {
     <ErrorBoundary>
       <Toaster position="top-right" expand={true} richColors />
       <AuthProvider>
-        <SiteCmsProvider>
-          <BrowserRouter>
+        <BrowserRouter>
+          <ChurchCms>
             <React.Suspense fallback={<RouteLoading />}>
               {isRaahSubdomain() ? (
                 <Routes>
@@ -102,8 +110,7 @@ export default function App() {
                 </Routes>
               ) : (
                 <Routes>
-                  <Route path="/next/school/*" element={<NextGenerationSchool />} />
-                  <Route path="/next/*" element={<NextGeneration />} />
+                  <Route path="/next/*" element={<NextGenerationRoutes />} />
                   <Route path="/next-generation/*" element={<RedirectNextGeneration />} />
                   <Route path="/print/word-fruit/:weekId" element={<WordFruitPrintView />} />
                   <Route path="/preview/word-fruit-tree" element={<WordFruitTreePreview />} />
@@ -143,8 +150,8 @@ export default function App() {
                 </Routes>
               )}
             </React.Suspense>
-          </BrowserRouter>
-        </SiteCmsProvider>
+          </ChurchCms>
+        </BrowserRouter>
       </AuthProvider>
     </ErrorBoundary>
   );

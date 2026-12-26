@@ -13,11 +13,11 @@ import {
   markNextGenerationTutorialSeen,
   shouldAutoOpenNextGenerationTutorial,
 } from '../../lib/nextGenerationTutorial';
-import NextGenerationLoginModal from '../../pages/NextGenerationLoginModal';
-import NextGenerationAdmin from '../../pages/NextGenerationAdmin';
-import NextGenerationTutorialModal from '../next-generation/NextGenerationTutorialModal';
+const NextGenerationLoginModal = React.lazy(() => import('../../pages/NextGenerationLoginModal'));
+const NextGenerationAdmin = React.lazy(() => import('../../pages/NextGenerationAdmin'));
+const NextGenerationTutorialModal = React.lazy(() => import('../next-generation/NextGenerationTutorialModal'));
 import { hasDepartment } from '../../lib/nextGenerationRoles';
-import { SCHOOL_NAME } from './identity';
+import { SchoolBrand } from '../next-generation/NextPagePlaceholder';
 import { canUseClassScreen } from './classScreen';
 import { getRejectedNoticeVersion } from '../next-generation/sharedConstants';
 
@@ -109,7 +109,7 @@ export default function SchoolHeader() {
       return;
     }
 
-    if (needsSignUp || isRejected || showLoginModal) {
+    if (authLoading || needsSignUp || isRejected || showLoginModal) {
       setShowTutorial(false);
       return;
     }
@@ -121,7 +121,7 @@ export default function SchoolHeader() {
     } catch (error) {
       console.warn('Unable to read next-generation tutorial state:', error);
     }
-  }, [isRejected, location.pathname, needsSignUp, showLoginModal]);
+  }, [authLoading, isRejected, location.pathname, needsSignUp, showLoginModal]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -157,16 +157,10 @@ export default function SchoolHeader() {
   return (
     <>
       <header className="school-theme sticky top-0 z-40 border-b border-emerald-100 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-col gap-1 px-3 pt-2 sm:gap-3 sm:px-6 sm:py-3 lg:flex-row lg:items-center lg:justify-between lg:px-8 lg:py-4">
+        <div className="school-frame flex flex-col gap-1 pt-2 sm:gap-3 sm:py-3 lg:flex-row lg:items-center lg:justify-between lg:py-3">
           <div className="flex min-w-0 items-center justify-between gap-2">
             <Link to={SCHOOL_PATH} className="flex min-w-0 items-center gap-2 sm:gap-2.5" data-next-tour="app-home">
-              <img src="/sunday-school-logo.svg" alt="" className="size-9 shrink-0 min-[375px]:size-10 sm:size-12" />
-              <span className="w-[9.5rem] min-w-0 whitespace-nowrap [container-type:inline-size] [text-align-last:justify] sm:w-[11.25rem]">
-                <span className="block text-[length:14cqi] leading-tight font-black tracking-[0.075em] text-emerald-950">{SCHOOL_NAME.ko}</span>
-                <span lang="en" className="mt-1 block text-[length:6.5cqi] leading-none font-bold tracking-[0.06em] text-[#c84032]">
-                  GROWING IN THE COVENANT
-                </span>
-              </span>
+              <SchoolBrand />
             </Link>
 
             {/* Auth controls (mobile: inline with logo) */}
@@ -237,7 +231,7 @@ export default function SchoolHeader() {
                 type="button"
                 onClick={openTutorial}
                 aria-label="이용 안내"
-                className="order-last inline-flex max-sm:hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-amber-100 text-sm font-bold text-amber-900 transition hover:bg-amber-200 sm:px-3"
+                className="order-last inline-flex max-sm:hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-slate-600 transition hover:bg-emerald-50 sm:px-3"
               >
                 <HelpCircle size={18} aria-hidden="true" />
                 <span className="hidden sm:inline">이용 안내</span>
@@ -251,7 +245,7 @@ export default function SchoolHeader() {
                     key={item.path}
                     to={item.path}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`inline-flex min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap border-b-2 text-sm font-bold transition sm:flex-initial sm:px-2 ${
+                    className={`inline-flex min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap border-b-2 text-[13px] font-bold transition sm:flex-initial sm:px-2 sm:text-sm ${
                       isActive
                         ? 'border-emerald-700 text-emerald-800'
                         : 'border-transparent text-slate-600 hover:text-emerald-800'
@@ -280,7 +274,7 @@ export default function SchoolHeader() {
                 <>
                   <button
                     data-school-leave aria-label="다음세대 관리" onClick={() => setShowAdminModal(true)}
-                    className="flex min-h-11 items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"
+                    className="flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"
                   >
                     <Settings size={14} /> 관리
                   </button>
@@ -308,7 +302,7 @@ export default function SchoolHeader() {
                     )}
                   </button>
                   {member && (
-                    <span className="text-xs font-bold text-gray-600 max-w-[80px] truncate">
+                    <span className="text-xs font-bold text-gray-600 max-w-[72px] truncate">
                       {member.displayName}
                       {isPending && <span className="ml-1 text-amber-500">(대기)</span>}
                     </span>
@@ -375,14 +369,16 @@ export default function SchoolHeader() {
         </div>
       )}
 
-      {showTutorial && <NextGenerationTutorialModal onClose={closeTutorial} schoolMode />}
-      {showLoginModal && (
-        <NextGenerationLoginModal
-          onClose={() => setShowLoginModal(false)}
-          initialView={isRejected ? 'rejected' : isPending ? 'pending' : needsSignUp ? 'complete_google' : 'login'}
-        />
-      )}
-      {showAdminModal && <NextGenerationAdmin onClose={() => setShowAdminModal(false)} />}
+      <React.Suspense fallback={<div role="status" aria-label="창 준비 중" className="fixed inset-x-0 top-0 z-50 h-1 bg-emerald-600 motion-safe:animate-pulse" />}>
+        {showTutorial && <NextGenerationTutorialModal onClose={closeTutorial} schoolMode />}
+        {showLoginModal && (
+          <NextGenerationLoginModal
+            onClose={() => setShowLoginModal(false)}
+            initialView={isRejected ? 'rejected' : isPending ? 'pending' : needsSignUp ? 'complete_google' : 'login'}
+          />
+        )}
+        {showAdminModal && <NextGenerationAdmin schoolMode onClose={() => setShowAdminModal(false)} />}
+      </React.Suspense>
     </>
   );
 }

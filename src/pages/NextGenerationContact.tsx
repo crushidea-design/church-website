@@ -34,7 +34,7 @@ export default function NextGenerationContact() {
         isRead: false,
       });
       setSubmitted(true);
-    } catch (err: any) {
+    } catch {
       setError('전송 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       setSubmitting(false);
@@ -44,8 +44,8 @@ export default function NextGenerationContact() {
   if (submitted) {
     return (
       <div className="max-w-lg mx-auto text-center py-16 px-4">
-        <div className="w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mx-auto mb-4">
-          <CheckCircle size={32} className="text-amber-500" />
+        <div className="w-16 h-16 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4">
+          <CheckCircle size={32} className="text-emerald-700" />
         </div>
         <h3 className="text-xl font-bold text-gray-900 mb-2">문의가 접수되었습니다</h3>
         <p className="text-gray-500 text-sm mb-6">
@@ -53,7 +53,7 @@ export default function NextGenerationContact() {
         </p>
         <button
           onClick={() => { setSubmitted(false); setName(''); setEmail(''); setMessage(''); }}
-          className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-lg transition-colors text-sm"
+          className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg transition-colors text-sm"
         >
           새 문의 작성
         </button>
@@ -62,71 +62,74 @@ export default function NextGenerationContact() {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-8">
-      <div className="mb-6">
-        <h3 className="text-xl font-bold text-gray-900">문의하기</h3>
-        <p className="text-sm text-gray-500 mt-1">
+    <div className="school-frame grid items-start gap-x-12 gap-y-5 py-8 lg:grid-cols-[2fr_3fr]">
+      <div className="min-w-0">
+        <h1 className="school-title text-2xl font-bold">문의하기</h1>
+        <p className="text-base leading-7 text-slate-600 mt-3">
           다음세대 사역에 대한 문의나 제안을 보내주세요.
         </p>
       </div>
 
-      {error && (
-        <div className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-sm text-red-700">
-          <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
       <form onSubmit={handleSubmit} className="space-y-4">
+        {error && (
+          <div role="alert" className="flex items-start gap-2 bg-red-50 border border-red-200 rounded-lg p-3 mb-4 text-sm text-red-700">
+            <AlertCircle size={16} className="mt-0.5 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="ng-contact-name" className="block text-sm font-medium text-gray-700 mb-1">
             이름 <span className="text-red-500">*</span>
           </label>
           <input
             type="text"
+            id="ng-contact-name"
             value={name}
             onChange={e => setName(e.target.value)}
             required
             maxLength={100}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700 text-base"
             placeholder="이름을 입력해 주세요"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="ng-contact-email" className="block text-sm font-medium text-gray-700 mb-1">
             이메일 <span className="text-red-500">*</span>
           </label>
           <input
             type="email"
+            id="ng-contact-email"
             value={email}
             onChange={e => setEmail(e.target.value)}
             required
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700 text-base"
             placeholder="답장 받으실 이메일"
           />
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">
+          <label htmlFor="ng-contact-message" className="block text-sm font-medium text-gray-700 mb-1">
             문의 내용 <span className="text-red-500">*</span>
           </label>
           <textarea
+            id="ng-contact-message"
             value={message}
             onChange={e => setMessage(e.target.value)}
             required
             rows={6}
             maxLength={5000}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-400 text-sm resize-none"
+            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700 text-base resize-none"
             placeholder="문의 내용을 자유롭게 작성해 주세요"
           />
-          <p className="text-right text-xs text-gray-400 mt-1">{message.length}/5000</p>
+          <p className="text-right text-xs text-slate-500 mt-1">{message.length}/5000</p>
         </div>
 
         <button
           type="submit"
           disabled={submitting}
-          className="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-semibold rounded-lg transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+          className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold rounded-lg transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
         >
           {submitting ? (
             <><Loader2 size={16} className="animate-spin" /> 전송 중...</>

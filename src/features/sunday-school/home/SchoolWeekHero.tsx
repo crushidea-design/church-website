@@ -18,9 +18,9 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
   const tag = model.nextLessonDate ? '다음 수업' : opening ? (model.subtitle || '개강 주일')
     : model.tone === 'holiday' ? '휴강' : model.tone === 'vacation' ? '방학' : '이번 주일';
   return (
-    <section className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6 lg:px-8">
-      <div className="overflow-hidden rounded-2xl bg-emerald-50 text-center break-keep">
-        <div className="relative z-10 mx-auto px-4 pt-6 sm:w-3/4 sm:px-6 sm:pt-8 lg:w-2/3 lg:pt-10">
+    <section className="school-frame pt-4 sm:pt-6">
+      <div className="overflow-hidden school-wash rounded-2xl text-center break-keep">
+        <div className="relative z-10 mx-auto px-4 pt-5 sm:w-3/4 sm:px-6 sm:pt-6 lg:w-2/3">
           <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px] font-bold text-emerald-950 sm:text-sm">
             <span className="rounded-lg bg-amber-400 px-2.5 py-1 font-black text-amber-900">{tag}</span>
             <time dateTime={displayDate}>{formatDate.format(new Date(displayDate + 'T12:00:00+09:00'))}</time>
@@ -41,9 +41,10 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
             </div>
           )}
         </div>
-        <div className="aspect-[8/3] overflow-hidden sm:-mt-[7%] lg:-mt-[9%]">
+        <div className="aspect-[8/3] overflow-hidden sm:-mt-[8%] lg:-mt-[11%]">
           <img
             src={bibleLandscape}
+            fetchPriority="high"
             alt=""
             width={1120}
             height={448}

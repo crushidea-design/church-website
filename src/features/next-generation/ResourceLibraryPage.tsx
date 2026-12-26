@@ -1,3 +1,4 @@
+import MaterialPlaceholder from './MaterialPlaceholder';
 // Resource library page extracted from NextGeneration.tsx. Renders a
 // department's tabbed material list (weekly groups, downloads, topic
 // filters). Receives department-specific config via props.
@@ -9,7 +10,6 @@ import {
   CalendarDays,
   Download,
   FileText,
-  Loader2,
   Lock,
   Plus,
   Sparkles,
@@ -63,6 +63,7 @@ interface ResourceLibraryPageProps {
   description: React.ReactNode;
   tabs: ResourceTabItem[];
   midSection?: React.ReactNode;
+  schoolMode?: boolean;
   youthRenewal?: boolean;
   weeklyResourceIds?: string[];
   /** If set, non-members only see this one tab */
@@ -82,6 +83,7 @@ export default function ResourceLibraryPage({
   description,
   tabs,
   midSection,
+  schoolMode = false,
   youthRenewal = false,
   weeklyResourceIds = EMPTY_RESOURCE_IDS,
   guestTabId,
@@ -144,7 +146,7 @@ export default function ResourceLibraryPage({
   const [currentPage, setCurrentPage] = useState(1);
   const listPath = `${location.pathname}${location.search}`;
   const demoReturnBanner = isFromDemo ? (
-    <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+    <div className="school-frame pt-6">
       <div className="flex flex-col gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm font-black text-emerald-900">부모용 안내에서 실제 기능을 확인하고 있습니다</p>
@@ -276,11 +278,11 @@ export default function ResourceLibraryPage({
   }, [posts, activeTopicId, selectedWeekKey, departmentTopics, isWeeklyTab, usesTopicFolders, sortDir, weeklyResourceIds]);
 
   const youthIntro = youthRenewal && (
-    <section className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
-      <div className="flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-emerald-50 pt-5 text-center sm:flex-row sm:pt-0 sm:text-left">
+    <section className="school-frame pt-5">
+      <div className="flex flex-col items-center justify-between overflow-hidden school-wash rounded-2xl pt-5 text-center sm:flex-row sm:pt-0 sm:text-left">
         <div className="px-4 sm:py-6 sm:pl-8">
-          <span className="inline-flex rounded-lg bg-amber-400 px-3 py-1 text-sm font-black text-amber-900">{departmentName}</span>
-          <h1 className="mt-2 text-2xl font-black tracking-tight text-emerald-950 sm:text-4xl">함께 읽는 말씀</h1>
+          <span className="text-sm font-bold text-emerald-700">{departmentName}</span>
+          <h1 className="school-title mt-2">함께 읽는 말씀</h1>
           <a href="#young-resources" className="inline-flex min-h-11 items-center text-sm font-bold text-emerald-800 underline underline-offset-4">강의와 모임 자료 보기</a>
         </div>
         <img src={bibleLandscape} alt="" width={1120} height={448}
@@ -294,7 +296,7 @@ export default function ResourceLibraryPage({
     return (
       <div>
         <section className={heroClassName}>
-          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:px-8">
+          <div className="school-frame grid gap-8 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
             <img src={image} alt={imageAlt} className="h-72 w-full rounded-lg object-cover shadow-sm" />
             <div>
               <span className={`mb-4 inline-flex rounded-lg px-3 py-2 text-sm font-black ${badgeClassName}`}>{departmentName}</span>
@@ -323,7 +325,7 @@ export default function ResourceLibraryPage({
     <div>
       {youthIntro || (
       <section className={heroClassName}>
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:px-8">
+        <div className="school-frame grid gap-8 py-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
           <img
             src={image}
             alt={imageAlt}
@@ -349,7 +351,7 @@ export default function ResourceLibraryPage({
       {highlights}
 
       <section id={youthRenewal ? 'young-resources' : undefined} className="scroll-mt-44 bg-white py-10">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="school-frame">
           {youthRenewal && <h2 className="mb-4 text-xl font-black text-emerald-950">강의와 모임 자료</h2>}
           <div className="relative mb-8">
             <div
@@ -416,7 +418,7 @@ export default function ResourceLibraryPage({
                     <p className="text-sm font-bold text-emerald-700">
                       {isUpcomingPreview ? '다가오는 주일 준비자료' : '현재 말씀 기준 주일'}: {selectedWeekKey}
                     </p>
-                    {departmentSlug === 'elementary' && selectedWeekKey && (
+                    {!schoolMode && departmentSlug === 'elementary' && selectedWeekKey && (
                       <Link
                         to={`${NEXT_GENERATION_PATH}/elementary?highlight=word-fruit&wfWeekId=${fruitWeekIdFromSundayKey(selectedWeekKey)}`}
                         className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
@@ -529,9 +531,7 @@ export default function ResourceLibraryPage({
           )}
 
           {loading ? (
-            <div className="flex min-h-64 items-center justify-center">
-              <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
-            </div>
+            <MaterialPlaceholder />
           ) : filteredPosts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-sky-200 bg-sky-50 p-10 text-center">
               <CalendarDays className="mx-auto mb-4 h-12 w-12 text-sky-500" />

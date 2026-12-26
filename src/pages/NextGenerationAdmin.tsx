@@ -19,6 +19,7 @@ import {
 import { Users, BookOpen } from 'lucide-react';
 import { NEXT_GENERATION_NOTIFICATION_TOPIC } from '../services/notificationService';
 import BibleReadingChart from './BibleReadingChart';
+import SchoolClassAssignments from '../features/sunday-school/admin/SchoolClassAssignments';
 import WordFruitSettings from '../features/word-fruit/WordFruitSettings';
 import { subscribeGroups } from '../features/word-fruit/api';
 import type { WordFruitGroup } from '../features/word-fruit/types';
@@ -41,7 +42,7 @@ import { inferProxyChildDepartment } from '../features/next-generation/proxyChil
 import { getGroupIdToApply } from '../features/sunday-school/signupClass';
 import type { VirtualChildProfile } from '../features/next-generation/virtualChildren';
 
-export default function NextGenerationAdmin({ onClose }: { onClose: () => void }) {
+export default function NextGenerationAdmin({ onClose, schoolMode = false }: { onClose: () => void; schoolMode?: boolean }) {
   const { user } = useAuth();
   const { member: nextMember, isPastor: isNextGenerationPastor } = useNextGenerationAuth();
   const [tab, setTab] = useState<AdminTab>('members');
@@ -56,6 +57,8 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
   const [attendanceDrafts, setAttendanceDrafts] = useState<Record<string, boolean>>({});
   const [savingAttendanceGroup, setSavingAttendanceGroup] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [childrenLoaded, setChildrenLoaded] = useState(false);
+  const [rosterError, setRosterError] = useState(false);
   const [search, setSearch] = useState('');
   const [classSearch, setClassSearch] = useState('');
   const [classGroupFilter, setClassGroupFilter] = useState('all');
@@ -137,9 +140,9 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
   useEffect(() => {
     const q = query(collection(db, 'next_generation_members'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
-      setMembers(snap.docs.map(d => ({ ...d.data() } as NextGenerationMember)));
+      setMembers(snap.docs.map(d => ({ ...d.data(), uid: d.id } as NextGenerationMember)));
       setLoading(false);
-    }, () => setLoading(false));
+    }, () => { setRosterError(true); setLoading(false); });
     return () => unsub();
   }, []);
 
@@ -223,9 +226,11 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
       const q = query(collection(db, 'next_generation_children'), orderBy('displayName', 'asc'));
       return onSnapshot(q, (snap) => {
         const children = snap.docs.map(mapChildDoc);
+        setChildrenLoaded(true);
         setVirtualChildren(children);
         setProxyChildMembers(children.map(childProfileToMember));
       }, () => {
+        setRosterError(true);
         setVirtualChildren([]);
         setProxyChildMembers([]);
       });
@@ -765,59 +770,80 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
   const migrationError = migrationRows.filter(r => r.status === 'error').length;
   const migrationPending = migrationRows.filter(r => r.status === 'pending').length;
 
+  const adminTabs = [
+    { key: 'members', label: '회원 관리', badge: pendingMembers.length },
+    ...(schoolMode && isNextGenerationPastor ? [{ key: 'assignments' as const, label: '반 편성', badge: 0 }] : []),
+    { key: 'bibleReading', label: '성경 읽기', badge: 0 },
+    { key: 'classes', label: '반별 관리', badge: classDashboard.totalUnansweredQuestions },
+    { key: 'qa', label: 'Q&A', badge: unansweredQA },
+    { key: 'contacts', label: '문의', badge: unreadContacts },
+    ...(!schoolMode ? [{ key: 'wordFruit' as const, label: '말씀 열매', badge: 0 }] : []),
+    { key: 'migration', label: '자료 이전', badge: 0 },
+  ] as const;
+  const moreTabs = adminTabs.slice(2);
+  const moreBadge = moreTabs.reduce((total, item) => total + item.badge, 0);
+  const moreActive = moreTabs.some(item => item.key === tab);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-3 sm:p-4">
-      <div className="my-3 flex w-full max-w-5xl flex-col rounded-2xl bg-white shadow-2xl max-h-[calc(100vh-1.5rem)] sm:my-6 sm:max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 sm:p-4">
+      <div role="dialog" aria-modal="true" aria-label="다음세대 관리"
+        className="flex h-dvh w-full min-w-0 max-w-5xl flex-col bg-white shadow-2xl sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:rounded-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-4 py-4 sm:px-5 sm:py-5">
+        <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-4 py-2 pt-[max(.5rem,env(safe-area-inset-top))] sm:px-5 sm:py-5">
           <div className="flex items-center gap-2">
             <Users size={20} className="text-amber-500" />
             <h2 className="text-lg font-bold text-gray-900">다음세대 관리</h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-gray-100 transition-colors text-gray-500"
+            aria-label="관리 닫기"
+            className="grid size-11 place-items-center rounded-full hover:bg-gray-100 transition-colors text-gray-500"
           >
             ✕
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="border-b border-gray-200 px-2 sm:px-3">
+        <div className="shrink-0 border-b border-gray-200 px-2 sm:px-3">
           <div className="overflow-x-auto overflow-y-hidden">
-            <div className="flex min-w-max items-stretch gap-1">
-          {([
-            { key: 'members', label: '회원 관리', badge: pendingMembers.length },
-            { key: 'bibleReading', label: '성경 읽기', badge: 0 },
-            { key: 'classes', label: '반별 관리', badge: classDashboard.totalUnansweredQuestions },
-            { key: 'qa', label: 'Q&A', badge: unansweredQA },
-            { key: 'contacts', label: '문의', badge: unreadContacts },
-            { key: 'wordFruit', label: '말씀 열매', badge: 0 },
-            { key: 'migration', label: '자료 이전', badge: 0 },
-          ] as const).map(t => (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-t-xl border-b-2 px-3 py-3 text-sm font-medium leading-5 transition-colors sm:px-4 ${
-                tab === t.key
-                  ? 'border-amber-500 bg-amber-50 text-amber-600'
-                  : 'border-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-700'
-              }`}
-            >
-              {t.label}
-              {t.badge > 0 && (
-                <span className="min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-xs leading-none text-white">
-                  {t.badge}
-                </span>
-              )}
-            </button>
-          ))}
+            <div className="flex min-w-0 items-stretch gap-1 sm:min-w-max">
+              {adminTabs.map((t, index) => (
+                <button
+                  key={t.key}
+                  onClick={() => setTab(t.key)}
+                  aria-pressed={tab === t.key}
+                  className={`${index < 2 ? 'flex' : 'hidden sm:flex'} shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-t-xl border-b-2 px-1.5 py-3 text-[13px] font-medium leading-5 transition-colors sm:px-4 sm:text-sm ${
+                    tab === t.key
+                      ? 'border-emerald-700 bg-emerald-50 text-emerald-800'
+                      : 'border-transparent text-gray-500 hover:bg-gray-50 hover:text-gray-700'
+                  }`}
+                >
+                  {t.label}
+                  {t.badge > 0 && (
+                    <span className="min-w-[18px] rounded-full bg-red-500 px-1.5 py-0.5 text-center text-xs leading-none text-white">
+                      {t.badge}
+                    </span>
+                  )}
+                </button>
+              ))}
+              <select aria-label="다른 관리 메뉴" value={moreActive ? tab : ''}
+                className={`min-h-11 min-w-0 flex-1 border-b-2 px-1 sm:hidden ${moreActive
+                  ? 'border-emerald-700 bg-emerald-50 text-emerald-800' : 'border-transparent text-slate-600'}`}
+                onChange={e => {
+                  const selected = moreTabs.find(item => item.key === e.target.value);
+                  if (selected) setTab(selected.key);
+                }}>
+                <option value="" disabled>더 보기{moreBadge > 0 ? ` (${moreBadge})` : ''}</option>
+                {moreTabs.map(item => (
+                  <option key={item.key} value={item.key}>{item.label}{item.badge > 0 ? ` (${item.badge})` : ''}</option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+        <div key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-5">
           {loading && (
             <div className="text-center py-8 text-gray-400 text-sm">로딩 중...</div>
           )}
@@ -861,6 +887,12 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
               onCreateTeacherAssignedChild={createTeacherAssignedChild}
               onDeleteMember={deleteMember}
             />
+          )}
+
+          {schoolMode && isNextGenerationPastor && !loading && tab === 'assignments' && (
+            rosterError ? <p role="alert">명단을 불러오지 못했습니다. 관리 화면을 닫고 다시 열어 주세요.</p>
+              : !childrenLoaded ? <p role="status">학생 명단을 불러오는 중입니다.</p>
+              : <SchoolClassAssignments members={members} childrenList={virtualChildren} />
           )}
 
           {!loading && tab === 'classes' && (
@@ -921,7 +953,7 @@ export default function NextGenerationAdmin({ onClose }: { onClose: () => void }
           )}
 
           {/* WORD FRUIT TAB */}
-          {tab === 'wordFruit' && (
+          {!schoolMode && tab === 'wordFruit' && (
             <div>
               <div className="flex items-start gap-3 rounded-lg bg-emerald-50 border border-emerald-200 p-4 mb-4">
                 <BookOpen size={20} className="text-emerald-500 mt-0.5 flex-shrink-0" />

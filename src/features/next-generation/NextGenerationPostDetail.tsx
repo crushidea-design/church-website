@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs, orderBy, query, where } from 'firebase/firestore';
-import { ArrowLeft, Download, Edit3, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { ArrowLeft, Download, Edit3, ExternalLink, FileText } from 'lucide-react';
 import { db, handleFirestoreError, OperationType } from '../../lib/firebase';
 import { useAuth } from '../../lib/auth';
 import {
@@ -32,7 +32,7 @@ import {
   getInlinePreviewAttachments,
 } from '../../lib/attachments';
 import { formatDate } from '../../lib/utils';
-import { useSundaySchool2027Flag } from '../sunday-school/flags';
+import NextPagePlaceholder from './NextPagePlaceholder';
 import '../sunday-school/schoolTheme.css';
 import { WEEKLY_TAB_NAMES } from '../sunday-school/home/weeklyMaterials';
 import { canReadGuide, isGuidePost } from '../../lib/schoolGuideAccess';
@@ -55,13 +55,12 @@ const PdfCanvasViewer = React.lazy(() => import('../../components/PdfCanvasViewe
 
 const NEXT_GENERATION_CATEGORY = 'next_generation';
 
-export default function NextGenerationPostDetail({ id }: { id: string }) {
+export default function NextGenerationPostDetail({ id, schoolEnabled }: { id: string; schoolEnabled: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { role, loading: authLoading } = useAuth();
   const { hasAccess: ngAccess, user: ngUser, member, isPending, isRejected, isPastor, isMember, loading: memberLoading } = useNextGenerationAuth();
-  const schoolFlag = useSundaySchool2027Flag();
-  const isRestricted = hasDepartment(member, '학생') && !(isPastor && schoolFlag.enabled);
+  const isRestricted = hasDepartment(member, '학생') && !(isPastor && schoolEnabled);
   const assignedClass = isMember ? member?.groupId : undefined;
   const { tabs: cmsTabs, departments: cmsDepartments, topics: cmsTopics } = useNextGenerationCms();
   const [post, setPost] = useState<NextGenerationPost | null>(null);
@@ -76,7 +75,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     : '\uB85C\uADF8\uC778\uD558\uC2DC\uBA74 \uB2E4\uC6B4\uB85C\uB4DC \uAE30\uB2A5\uC744 \uC774\uC6A9\uD558\uC2E4 \uC218 \uC788\uC2B5\uB2C8\uB2E4.';
 
   useEffect(() => {
-    if (authLoading || memberLoading || schoolFlag.loading) return;
+    if (authLoading || memberLoading) return;
     let cancelled = false;
     const abort = new AbortController();
     const localUrls: string[] = [];
@@ -106,10 +105,10 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
         if (isRestricted && !isAdmin) {
           const postTabSlug = data.nextGenerationTabSlug || data.subCategory || '';
           // After the 2027 switch, students may also open the class workbooks and the common script.
-          const studentTabs: readonly string[] = schoolFlag.enabled ? schoolStudentTabIds(assignedClass) : STUDENT_ACCESSIBLE_TAB_SLUGS;
+          const studentTabs: readonly string[] = schoolEnabled ? schoolStudentTabIds(assignedClass) : STUDENT_ACCESSIBLE_TAB_SLUGS;
           if (!studentTabs.includes(postTabSlug)) {
             navigate(
-              schoolFlag.enabled
+              schoolEnabled
                 ? `${NEXT_GENERATION_PATH}/school`
                 : `${NEXT_GENERATION_PATH}/elementary?resource=elementary_workbook`,
               { replace: true },
@@ -205,14 +204,10 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
       abort.abort();
       localUrls.forEach(url => URL.revokeObjectURL(url));
     };
-  }, [id, ngUser, navigate, isRestricted, assignedClass, isAdmin, isPastor, isMember, member, authLoading, memberLoading, schoolFlag.loading, schoolFlag.enabled]);
+  }, [id, ngUser, navigate, isRestricted, assignedClass, isAdmin, isPastor, isMember, member, authLoading, memberLoading, schoolEnabled]);
 
-  if (loading || authLoading || memberLoading || schoolFlag.loading || (post && post.id !== id)) {
-    return (
-      <div className="flex min-h-[70vh] items-center justify-center bg-sky-50">
-        <Loader2 className="h-10 w-10 animate-spin text-emerald-700" />
-      </div>
-    );
+  if (loading || authLoading || memberLoading || (post && post.id !== id)) {
+    return <NextPagePlaceholder bodyOnly />;
   }
 
   if (post && !canReadGuide(post, member, isAdmin || isPastor)) return <p role="alert">담당 교사만 열 수 있는 자료입니다.</p>;
@@ -257,14 +252,14 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
     }
   );
   const fromSchool = backPath.split('?')[0] === NEXT_GENERATION_PATH + '/school';
-  const schoolMode = postDepartmentSlug === 'elementary' && (schoolFlag.enabled || (isPastor && fromSchool));
+  const schoolMode = postDepartmentSlug === 'elementary' && (schoolEnabled || (isPastor && fromSchool));
   const attachments = getPostAttachments(post).filter(file => !isGuidePost(post) || file.url.startsWith('blob:'));
   const inlinePreviewAttachments = getInlinePreviewAttachments(attachments);
   const youtubeVideoId = getPostYouTubeVideoId(post);
 
   return (
     <main className={schoolMode ? 'school-theme pb-8 pt-2 text-emerald-950 sm:pt-8' : 'bg-sky-50 py-10'}>
-      <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
+      <div className="school-frame">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 sm:mb-6">
           <button
             onClick={() => navigate(backPath)}
@@ -331,7 +326,7 @@ export default function NextGenerationPostDetail({ id }: { id: string }) {
             </div>
           )}
 
-          <div className="mt-8 whitespace-pre-wrap text-base leading-8 text-slate-800">
+          <div className="mt-8 max-w-[76ch] whitespace-pre-wrap text-base leading-8 text-slate-800">
             {post.content}
           </div>
 
