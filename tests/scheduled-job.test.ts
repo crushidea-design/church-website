@@ -113,3 +113,31 @@ describe('cross-provider at-most-once execution', () => {
     expect(mocks.db).not.toHaveBeenCalled(); expect(work).not.toHaveBeenCalled();
   });
 });
+
+describe('2027 Word Fruit pause (KST)', () => {
+  it.each(['wordFruitAggregate', 'wordFruitFridayWarning', 'wordFruitAutoDraft'] as const)(
+    'skips %s on both providers before database or handler work', async job => {
+      const work = vi.fn(success);
+      for (const time of ['2026-12-31T15:00:00Z', '2027-01-02T14:00:00Z', '2027-12-31T14:59:59Z']) {
+        vi.setSystemTime(new Date(time));
+        for (const provider of ['firebase', 'netlify'] as const) {
+          const response = await runScheduledJob(job, provider, work, provider === 'firebase' ? time : undefined);
+          expect(await response.json()).toEqual({ ok: true, status: 'WORD_FRUIT_PAUSED_2027' });
+        }
+      }
+      expect(mocks.db).not.toHaveBeenCalled();
+      expect(work).not.toHaveBeenCalled();
+      expect(ledger()).toHaveLength(0);
+    },
+  );
+  it('keeps general notifications and dates outside 2027 active', async () => {
+    const work = vi.fn(success);
+    vi.setSystemTime(new Date('2026-12-31T14:00:00Z'));
+    await runScheduledJob('wordFruitAggregate', 'netlify', work);
+    vi.setSystemTime(new Date('2027-01-01T03:00:00Z'));
+    await runScheduledJob('scheduledNotifications', 'netlify', work);
+    vi.setSystemTime(new Date('2027-12-31T15:00:00Z'));
+    await runScheduledJob('wordFruitAggregate', 'netlify', work);
+    expect(work).toHaveBeenCalledTimes(3);
+  });
+});

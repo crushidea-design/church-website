@@ -9,6 +9,11 @@ export const JOBS = {
 } as const;
 export type JobName = keyof typeof JOBS;
 export type JobProvider = 'netlify' | 'firebase';
+// Only the 2027 Word Fruit program is on hold. Keep the schedules, provider
+// ownership and previous years' records intact, including for the fallback site.
+const WORD_FRUIT_JOBS = new Set<JobName>(['wordFruitAggregate', 'wordFruitFridayWarning', 'wordFruitAutoDraft']);
+const PAUSE_START = Date.parse('2027-01-01T00:00:00+09:00');
+const PAUSE_END = Date.parse('2028-01-01T00:00:00+09:00');
 const TERMINAL_SKIPS = new Set(['ALREADY_PUBLISHED', 'HUMAN_EDITED', 'NO_MANUSCRIPT']);
 
 /** Latest scheduled UTC slot; both providers share the same ledger key. */
@@ -36,7 +41,6 @@ export function scheduledSlot(job: JobName, date: Date): string {
 export async function runScheduledJob(
   job: JobName, provider: JobProvider, work: () => Promise<Response>, scheduleTime?: string,
 ): Promise<Response> {
-  if (!initializeFirebaseAdmin()) throw new Error('SCHEDULER_ADMIN_UNAVAILABLE');
   const now = new Date();
   const scheduled = scheduleTime ? new Date(scheduleTime) : now;
   if (!Number.isFinite(scheduled.getTime())) throw new Error('INVALID_SCHEDULE_TIME');
@@ -44,6 +48,10 @@ export async function runScheduledJob(
   if (scheduleTime && (now.getTime() - scheduled.getTime() > 30 * 60_000 || scheduled.getTime() > now.getTime() + 60_000)) {
     throw new Error('STALE_SCHEDULE_TIME');
   }
+  if (WORD_FRUIT_JOBS.has(job) && scheduled.getTime() >= PAUSE_START && scheduled.getTime() < PAUSE_END) {
+    return jsonResponse({ ok: true, status: 'WORD_FRUIT_PAUSED_2027' });
+  }
+  if (!initializeFirebaseAdmin()) throw new Error('SCHEDULER_ADMIN_UNAVAILABLE');
   const slot = scheduledSlot(job, scheduled);
   const db = getAppDb();
   const control = db.collection('_scheduler_control').doc('jobs');
