@@ -17,7 +17,7 @@ type Target = { driveItem?: { name?: string } };
 type Action = {
   actor?: Actor;
   target?: Target;
-  detail?: { create?: { upload?: object }; move?: object; edit?: object; rename?: object };
+  detail?: { create?: { upload?: object }; move?: object; edit?: object; rename?: object; permissionChange?: object };
 };
 type Page = {
   nextPageToken?: string;
@@ -93,7 +93,10 @@ export async function reviewerApproved(request: ReadRequest, file: ReviewedSourc
           if (!detail.create.upload || typeof detail.create.upload !== 'object' ||
               Array.isArray(detail.create.upload) || Object.keys(detail.create).length !== 1) return deny('CREATED_WITHOUT_UPLOAD');
           uploads++;
-        } else if (!detail?.move && !detail?.edit && !detail?.rename) return deny('UNEXPECTED_ACTIVITY');
+        // Uploading into a shared folder also records the access inherited from it.
+        // It leaves the file itself unchanged, and the actor is already verified above.
+        } else if (!detail?.move && !detail?.edit && !detail?.rename && !detail?.permissionChange)
+          return deny('UNEXPECTED_ACTIVITY');
       }
     }
   }

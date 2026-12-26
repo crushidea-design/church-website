@@ -16,6 +16,7 @@ const actor = { user: { knownUser: { personName: approver } } };
 const other = { user: { knownUser: { personName: 'people/other' } } };
 const upload = { detail: { create: { upload: {} } } };
 const edit = { detail: { edit: {} } };
+const share = { detail: { permissionChange: { addedPermissions: [{ role: 'VIEWER' }] } } };
 const move = {
   timestamp: '2027-01-03T12:00:00Z',
   detail: { move: { addedParents: [{ driveItem: { name: 'items/' + REVIEW_FOLDER } }] } },
@@ -29,6 +30,15 @@ describe('가정예배지 검수자 확인', () => {
     expect(await approved([upload, edit])).toBe(true);
     expect(await approved([upload, move, edit])).toBe(true);
     expect(await approved([{ ...move, timestamp: '2027-01-03T15:00:00Z' }])).toBe(true);
+  });
+  it('ignores the access record that Drive groups with an upload into a shared folder', async () => {
+    expect(await approved([upload, share])).toBe(true);
+    expect(await approved([share, upload, edit])).toBe(true);
+    // Access alone proves nothing, and someone else's change still needs a review.
+    expect(await approved([share])).toBe(false);
+    expect(await approved([upload, { ...share, actor: other }])).toBe(false);
+    for (const detail of [{ delete: {} }, { restore: {} }, { comment: {} }, {}])
+      expect(await approved([upload, { detail }])).toBe(false);
   });
   it('does not accept a copy, unverified upload, other editor or wrong target', async () => {
     for (const actions of [[], [edit], [{ detail: { create: { copy: {} } } }], [{ ...upload, actor: other }],
