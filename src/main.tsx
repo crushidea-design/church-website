@@ -17,8 +17,10 @@ if ('serviceWorker' in navigator && !usesFirebaseEmulators) {
   });
 }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+export function mountApp(entry: React.ComponentProps<typeof App>) {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App {...entry} />
+    </StrictMode>,
+  );
+}

@@ -21,7 +21,7 @@ export default function SchoolWeekHero({ model, sundayKey, isOverride, identity 
     <section className="school-frame pt-4 sm:pt-6">
       <div className="overflow-hidden school-wash rounded-2xl text-center break-keep">
         <div className="relative z-10 mx-auto px-4 pt-5 sm:w-3/4 sm:px-6 sm:pt-6 lg:w-2/3">
-          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[13px] font-bold text-emerald-950 sm:text-sm">
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[0.9375rem] font-bold text-emerald-950 sm:text-sm">
             <span className="rounded-lg bg-amber-400 px-2.5 py-1 font-black text-amber-900">{tag}</span>
             <time dateTime={displayDate}>{formatDate.format(new Date(displayDate + 'T12:00:00+09:00'))}</time>
             {isOverride && <span className="text-xs text-emerald-800">날짜 미리보기</span>}

@@ -21,6 +21,11 @@ if (process.argv.includes('--check')) {
         assert.match(html, /<div id="root">\s*(?:<!--[^>]*-->\s*)?<div data-next-pending role="status"/);
         assert.ok(html.includes('src="/sunday-school-logo.svg"'));
         assert.ok(html.includes('<title>한우리 주일학교</title>'));
+        const header = html.indexOf('data-next-pending');
+        const preload = html.indexOf('rel="preload" as="style"');
+        assert.ok(preload > 0 && preload < header);
+        assert.ok(html.indexOf('rel="stylesheet"') > header, 'App CSS must not block the public header');
+        assert.doesNotMatch(html, /\/assets\/(?:motion|Layout|Home)-[^"]+\.js/);
       } else {
         assert.ok(html.includes('<div id="root"></div>'));
         assert.ok(!html.includes('data-next-pending'));

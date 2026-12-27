@@ -15,27 +15,43 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/sunday-school-apple-touch-icon.png" />
     <link rel="manifest" href="/next.webmanifest" />
     <title>한우리 주일학교</title>
+    <link rel="preload" as="image" href="/sunday-school-logo.svg" />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <style>
+      /* Match SchoolBrand without waiting for the app stylesheet or a web font. */
+      body { margin: 0 }
+      #school-boot { border-bottom: 1px solid #dae9e0; color: #133a31; font-family: "Apple SD Gothic Neo", system-ui, sans-serif }
+      #school-boot > div { box-sizing: border-box; display: flex; align-items: start; gap: 8px; margin: auto; padding: 10px 1rem 0; max-width: 80rem; min-height: 100px }
+      #school-boot img { width: 40px; height: auto }
+      #school-boot span { container-type: inline-size; width: 9.5rem; white-space: nowrap; text-align-last: justify }
+      #school-boot b { display: block; font-size: 14cqi; font-weight: 900; line-height: 1.25; letter-spacing: .075em }
+      #school-boot small { display: block; margin-top: 4px; color: #116349; font-size: 6.5cqi; font-weight: 700; line-height: 1; letter-spacing: .06em }
+      @media (max-width: 374px) { #school-boot img { width: 36px } }
+      @media (min-width: 40rem) {
+        #school-boot > div { padding: 12px 1.5rem 0; min-height: 128px; gap: 10px }
+        #school-boot img { width: 48px }
+        #school-boot span { width: 11.25rem }
+      }
+      @media (min-width: 64rem) { #school-boot > div { padding-inline: 2rem; min-height: 72px } }
+    </style>
   </head>
   <body>
     <div id="root">
       <!-- Show only public branding before the app and account checks are ready. -->
-      <div data-next-pending role="status" aria-label="화면 준비 중" class="min-h-screen bg-white">
-        <div class="border-b border-[#dae9e0]">
-          <div class="mx-auto flex min-h-[100px] max-w-7xl items-start gap-2 px-4 pt-2.5 sm:min-h-[128px] sm:gap-2.5 sm:px-6 sm:pt-3 lg:min-h-[72px] lg:px-8">
-            <img src="/sunday-school-logo.svg" alt="" class="size-9 shrink-0 min-[375px]:size-10 sm:size-12" />
-            <span class="w-[9.5rem] min-w-0 whitespace-nowrap [container-type:inline-size] [text-align-last:justify] sm:w-[11.25rem]">
-              <span class="block text-[length:14cqi] leading-tight font-black tracking-[0.075em] text-[#133a31]">한우리 주일학교</span>
-              <span lang="en" class="mt-1 block text-[length:6.5cqi] leading-none font-bold tracking-[0.06em] text-[#116349]">
-                  GROWING IN THE COVENANT
-              </span>
-            </span>
-          </div>
+      <div data-next-pending role="status" aria-label="화면 준비 중" id="school-boot">
+        <div>
+          <img src="/sunday-school-logo.svg" width="40" height="40" alt="" />
+          <span>
+            <b>한우리 주일학교</b>
+            <small lang="en">GROWING IN THE COVENANT</small>
+          </span>
         </div>
       </div>
     </div>
     <script type="module">
-      import './src/pages/NextGenerationRoutes';
-      import './src/main.tsx';
+      import NextGenerationRoutes from './src/pages/NextGenerationRoutes';
+      import { mountApp } from './src/main.tsx';
+      mountApp({ NextGenerationRoutes });
     </script>
   </body>
 </html>

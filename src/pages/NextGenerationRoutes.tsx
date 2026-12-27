@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { preload } from 'react-dom';
+import walkToChurch from '../features/sunday-school/intro/walk-to-church.webp';
+import bibleLandscape from '../features/sunday-school/home/assets/bible-landscape.webp';
 import { Navigate, useLocation } from 'react-router-dom';
 import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGenerationAuth';
 import { NextGenerationCmsProvider } from '../lib/nextGenerationCms';
@@ -145,14 +148,20 @@ function NextGenerationPages() {
   const { enabled, loading } = useSundaySchool2027Flag();
   const { isPastor } = useNextGenerationAuth();
   const { pathname, search, hash } = useLocation();
+  // Only the current route's public illustration can be fetched before access resolves.
+  const path = pathname.replace(/\/$/, '');
+  useEffect(() => {
+    if (!loading && !enabled) return;
+    if (path === '/next' || path === '/next/school/intro') preload(walkToChurch, { as: 'image', fetchPriority: 'high' });
+    if (path === '/next/school') preload(bibleLandscape, { as: 'image', fetchPriority: 'high' });
+  }, [path, loading, enabled]);
   // Start the matching code download alongside the flag and member lookup.
   // These imports load UI code only. Data requests stay inside the gated pages.
   useEffect(() => {
-    const path = pathname.replace(/\/$/, '');
     if (path === '/next/school') void import('../features/sunday-school/SchoolLibraryPage').catch(() => {});
     else if (path === '/next/school/class') void import('../features/sunday-school/class/SchoolClassPage').catch(() => {});
     else if (path !== '/next' && !path.startsWith('/next/school/')) void import('./NextGeneration').catch(() => {});
-  }, [pathname]);
+  }, [path]);
   const section = pathname.split('/').filter(Boolean)[1];
 
   if (loading) return <NextPagePlaceholder />;

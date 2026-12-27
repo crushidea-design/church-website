@@ -9,18 +9,14 @@ import {
   NEXT_GENERATION_NOTIFICATION_TOPIC,
   requestNotificationPermission,
 } from '../../services/notificationService';
-import {
-  markNextGenerationTutorialSeen,
-  shouldAutoOpenNextGenerationTutorial,
-} from '../../lib/nextGenerationTutorial';
-const NextGenerationLoginModal = React.lazy(() => import('../../pages/NextGenerationLoginModal'));
-const NextGenerationAdmin = React.lazy(() => import('../../pages/NextGenerationAdmin'));
-const NextGenerationTutorialModal = React.lazy(() => import('../next-generation/NextGenerationTutorialModal'));
 import { hasDepartment } from '../../lib/nextGenerationRoles';
 import { SchoolBrand } from '../next-generation/NextPagePlaceholder';
 import { canUseClassScreen } from './classScreen';
 import { getRejectedNoticeVersion } from '../next-generation/sharedConstants';
 
+const NextGenerationLoginModal = React.lazy(() => import('../../pages/NextGenerationLoginModal'));
+const NextGenerationAdmin = React.lazy(() => import('../../pages/NextGenerationAdmin'));
+const SchoolGuide = React.lazy(() => import('./SchoolGuide'));
 const SCHOOL_PATH = `${NEXT_GENERATION_PATH}/school`;
 
 export default function SchoolHeader() {
@@ -33,7 +29,7 @@ export default function SchoolHeader() {
 
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [showTutorial, setShowTutorial] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationPermission, setNotificationPermission] = useState<'default' | 'granted' | 'denied' | 'unsupported'>('default');
   const [enablingNotifications, setEnablingNotifications] = useState(false);
@@ -82,46 +78,21 @@ export default function SchoolHeader() {
     navItems.splice(2, 0, { name: '반 관리', path: `${SCHOOL_PATH}/class` });
   }
 
-  const openTutorial = () => setShowTutorial(true);
-  const closeTutorial = () => {
-    try {
-      markNextGenerationTutorialSeen(typeof window !== 'undefined' ? window.localStorage : null);
-    } catch (error) {
-      console.warn('Unable to persist next-generation tutorial state:', error);
-    }
-    setShowTutorial(false);
-  };
-
-  // Ask existing accounts without a next-generation profile to complete registration.
-  useEffect(() => {
-    if (needsSignUp) setShowLoginModal(true);
-  }, [needsSignUp]);
-
-  useEffect(() => {
-    const openLogin = () => setShowLoginModal(true);
-    window.addEventListener('next-generation-open-login', openLogin);
-    return () => window.removeEventListener('next-generation-open-login', openLogin);
+  const openGuide = () => setShowGuide(true);
+  const openLogin = React.useCallback(() => {
+    setShowGuide(false);
+    setShowLoginModal(true);
   }, []);
 
+  // Profile completion and rejection notices still take priority over the manual guide.
   useEffect(() => {
-    if (location.pathname === `${NEXT_GENERATION_PATH}/demo`) {
-      setShowTutorial(false);
-      return;
-    }
+    if (needsSignUp) openLogin();
+  }, [needsSignUp, openLogin]);
 
-    if (authLoading || needsSignUp || isRejected || showLoginModal) {
-      setShowTutorial(false);
-      return;
-    }
-
-    try {
-      if (shouldAutoOpenNextGenerationTutorial(typeof window !== 'undefined' ? window.localStorage : null)) {
-        setShowTutorial(true);
-      }
-    } catch (error) {
-      console.warn('Unable to read next-generation tutorial state:', error);
-    }
-  }, [authLoading, isRejected, location.pathname, needsSignUp, showLoginModal]);
+  useEffect(() => {
+    window.addEventListener('next-generation-open-login', openLogin);
+    return () => window.removeEventListener('next-generation-open-login', openLogin);
+  }, [openLogin]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
@@ -147,12 +118,12 @@ export default function SchoolHeader() {
       }
 
       localStorage.setItem(storageKey, rejectedVersion);
-      setShowLoginModal(true);
+      openLogin();
     } catch (error) {
       console.warn('Unable to persist rejected notice state:', error);
-      setShowLoginModal(true);
+      openLogin();
     }
-  }, [isRejected, member, user]);
+  }, [isRejected, member, user, openLogin]);
 
   return (
     <>
@@ -167,17 +138,18 @@ export default function SchoolHeader() {
             <div className="flex shrink-0 items-center sm:gap-1 lg:hidden">
               <button
                 type="button"
-                onClick={openTutorial}
+                onClick={openGuide}
                 aria-label="이용 안내"
+                aria-haspopup="dialog"
                 className="inline-flex size-11 items-center justify-center rounded-lg text-emerald-800 hover:bg-emerald-50 sm:hidden"
               >
-                <HelpCircle size={20} aria-hidden="true" />
+                <HelpCircle size={22} aria-hidden="true" />
               </button>
               {!authLoading && !user && (
                 <button
-                  onClick={() => setShowLoginModal(true)}
+                  onClick={openLogin}
                   data-next-tour="profile-entry"
-                  className="flex items-center gap-1.5 rounded-lg min-h-11 bg-emerald-700 px-3 py-1.5 text-sm font-bold text-white hover:bg-emerald-800 transition"
+                  className="flex items-center gap-1.5 rounded-lg min-h-11 bg-emerald-700 px-2.5 py-1.5 text-[0.9375rem] font-bold sm:text-sm text-white hover:bg-emerald-800 transition"
                 >
                   <LogIn size={15} /> 로그인
                 </button>
@@ -229,8 +201,9 @@ export default function SchoolHeader() {
             <nav className="flex min-w-0 flex-1 items-center sm:gap-2 lg:flex-initial" aria-label="다음세대">
               <button
                 type="button"
-                onClick={openTutorial}
+                onClick={openGuide}
                 aria-label="이용 안내"
+                aria-haspopup="dialog"
                 className="order-last inline-flex max-sm:hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-slate-600 transition hover:bg-emerald-50 sm:px-3"
               >
                 <HelpCircle size={18} aria-hidden="true" />
@@ -245,7 +218,7 @@ export default function SchoolHeader() {
                     key={item.path}
                     to={item.path}
                     aria-current={isActive ? 'page' : undefined}
-                    className={`inline-flex min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap border-b-2 text-[13px] font-bold transition sm:flex-initial sm:px-2 sm:text-sm ${
+                    className={`inline-flex min-h-11 min-w-11 flex-1 items-center justify-center whitespace-nowrap border-b-2 text-sm font-bold transition min-[360px]:text-[0.9375rem] min-[390px]:text-base sm:flex-initial sm:px-2 sm:text-sm ${
                       isActive
                         ? 'border-emerald-700 text-emerald-800'
                         : 'border-transparent text-slate-600 hover:text-emerald-800'
@@ -263,7 +236,7 @@ export default function SchoolHeader() {
             <div className="flex max-lg:hidden items-center gap-2 flex-shrink-0">
               {!authLoading && !user && (
                 <button
-                  onClick={() => setShowLoginModal(true)}
+                  onClick={openLogin}
                   data-next-tour="profile-entry"
                   className="flex items-center gap-1.5 rounded-lg min-h-11 bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800 transition"
                 >
@@ -370,7 +343,7 @@ export default function SchoolHeader() {
       )}
 
       <React.Suspense fallback={<div role="status" aria-label="창 준비 중" className="fixed inset-x-0 top-0 z-50 h-1 bg-emerald-600 motion-safe:animate-pulse" />}>
-        {showTutorial && <NextGenerationTutorialModal onClose={closeTutorial} schoolMode />}
+        {showGuide && <SchoolGuide onClose={() => setShowGuide(false)} />}
         {showLoginModal && (
           <NextGenerationLoginModal
             onClose={() => setShowLoginModal(false)}

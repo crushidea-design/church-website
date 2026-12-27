@@ -91,6 +91,11 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module">
+      import Layout from './src/components/Layout';
+      import Home from './src/pages/Home';
+      import { mountApp } from './src/main.tsx';
+      mountApp({ Layout, Home });
+    </script>
   </body>
 </html>

@@ -6,10 +6,11 @@ import { AuthProvider } from './lib/auth';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import QuotaExceededView from './components/QuotaExceededView';
 import { SiteCmsProvider, useSiteCms } from './lib/siteCms';
-import Layout from './components/Layout';
-import Home from './pages/Home';
 import { isRaahSubdomain } from './lib/appSurface';
 
+// Each HTML entry supplies its initial components. Cross-site navigation loads the rest on demand.
+const LazyLayout = React.lazy(() => import('./components/Layout'));
+const LazyHome = React.lazy(() => import('./pages/Home'));
 const Introduction = React.lazy(() => import('./pages/Introduction'));
 const ArchiveLayout = React.lazy(() => import('./pages/ArchiveLayout'));
 const TodayWord = React.lazy(() => import('./pages/TodayWord'));
@@ -32,7 +33,7 @@ const Journal = React.lazy(() => import('./pages/Journal'));
 const Contact = React.lazy(() => import('./pages/Contact'));
 const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
 const PrayerRoom = React.lazy(() => import('./pages/PrayerRoom'));
-const NextGenerationRoutes = React.lazy(() => import('./pages/NextGenerationRoutes'));
+const LazyNextGenerationRoutes = React.lazy(() => import('./pages/NextGenerationRoutes'));
 const WordFruitPrintView = React.lazy(() => import('./features/word-fruit/WordFruitPrintView'));
 const WordFruitTreePreview = React.lazy(() => import('./features/word-fruit/WordFruitTreePreview'));
 const Login = React.lazy(() => import('./pages/Login'));
@@ -75,7 +76,13 @@ function CmsSlugRedirect() {
   return <Navigate to={matched.targetPath} replace />;
 }
 
-export default function App() {
+export default function App({
+  Layout = LazyLayout, Home = LazyHome, NextGenerationRoutes = LazyNextGenerationRoutes,
+}: {
+  Layout?: React.ComponentType;
+  Home?: React.ComponentType;
+  NextGenerationRoutes?: React.ComponentType;
+}) {
   const [isQuotaExceeded, setIsQuotaExceeded] = React.useState(
     localStorage.getItem('firestore_quota_exceeded') === 'true'
   );
