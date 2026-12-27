@@ -57,7 +57,7 @@ export default function SchoolIntroPage() {
   }, [lightbox]);
 
   const sectionTitle = 'text-xl font-black tracking-tight text-emerald-950 sm:text-2xl';
-  const shortcutClass = 'inline-flex min-h-11 items-center justify-center gap-1.5 text-[13px] sm:text-sm font-bold text-emerald-800 hover:underline underline-offset-4';
+  const shortcutClass = 'inline-flex min-h-11 items-center justify-center gap-1.5 text-sm min-[360px]:text-[0.9375rem] sm:text-sm font-bold text-emerald-800 hover:underline underline-offset-4';
 
   return (
     <main className="school-frame pb-12">
@@ -70,7 +70,7 @@ export default function SchoolIntroPage() {
           </p>
           <p className="mt-2 text-base leading-7 text-slate-700">{INTRO_HERO.lead}</p>
           <nav aria-label="주일학교 방문 안내" className="mt-4 grid grid-cols-2 items-center gap-1 sm:mt-5 sm:flex sm:flex-wrap sm:gap-x-5">
-            <Link to="/next/school" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-sm font-bold text-white hover:bg-emerald-800 sm:w-auto">
+            <Link to="/next/school" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-base sm:text-sm font-bold text-white hover:bg-emerald-800 sm:w-auto">
               주일학교 자료 보기 <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <a href="#school-classes" className={shortcutClass}><MapPin size={16} aria-hidden="true" /> 우리 아이 반·장소</a>

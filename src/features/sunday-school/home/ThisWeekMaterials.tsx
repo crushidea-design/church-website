@@ -10,7 +10,7 @@ export function UnpublishedBadge() {
   return <span className="rounded-lg bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-800">비공개</span>;
 }
 
-const secondary = 'inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-emerald-700 underline-offset-4 hover:underline';
+const secondary = 'inline-flex min-h-11 items-center gap-1.5 text-[0.9375rem] sm:text-sm font-bold text-emerald-700 underline-offset-4 hover:underline';
 const workbook = { Icon: NotebookPen, color: 'bg-emerald-100 text-emerald-800' };
 const materials: Record<string, typeof workbook> = {
   elementary_script: { Icon: BookOpenText, color: 'bg-emerald-100 text-emerald-800' },
@@ -40,7 +40,8 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
   const state = { nextGenerationBackPath: location.pathname + location.search };
   const [, month, day] = sundayKey.split('-').map(Number);
   const date = month + '월 ' + day + '일';
-  const showRecent = !!recentSunday && !loading && !error;
+  const ready = !loading && !error;
+  const showRecent = ready && !!recentSunday;
   const materialDate = showRecent
     ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
       .format(new Date(recentSunday + 'T12:00:00+09:00'))
@@ -76,10 +77,14 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
   return (
     <section className="school-frame pt-5" data-next-tour="school-week" aria-labelledby="school-week">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="school-week" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24 flex flex-wrap items-center gap-x-2 text-sm font-bold text-emerald-700">
+        <h2 id="school-week" tabIndex={-1} className="scroll-mt-44 lg:scroll-mt-24 flex flex-wrap items-center gap-x-2 text-[0.9375rem] sm:text-sm font-bold text-emerald-700">
           <span className="h-3.5 w-1 rounded-full bg-amber-400" aria-hidden="true" />
-          {showRecent ? '최근 강의자료' : '이번 주 강의자료'}
-          <time dateTime={showRecent ? recentSunday : sundayKey} className="whitespace-nowrap text-sm font-medium text-slate-500">{materialDate}</time>
+          {ready && (showRecent || !noClass) ? (
+            <>
+              {showRecent ? '최근 강의자료' : '이번 주 강의자료'}
+              <time dateTime={showRecent ? recentSunday : sundayKey} className="whitespace-nowrap text-sm font-medium text-slate-500">{materialDate}</time>
+            </>
+          ) : '강의자료'}
         </h2>
         {teacher && <Link to={classPath} className={`${secondary} shrink-0`}><ClipboardCheck size={17} aria-hidden="true" />출석과 약속</Link>}
       </div>
@@ -101,12 +106,12 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
                 return (
                   <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length % 2 === 1 ? 'first:col-span-2' : ''} ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
                     <Link state={state} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}
-                      className="group flex h-full min-h-14 flex-wrap items-center gap-2 px-2 py-2.5 min-[380px]:px-3 sm:flex-nowrap text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
+                      className="group flex h-full min-h-14 flex-wrap items-center gap-1.5 px-1.5 py-2.5 min-[360px]:gap-2 min-[360px]:px-2 min-[390px]:px-3 sm:flex-nowrap text-emerald-950 transition-colors hover:bg-emerald-50/50 focus-visible:-outline-offset-4! sm:flex-col sm:justify-center sm:gap-2 sm:px-2 sm:py-4 sm:text-center">
                       <span className={`grid size-8 shrink-0 place-items-center rounded-full motion-safe:transition-transform motion-safe:group-hover:-translate-y-0.5 sm:size-11 ${color}`}>
                         <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1 sm:flex-initial">
-                        <span className="break-keep text-sm font-bold leading-snug tracking-tight sm:text-[15px]">{name}</span>
+                        <span className="break-keep text-[0.9375rem] font-bold leading-snug tracking-tight min-[390px]:text-base sm:text-[0.9375rem]">{name}</span>
                         {showTitle && <span className="mt-1 block text-sm text-slate-600">{title}</span>}
                       </span>
                       {post.isPublished === false && <UnpublishedBadge />}

@@ -10,6 +10,7 @@ import { WEEKLY_TAB_NAMES } from './weeklyMaterials';
 // highlight band. Replace data sources and child panels that subscribe to Firestore.
 const example = vi.hoisted(() => ({
   role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false,
+  postsLoading: false, postsError: null as string | null,
   extra: [] as Array<{ id: string; nextGenerationTabSlug: string; nextGenerationWeekKey: string; isPublished: boolean; isArchived?: boolean }>,
 }));
 vi.mock('../../../lib/auth', () => ({ useAuth: () => ({ role: 'regular', loading: false }) }));
@@ -55,7 +56,7 @@ vi.mock('./useSchoolPosts', () => ({
           id: week + '-' + tab, nextGenerationTabSlug: tab, nextGenerationWeekKey: week,
           title: example.commonTitle || tab, isPublished: true, createdAt: new Date(week),
         })))],
-    error: null, loading: false, retry: vi.fn(),
+    error: example.postsError, loading: example.postsLoading, retry: vi.fn(),
   }),
 }));
 vi.mock('../admin/WeekPreparation', () => ({ default: () => '교역자용 준비 화면' }));
@@ -75,7 +76,30 @@ function renderHome(search = '') {
 describe('2027 school home by viewer', () => {
   beforeEach(() => {
     example.extra = [];
+    example.postsLoading = false;
+    example.postsError = null;
     Object.assign(example, { role: '학부모', groupId: 'seum', sibling: '', commonTitle: '', approved: true, sunday: '2027-01-10', today: '', waiting: false });
+  });
+
+  it('waits for a confirmed material date, including a retry on a Sunday without class', () => {
+    example.sunday = '2026-12-27';
+    example.extra = [{ id: 'prev', nextGenerationTabSlug: 'elementary_script', nextGenerationWeekKey: '2026-12-20', isPublished: true }];
+    const weekly = () => renderHome().split('id="school-week"')[1].split('</section>')[0];
+    example.postsLoading = true;
+    const pending = weekly();
+    expect(pending).toContain('자료 확인 중');
+    expect(pending).not.toMatch(/이번 주 강의자료|최근 강의자료|<time|\/next\/post\/prev/);
+
+    example.postsLoading = false;
+    example.postsError = '자료를 불러오는 중 오류가 발생했습니다.';
+    const failed = weekly();
+    expect(failed).toContain('다시 확인');
+    expect(failed).not.toMatch(/이번 주 강의자료|최근 강의자료|<time|\/next\/post\/prev/);
+
+    example.postsError = null;
+    expect(weekly()).toContain('2026년 12월 20일');
+    example.extra = [];
+    expect(weekly()).not.toMatch(/이번 주 강의자료|최근 강의자료|<time/);
   });
 
   it.each(['교사', '학부모', '학생', ''])('keeps the last class and the January opening separate for %s', role => {

@@ -34,19 +34,24 @@ const isSchoolPost = (post: NextGenerationPost, tabIds: string[]) => {
  * admin only, since the rules would deny that query for everyone else).
  */
 export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, cacheKey: string | undefined) {
-  const [posts, setPosts] = useState<NextGenerationPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const idsKey = tabIds.join('|');
   const [attempt, setAttempt] = useState(0);
   const retry = () => setAttempt(value => value + 1);
+  // A different viewer, Sunday, set of tabs or retry starts pending on the
+  // very first render, before the effect has had a chance to run.
+  const request = useMemo(() => ({ idsKey, includeUnpublished, cacheKey, attempt }),
+    [idsKey, includeUnpublished, cacheKey, attempt]);
+  const [result, setResult] = useState<{
+    request: typeof request;
+    posts: NextGenerationPost[];
+    error: string | null;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const { idsKey, includeUnpublished } = request;
     const ids = idsKey ? idsKey.split('|') : [];
     const load = async () => {
-      setLoading(true);
-      setError(null);
       try {
         // Admin drafts are independent of published resources. A failed draft
         // request must not prevent the regular list from rendering.
@@ -60,28 +65,25 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
         const seen = new Set(published.map(post => post.id));
         const merged = [...published, ...drafts.filter(post => !seen.has(post.id))];
         if (cancelled) return;
-        setPosts(merged.filter((post) => isSchoolPost(post, ids)));
+        const posts = merged.filter(post => isSchoolPost(post, ids) && (includeUnpublished || post.isPublished === true));
+        setResult({ request, posts, error: null });
       } catch (err) {
         if (cancelled) return;
         console.error('Error fetching next generation posts:', err);
-        setError('자료를 불러오는 중 오류가 발생했습니다.');
+        setResult({ request, posts: [], error: '자료를 불러오는 중 오류가 발생했습니다.' });
         try {
           handleFirestoreError(err, OperationType.GET, 'posts');
         } catch {
           // handleFirestoreError rethrows; the message above is enough for the UI.
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     };
     void load();
     return () => {
       cancelled = true;
     };
-  }, [idsKey, includeUnpublished, cacheKey, attempt]);
+  }, [request]);
 
-  // Do not reuse a prior admin's draft list during sign-out or a failed refresh.
-  const visible = useMemo(() => includeUnpublished ? posts : posts.filter(post => post.isPublished === true),
-    [posts, includeUnpublished]);
-  return { posts: visible, loading, error, retry };
+  const current = result?.request === request ? result : null;
+  return { posts: current?.posts ?? [], loading: !current, error: current?.error ?? null, retry };
 }

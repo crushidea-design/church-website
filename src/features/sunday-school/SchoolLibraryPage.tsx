@@ -323,7 +323,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
             ) : (
               <>
                 <div data-next-tour="resource-tabs" role="group" aria-label="자료 종류"
-                  className={`grid ${allowedTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} border-b border-slate-200 pt-3 sm:flex sm:flex-wrap sm:gap-x-7`}>
+                  className={`grid ${allowedTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-2 min-[390px]:grid-cols-3'} border-b border-slate-200 pt-3 sm:flex sm:flex-wrap sm:gap-x-7`}>
                   {allowedTabs.map(tab => {
                     const selected = !unavailable && tab.id === activeTab.id;
                     const locked = isGuest && tab.id !== guestTabId;
@@ -341,7 +341,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                           setSearchParams(next, { replace: true });
                         }}
                         title={locked ? accessHint : undefined}
-                        className={`inline-flex min-h-11 items-center justify-center gap-1 border-b-2 py-2 text-[13px] font-bold sm:text-base ${selected
+                        className={`inline-flex min-h-11 items-center justify-center gap-1 border-b-2 py-2 text-[0.9375rem] font-bold tracking-tight sm:text-base ${selected
                           ? 'border-emerald-700 bg-emerald-50 text-emerald-800 sm:bg-transparent' : 'border-transparent text-slate-500 hover:text-emerald-800'}`}>
                         {locked && <Lock size={14} aria-hidden="true" />}
                         {isWorkbook(tab.id) ? '반별공과' : isGuide(tab.id) ? '공과 가이드' : tab.name}

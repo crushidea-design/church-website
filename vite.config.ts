@@ -5,7 +5,27 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: 'school-first-paint',
+        apply: 'build',
+        transformIndexHtml: {
+          order: 'post',
+          handler(html, ctx) {
+            if (ctx.path !== '/next.html') return html;
+            // Fetch the app styles immediately, but let the public header above
+            // the links paint before they finish. Module scripts still wait for CSS.
+            const styles = html.match(/<link rel="stylesheet"[^>]*>/g) ?? [];
+            for (const tag of styles) {
+              html = html.replace(tag, tag.replace('rel="stylesheet"', 'rel="preload" as="style"'));
+            }
+            return html.replace('</body>', styles.join('\n') + '\n  </body>');
+          },
+        },
+      },
+    ],
     build: {
       target: 'esnext',
       rollupOptions: {

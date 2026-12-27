@@ -107,12 +107,12 @@ html:has(.school-theme, [data-next-pending]) { scrollbar-gutter: stable; }
   color: var(--color-emerald-800);
   font-weight: 800;
 }
-@media (max-width: 24rem) { .school-theme .school-tab { font-size: .8125rem; } }
 .school-theme .school-wash {
   background: linear-gradient(145deg, #f2f9f0 12%, #f9f8e9 85%);
 }
 
 @media (max-width: 39.99rem) {
+  .school-theme .school-tab { font-size: clamp(.875rem, 4.3vw, 1rem); }
   .school-theme :is(input:not([type=checkbox],[type=radio],[type=file]), textarea, select) {
     max-width: 100%;
     min-height: 44px;
