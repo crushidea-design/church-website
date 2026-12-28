@@ -1,4 +1,5 @@
 import { FIRST_SCHOOL_WEEK, LEGACY_TABS, readSchoolPlan, koreaDay, type Tab } from './sunday-school-policy.js';
+import { materialPush, stageMaterialNotices, unreadMaterials } from './material-inbox.js';
 import { recordAutomationStatus } from './automation-status.js';
 import type { Firestore } from 'firebase-admin/firestore';
 import { FieldValue } from 'firebase-admin/firestore';
@@ -88,19 +89,21 @@ async function missing(target: Target, posted: Set<string>, expected: readonly T
 }
 
 async function notify(db: Firestore, target: Target, notices: Notice[]) {
-  const receipts = db.collection('_weekly_material_alerts');
   const messages = new Map(notices.map(({ id, message }) => [id, message]));
-  const refs = [...messages.keys()].map((id) => receipts.doc(id));
-  const initial = inspectNoticeReceipts(await db.getAll(...refs));
+  const initial = await stageMaterialNotices(db, target, notices);
+  const refs = initial.pending.map(doc => doc.ref);
   if (!initial.pending.length) return { sent: 0, needsReview: initial.needsReview };
   const tokens = await getActiveTokensForUserIds([MCCHEYNE_AUTHOR_UID]);
   if (!tokens.length) throw Error('PASTOR_PUSH_NOT_REGISTERED');
+  const badgeCount = await unreadMaterials(db);
+  if (!badgeCount) return { sent: 0, needsReview: initial.needsReview };
   // Claim before contacting FCM. An uncertain delivery must not be blindly repeated.
-  const { pending: claimed, needsReview } = await db.runTransaction(async (tx) => {
+  const { pending: claimed, needsReview: claimNeedsReview } = await db.runTransaction(async (tx) => {
     const state = inspectNoticeReceipts(await tx.getAll(...refs));
     for (const doc of state.pending) tx.create(doc.ref, { status: 'sending', startedAt: FieldValue.serverTimestamp() });
     return state;
   });
+  const needsReview = initial.needsReview || claimNeedsReview;
   if (!claimed.length) return { sent: 0, needsReview };
   async function finish(status: 'sent' | 'needs_review') {
     const batch = db.batch();
@@ -110,11 +113,9 @@ async function notify(db: Firestore, target: Target, notices: Notice[]) {
     await batch.commit();
   }
   try {
-    const message = buildNotificationMessage({
-      title: target.week ? target.week + ' 주일 자료 점검' : '가정예배지 파일명 점검',
-      body: claimed.map((doc) => messages.get(doc.id)).join('\n'),
-      targetUrl: 'https://builttogether.church/next/school' + (target.week >= FIRST_SCHOOL_WEEK ? '?date=' + target.week : ''),
-    });
+    const message = buildNotificationMessage(materialPush(
+      target, claimed.map(doc => messages.get(doc.id)!), badgeCount,
+    ));
     const sent = await sendMulticastInChunks(message, tokens);
     if (sent.failureCount || !sent.successCount) throw Error('DELIVERY_INCOMPLETE');
     await finish('sent');

@@ -91,3 +91,12 @@
 npm test -- src/features/next-generation/materialEdit.test.ts tests/sunday-school-launch-rehearsal.test.ts
 firebase emulators:exec --config firebase.emulators.json --project demo-church-review --only firestore "node_modules/.bin/vitest run tests/school-release-rehearsal.test.ts"
 ```
+
+## 자료 알림함
+
+담당 목사님 계정으로 다음세대 사이트에 로그인하고 상단의 종을 누르면 **자료 알림함**이 열린다. 가정예배지와 주일학교의 누락·보류 알림이 주일 날짜와 함께 남는다. 푸시를 눌러도 같은 알림함이 열린다. 푸시를 받지 못한 경우에도 사이트에서 확인할 수 있다.
+
+- 푸시 한 건에 여러 사유를 묶어 보낼 때는 알림함에서 각각 확인할 수 있다. 숫자는 읽지 않은 항목 수다.
+- **읽음으로 표시**를 누르면 숫자가 하나 줄어든다. 모두 읽으면 배지가 사라진다. 읽음 처리는 게시 상태에 영향을 주지 않는다.
+- 아이폰에서는 홈 화면에 설치한 다음세대 앱의 알림과 배지를 허용한다. 다른 기기에서 읽은 상태는 앱이 다시 연결될 때 반영된다.
+- 적용 이후 새로 발생한 알림부터 저장한다. 이미 보낸 알림은 다시 보내거나 미확인으로 등록하지 않는다.

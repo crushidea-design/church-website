@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
+import { toast } from 'sonner';
 import { preload } from 'react-dom';
 import walkToChurch from '../features/sunday-school/intro/walk-to-church.webp';
 import bibleLandscape from '../features/sunday-school/home/assets/bible-landscape.webp';
@@ -9,6 +10,7 @@ import { SCHOOL_NAME } from '../features/sunday-school/identity';
 import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
 import { clearPublicMaterials, loadPublicMaterials } from '../features/sunday-school/home/publicMaterials';
 import { schoolDay } from '../features/sunday-school/home/useSchoolDay';
+import { MaterialInbox } from '../features/next-generation/MaterialInbox';
 import NextPagePlaceholder from '../features/next-generation/NextPagePlaceholder';
 import NextGenerationSchool from './NextGenerationSchool';
 import { initializeNextGenerationBadgeSync, setNextGenerationBadgeCount } from '../services/appBadgeService';
@@ -97,7 +99,7 @@ function useNextGenerationHead() {
 }
 
 function useNextGenerationAppBadge() {
-  const { user, hasAccess, unreadCount, loading } = useNextGenerationAuth();
+  const { user, hasAccess, unreadCount, loading, materialInbox, inboxStatus } = useNextGenerationAuth();
 
   useEffect(() => {
     return initializeNextGenerationBadgeSync();
@@ -113,19 +115,22 @@ function useNextGenerationAppBadge() {
       return;
     }
 
+    if (materialInbox && inboxStatus !== 'ready') return;
     void setNextGenerationBadgeCount(unreadCount);
-  }, [hasAccess, loading, unreadCount]);
+  }, [hasAccess, loading, unreadCount, materialInbox, inboxStatus]);
 
   useEffect(() => {
     if (!hasAccess) {
       return;
     }
 
-    const unsubscribe = onMessageListener(() => {});
-    return () => {
-      unsubscribe();
-    };
-  }, [hasAccess]);
+    return onMessageListener(payload => {
+      if (!materialInbox || payload.data?.appScope !== 'next' || !payload.notification) return;
+      const url = new URL(payload.data.url || '/', window.location.origin);
+      if (url.searchParams.get('inbox') !== 'materials') return;
+      toast(payload.notification.title, { description: payload.notification.body, id: payload.messageId });
+    });
+  }, [hasAccess, materialInbox]);
 
   useEffect(() => {
     if (!user || !hasAccess || typeof window === 'undefined' || !('Notification' in window)) {
@@ -197,6 +202,7 @@ function NextGenerationPages() {
   return (
     <NextGenerationCmsProvider listen={!publicIntro || isPastor} resourcesOnly={resourcesOnly}>
       <Suspense fallback={<NextPagePlaceholder />}>{page}</Suspense>
+      <MaterialInbox />
     </NextGenerationCmsProvider>
   );
 }

@@ -96,7 +96,9 @@ function applyRequestedGroup(
 export interface NextGenerationNotification {
   id: string;
   uid: string;
-  type: 'approved' | 'rejected' | 'answered' | 'announcement';
+  type: 'approved' | 'rejected' | 'answered' | 'announcement' | 'material';
+  kind?: 'school' | 'family';
+  week?: string;
   message: string;
   rejectionReason?: string;
   createdAt: Timestamp;
@@ -132,6 +134,8 @@ interface NextGenerationAuthContextType {
   needsSignUp: boolean;
   notifications: NextGenerationNotification[];
   unreadCount: number;
+  materialInbox: boolean;
+  inboxStatus: 'loading' | 'ready' | 'error';
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signUpWithEmail: (data: EmailSignUpData) => Promise<void>;
   signInWithGoogle: () => Promise<{ needsSignUp: boolean }>;
@@ -154,6 +158,8 @@ const NextGenerationAuthContext = createContext<NextGenerationAuthContextType>({
   needsSignUp: false,
   notifications: [],
   unreadCount: 0,
+  materialInbox: false,
+  inboxStatus: 'loading',
   signInWithEmail: async () => {},
   signUpWithEmail: async () => {},
   signInWithGoogle: async () => ({ needsSignUp: false }),
@@ -171,7 +177,14 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
   // Prevents false-positive "no member doc" detection during email sign-up
   const signingUp = useRef(false);
   const [needsSignUp, setNeedsSignUp] = useState(false);
-  const [notifications, setNotifications] = useState<NextGenerationNotification[]>([]);
+  const [inbox, setInbox] = useState<{
+    uid: string;
+    items: NextGenerationNotification[];
+    status: 'ready' | 'error';
+  } | null>(null);
+  const currentInbox = user && inbox?.uid === user.uid ? inbox : null;
+  const notifications = React.useMemo(() => currentInbox?.items ?? [], [currentInbox]);
+  const inboxStatus = currentInbox?.status ?? 'loading';
 
   const isRootNextGenerationAdmin = user?.email === ADMIN_EMAIL && user.emailVerified;
   const isPastor = isRootNextGenerationAdmin || !!member?.isNextGenerationAdmin;
@@ -211,30 +224,25 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
     return () => unsubscribe();
   }, [user, isRootNextGenerationAdmin]);
 
-  // Subscribe to notifications
+  // The root account sees only its own automated material notices. Its old
+  // announcements were never shown and should not become unread retroactively.
   useEffect(() => {
-    if (!user || isRootNextGenerationAdmin) {
-      setNotifications([]);
+    if (!user) {
+      setInbox(null);
       return;
     }
-
-    const q = query(
-      collection(db, 'next_generation_notifications'),
-      where('uid', '==', user.uid)
-    );
-
-    const unsubscribe = onSnapshot(q, (snap) => {
-      const items: NextGenerationNotification[] = snap.docs.map(d => ({
-        id: d.id,
-        ...d.data(),
-      } as NextGenerationNotification));
+    const uid = user.uid;
+    const own = query(collection(db, 'next_generation_notifications'), where('uid', '==', uid));
+    const q = isRootNextGenerationAdmin ? query(own, where('type', '==', 'material')) : own;
+    return onSnapshot(q, { includeMetadataChanges: isRootNextGenerationAdmin }, (snap) => {
+      // An empty cache on launch must not clear the number set by a background push.
+      if (isRootNextGenerationAdmin && snap.metadata.fromCache && !snap.metadata.hasPendingWrites) return;
+      const items = snap.docs.map(d => ({ ...d.data(), id: d.id } as NextGenerationNotification));
       items.sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis());
-      setNotifications(items);
+      setInbox({ uid, items, status: 'ready' });
     }, () => {
-      setNotifications([]);
+      setInbox({ uid, items: [], status: 'error' });
     });
-
-    return () => unsubscribe();
   }, [user, isRootNextGenerationAdmin]);
 
   // Auth state listener
@@ -347,11 +355,11 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
   const signOut = useCallback(async () => {
     setMember(null);
     setNeedsSignUp(false);
-    setNotifications([]);
+    setInbox(null);
     await auth.signOut();
   }, []);
 
-  const value = React.useMemo(() => ({
+  const value = React.useMemo<NextGenerationAuthContextType>(() => ({
     user,
     member,
     loading,
@@ -363,6 +371,8 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
     needsSignUp,
     notifications,
     unreadCount,
+    materialInbox: isRootNextGenerationAdmin,
+    inboxStatus,
     signInWithEmail,
     signUpWithEmail,
     signInWithGoogle,
@@ -373,7 +383,7 @@ export const NextGenerationAuthProvider: React.FC<{ children: React.ReactNode }>
     signOut,
   }), [
     user, member, loading, isPastor, isMember, isPending, isRejected,
-    hasAccess, needsSignUp, notifications, unreadCount,
+    hasAccess, needsSignUp, notifications, unreadCount, isRootNextGenerationAdmin, inboxStatus,
     signInWithEmail, signUpWithEmail, signInWithGoogle, completeGoogleSignUp,
     sendPasswordReset, checkEmailExists, markNotificationRead, signOut,
   ]);
