@@ -7,6 +7,8 @@ import { NextGenerationAuthProvider, useNextGenerationAuth } from '../lib/nextGe
 import { NextGenerationCmsProvider } from '../lib/nextGenerationCms';
 import { SCHOOL_NAME } from '../features/sunday-school/identity';
 import { useSundaySchool2027Flag } from '../features/sunday-school/flags';
+import { clearPublicMaterials, loadPublicMaterials } from '../features/sunday-school/home/publicMaterials';
+import { schoolDay } from '../features/sunday-school/home/useSchoolDay';
 import NextPagePlaceholder from '../features/next-generation/NextPagePlaceholder';
 import NextGenerationSchool from './NextGenerationSchool';
 import { initializeNextGenerationBadgeSync, setNextGenerationBadgeCount } from '../services/appBadgeService';
@@ -146,17 +148,26 @@ function NextGenerationPages() {
   useNextGenerationHead();
   useNextGenerationAppBadge();
   const { enabled, loading } = useSundaySchool2027Flag();
-  const { isPastor } = useNextGenerationAuth();
+  const { isPastor, user, loading: authLoading } = useNextGenerationAuth();
   const { pathname, search, hash } = useLocation();
-  // Only the current route's public illustration can be fetched before access resolves.
   const path = pathname.replace(/\/$/, '');
+  // Start the guest list alongside the rollout check. The page still waits
+  // for access and selects its own tabs before it can use any result.
+  const warmGuestList = path === '/next/school' && !authLoading && !user && (loading || enabled);
+  useEffect(() => {
+    if (user) clearPublicMaterials();
+    else if (warmGuestList) {
+      // A failed speculative read is retried by the page on demand.
+      void loadPublicMaterials(schoolDay().sunday).catch(() => {});
+    }
+  }, [user, warmGuestList]);
   useEffect(() => {
     if (!loading && !enabled) return;
     if (path === '/next' || path === '/next/school/intro') preload(walkToChurch, { as: 'image', fetchPriority: 'high' });
     if (path === '/next/school') preload(bibleLandscape, { as: 'image', fetchPriority: 'high' });
   }, [path, loading, enabled]);
   // Start the matching code download alongside the flag and member lookup.
-  // These imports load UI code only. Data requests stay inside the gated pages.
+  // These imports load UI code only. Member reads stay inside the gated pages.
   useEffect(() => {
     if (path === '/next/school') void import('../features/sunday-school/SchoolLibraryPage').catch(() => {});
     else if (path === '/next/school/class') void import('../features/sunday-school/class/SchoolClassPage').catch(() => {});
@@ -176,9 +187,10 @@ function NextGenerationPages() {
   if (pathname === '/next/school/storybooks') return page;
   // The intro uses its own public class and term lists. Only staff need
   // the document catalog there (for the management dialog).
-  const publicIntro = enabled && pathname.replace(/\/$/, '') === '/next/school/intro';
+  const publicIntro = enabled && path === '/next/school/intro';
+  const resourcesOnly = enabled && !isPastor && path === '/next/school';
   return (
-    <NextGenerationCmsProvider listen={!publicIntro || isPastor}>
+    <NextGenerationCmsProvider listen={!publicIntro || isPastor} resourcesOnly={resourcesOnly}>
       <Suspense fallback={<NextPagePlaceholder />}>{page}</Suspense>
     </NextGenerationCmsProvider>
   );

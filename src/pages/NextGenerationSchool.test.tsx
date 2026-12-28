@@ -13,8 +13,8 @@ vi.mock('../lib/nextGenerationAuth', () => ({
   useNextGenerationAuth: () => access,
 }));
 vi.mock('../lib/nextGenerationCms', () => ({
-  NextGenerationCmsProvider: ({ children, listen }: React.PropsWithChildren<{ listen: boolean }>) => {
-    catalog(listen);
+  NextGenerationCmsProvider: ({ children, listen, resourcesOnly }: React.PropsWithChildren<{ listen: boolean; resourcesOnly: boolean }>) => {
+    catalog(listen, resourcesOnly);
     return children;
   },
   useNextGenerationCms: () => ({ tabs: [] }),
@@ -56,11 +56,15 @@ describe('school preview routes', () => {
 
   it('skips library listeners on the public intro but keeps staff management available', async () => {
     await render('/intro', false, true);
-    expect(catalog).toHaveBeenLastCalledWith(false);
+    expect(catalog).toHaveBeenLastCalledWith(false, false);
     await render('/intro', true, true);
-    expect(catalog).toHaveBeenLastCalledWith(true);
+    expect(catalog).toHaveBeenLastCalledWith(true, false);
     await render('', false, true);
-    expect(catalog).toHaveBeenLastCalledWith(true);
+    expect(catalog).toHaveBeenLastCalledWith(true, true);
+    await render('', true, true);
+    expect(catalog).toHaveBeenLastCalledWith(true, false);
+    await render('/class', false, true);
+    expect(catalog).toHaveBeenLastCalledWith(true, false);
   });
 
   it('cannot enter the storybook player with a deep link before sign-in', async () => {

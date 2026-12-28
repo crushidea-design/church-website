@@ -5,6 +5,7 @@ import { fetchResourcePosts } from '../../../lib/nextGenerationPostQuery';
 import { NEXT_GENERATION_PATH, getResourceDepartmentPath } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import { SCHOOL_DEPARTMENT_SLUG } from './libraryTabs';
+import { loadPublicMaterials, peekPublicMaterials, usesPublicMaterials } from './publicMaterials';
 
 /** Same query shape as fetchUnpublishedPreparationPosts (site admin only). */
 async function fetchUnpublishedPosts(): Promise<NextGenerationPost[]> {
@@ -33,14 +34,19 @@ const isSchoolPost = (post: NextGenerationPost, tabIds: string[]) => {
  * Posts for the given tabs (published ones; plus unpublished ones for the site
  * admin only, since the rules would deny that query for everyone else).
  */
-export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, cacheKey: string | undefined) {
+export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, userId: string | null, sunday: string) {
   const idsKey = tabIds.join('|');
   const [attempt, setAttempt] = useState(0);
   const retry = () => setAttempt(value => value + 1);
-  // A different viewer, Sunday, set of tabs or retry starts pending on the
-  // very first render, before the effect has had a chance to run.
-  const request = useMemo(() => ({ idsKey, includeUnpublished, cacheKey, attempt }),
-    [idsKey, includeUnpublished, cacheKey, attempt]);
+  // Never carry over a previous viewer's results, even for one render.
+  const request = useMemo(() => {
+    const ids = idsKey ? idsKey.split('|') : [];
+    const guest = usesPublicMaterials(ids, userId, includeUnpublished);
+    const initial = guest && !attempt
+      ? peekPublicMaterials(sunday)?.filter(post => isSchoolPost(post, ids))
+      : undefined;
+    return { ids, includeUnpublished, guest, initial, sunday, userId, attempt };
+  }, [idsKey, includeUnpublished, userId, sunday, attempt]);
   const [result, setResult] = useState<{
     request: typeof request;
     posts: NextGenerationPost[];
@@ -49,14 +55,13 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
 
   useEffect(() => {
     let cancelled = false;
-    const { idsKey, includeUnpublished } = request;
-    const ids = idsKey ? idsKey.split('|') : [];
+    const { ids, includeUnpublished, guest, sunday } = request;
     const load = async () => {
       try {
         // Admin drafts are independent of published resources. A failed draft
         // request must not prevent the regular list from rendering.
         const [published, drafts] = await Promise.all([
-          fetchResourcePosts(ids),
+          guest ? loadPublicMaterials(sunday) : fetchResourcePosts(ids),
           includeUnpublished ? fetchUnpublishedPosts().catch(err => {
             console.error('Error fetching unpublished posts:', err);
             return [];
@@ -85,5 +90,6 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, ca
   }, [request]);
 
   const current = result?.request === request ? result : null;
-  return { posts: current?.posts ?? [], loading: !current, error: current?.error ?? null, retry };
+  const posts = current?.posts ?? request.initial;
+  return { posts: posts ?? [], loading: !posts, error: current?.error ?? null, retry };
 }
