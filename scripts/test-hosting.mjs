@@ -19,7 +19,12 @@ if (process.argv.includes('--check')) {
       const schoolEntry = surface === 'church' && pathname.startsWith('/next');
       if (schoolEntry) {
         assert.match(html, /<div id="root">\s*(?:<!--[^>]*-->\s*)?<div data-next-pending role="status"/);
-        assert.ok(html.includes('src="/sunday-school-logo.svg"'));
+        const logo = await readFile('public/sunday-school-logo.svg', 'base64');
+        assert.ok(html.includes(`src="data:image/svg+xml;base64,${logo}"`));
+        assert.ok(html.includes('href="/sunday-school-logo.svg"'));
+        assert.match(html, /data-public-flag="https:\/\/firestore\.googleapis\.com\/v1\/projects\/[^"]+\/documents\/settings\/next_generation_flags\?mask\.fieldPaths=sunday_school_2027"/);
+        assert.match(html, /href="\/assets\/walk-to-church-[^"]+\.webp"/);
+        assert.match(html, /href="\/assets\/bible-landscape-[^"]+\.webp"/);
         assert.ok(html.includes('<title>한우리 주일학교</title>'));
         const header = html.indexOf('data-next-pending');
         const preload = html.indexOf('rel="preload" as="style"');

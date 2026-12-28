@@ -1,7 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { readFileSync } from 'node:fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import { projectId, firestoreDatabaseId } from './firebase-applet-config.json';
 
 export default defineConfig(() => {
   return {
@@ -15,6 +17,13 @@ export default defineConfig(() => {
           order: 'post',
           handler(html, ctx) {
             if (ctx.path !== '/next.html') return html;
+            // The boot header and the React header share the same public SVG.
+            const logo = readFileSync(path.resolve(__dirname, 'public/sunday-school-logo.svg'), 'base64');
+            const database = encodeURIComponent(projectId) + '/databases/' + encodeURIComponent(firestoreDatabaseId);
+            const flag = 'https://firestore.googleapis.com/v1/projects/' + database +
+              '/documents/settings/next_generation_flags?mask.fieldPaths=sunday_school_2027';
+            html = html.replace('src="/sunday-school-logo.svg"', `src="data:image/svg+xml;base64,${logo}"`)
+              .replace('data-public-flag=""', `data-public-flag="${flag}"`);
             // Fetch the app styles immediately, but let the public header above
             // the links paint before they finish. Module scripts still wait for CSS.
             const styles = html.match(/<link rel="stylesheet"[^>]*>/g) ?? [];

@@ -1,7 +1,11 @@
+// Capture the inlined asset before React replaces the initial document.
+const bootLogo = typeof document === 'undefined' ? null
+  : document.querySelector<HTMLImageElement>('#school-boot img')?.getAttribute('src');
+
 export function SchoolBrand() {
   return (
     <>
-      <img src="/sunday-school-logo.svg" alt="" className="size-9 shrink-0 min-[375px]:size-10 sm:size-12" />
+      <img src={bootLogo || '/sunday-school-logo.svg'} alt="" className="size-9 shrink-0 min-[375px]:size-10 sm:size-12" />
       <span className="w-[9.5rem] min-w-0 whitespace-nowrap [container-type:inline-size] [text-align-last:justify] sm:w-[11.25rem]">
         <span className="block text-[length:14cqi] leading-tight font-black tracking-[0.075em] text-[#133a31]">한우리 주일학교</span>
         <span lang="en" className="mt-1 block text-[length:6.5cqi] leading-none font-bold tracking-[0.06em] text-[#116349]">

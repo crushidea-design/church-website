@@ -15,8 +15,32 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/sunday-school-apple-touch-icon.png" />
     <link rel="manifest" href="/next.webmanifest" />
     <title>한우리 주일학교</title>
-    <link rel="preload" as="image" href="/sunday-school-logo.svg" />
     <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link id="intro-art" rel="preload" as="image" media="not all" fetchpriority="high" href="/src/features/sunday-school/intro/walk-to-church.webp" />
+    <link id="school-art" rel="preload" as="image" media="not all" fetchpriority="high" href="/src/features/sunday-school/home/assets/bible-landscape.webp" />
+    <script data-public-flag="">
+      // Start only the matching public artwork and a single public field.
+      // A marker avoids a second read on repeat visits. It grants no access.
+      (() => {
+        const path = location.pathname.replace(/\/$/, '');
+        const intro = path === '/next' || path === '/next/school/intro';
+        if (!intro && path !== '/next/school') return;
+        document.getElementById(intro ? 'intro-art' : 'school-art').media = 'all';
+        const url = document.currentScript.dataset.publicFlag;
+        if (!url || location.hostname !== 'builttogether.church') return;
+        const marker = 'school-flag-checked';
+        try { if (sessionStorage.getItem(marker)) return; } catch { return; }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 4000);
+        window.schoolFirstVisit = fetch(url, {
+          credentials: 'omit', cache: 'no-store', signal: controller.signal,
+        }).then(response => response.ok ? response.json() : null).then(data => {
+          const enabled = data?.fields?.sunday_school_2027?.booleanValue;
+          if (typeof enabled === 'boolean') sessionStorage.setItem(marker, '1');
+          return enabled === true;
+        }).catch(() => false).finally(() => clearTimeout(timer));
+      })();
+    </script>
     <style>
       /* Match SchoolBrand without waiting for the app stylesheet or a web font. */
       body { margin: 0 }
