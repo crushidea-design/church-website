@@ -147,7 +147,7 @@ function useNextGenerationAppBadge() {
 function NextGenerationPages() {
   useNextGenerationHead();
   useNextGenerationAppBadge();
-  const { enabled, loading } = useSundaySchool2027Flag();
+  const { enabled, loading } = useSundaySchool2027Flag(true);
   const { isPastor, user, loading: authLoading } = useNextGenerationAuth();
   const { pathname, search, hash } = useLocation();
   const path = pathname.replace(/\/$/, '');
@@ -177,7 +177,12 @@ function NextGenerationPages() {
 
   if (loading) return <NextPagePlaceholder />;
   if (enabled && !section) {
-    return <Navigate replace to={{ pathname: '/next/school/intro', search, hash }} />;
+    return (
+      <>
+        <NextPagePlaceholder />
+        <Navigate replace to={{ pathname: '/next/school/intro', search, hash }} />
+      </>
+    );
   }
   const page = section === 'school'
     ? <NextGenerationSchool enabled={enabled} />

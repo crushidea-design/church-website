@@ -47,7 +47,10 @@ describe('next-generation navigation', () => {
   });
 
   it.each(['/next', '/next/'])('opens the same intro as the school tab at %s without mounting the old header', async path => {
-    expect(await render(path)).toBe('<span data-replace="true">/next/school/intro</span>');
+    const redirect = await render(path);
+    expect(redirect).toContain('<span data-replace="true">/next/school/intro</span>');
+    expect(redirect).toContain('한우리 주일학교');
+    expect(redirect).not.toContain('기존 메뉴');
     expect(await render(path + '?scrollTop=1#school-classes')).toContain('/next/school/intro?scrollTop=1#school-classes');
   });
 

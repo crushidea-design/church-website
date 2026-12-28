@@ -28,6 +28,51 @@ function metadata(hostname: string, pathname: string, surface?: string) {
   return { title: document.title, manifest: values['app-manifest'], appleIcon: values['app-apple-icon'] };
 }
 
+const schoolHtml = await readFile(new URL('next.html', root), 'utf8');
+const firstVisit = schoolHtml.match(/<script data-public-flag="">([\s\S]*?)<\/script>/)![1];
+function visit(pathname: string, enabled: unknown, checked = false, hostname = 'builttogether.church') {
+  const window: { schoolFirstVisit?: Promise<boolean> } = {};
+  const artwork: Record<string, {media?: string}> = {};
+  const requests: RequestInit[] = [];
+  const memory = new Map(checked ? [['school-flag-checked', '1']] : []);
+  vm.runInNewContext(firstVisit, {
+    window, location: { pathname, hostname }, AbortController, setTimeout, clearTimeout,
+    document: {
+      currentScript: { dataset: { publicFlag: 'masked-url' } },
+      getElementById: (id: string) => (artwork[id] = {}),
+    },
+    sessionStorage: { getItem: memory.get.bind(memory), setItem: memory.set.bind(memory) },
+    fetch: async (_url: string, options: RequestInit) => {
+      requests.push(options);
+      return { ok: true, json: () => ({ fields: { sunday_school_2027: { booleanValue: enabled } } }) };
+    },
+  });
+  return { artwork, requests, memory, result: window.schoolFirstVisit };
+}
+
+describe('public school document', () => {
+  it('requests just the landing art and a fresh public field without credentials', async () => {
+    const first = visit('/next/', true);
+    expect(await first.result).toBe(true);
+    expect(first.artwork).toEqual({ 'intro-art': { media: 'all' } });
+    expect(first.requests).toMatchObject([{ credentials: 'omit', cache: 'no-store' }]);
+    expect([...first.memory]).toEqual([['school-flag-checked', '1']]);
+    const again = visit('/next/school', true, true);
+    expect(again.artwork).toEqual({ 'school-art': { media: 'all' } });
+    expect(again.requests).toHaveLength(0);
+  });
+
+  it('skips other paths and hosts and never treats a string as a release', async () => {
+    const post = visit('/next/post/example', true);
+    expect(post.artwork).toEqual({});
+    expect(post.requests).toHaveLength(0);
+    expect(visit('/next', true, false, 'preview.web.app').requests).toHaveLength(0);
+    const malformed = visit('/next/school/intro', 'true');
+    expect(await malformed.result).toBe(false);
+    expect(malformed.memory.size).toBe(0);
+  });
+});
+
 describe('Hosting surface selection', () => {
   it('requires the RAAH build marker or exact production hostname', () => {
     expect(isRaahSurface('raah.builttogether.church')).toBe(true);
