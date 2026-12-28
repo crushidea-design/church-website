@@ -1,5 +1,5 @@
 import MaterialPlaceholder from '../next-generation/MaterialPlaceholder';
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, LibraryBig, Lock, Paperclip, Plus } from 'lucide-react';
 import { useAuth } from '../../lib/auth';
@@ -56,9 +56,9 @@ import {
   currentWeekLinks,
   preferredClass,
 } from './home/weeklyMaterials';
-import WeekPreparation from './admin/WeekPreparation';
 import { useSchoolPosts } from './home/useSchoolPosts';
 
+const WeekPreparation = lazy(() => import('./admin/WeekPreparation'));
 const RESOURCE_PAGE_SIZE = 8;
 const selectStyle = 'min-h-11 max-w-full rounded-lg border border-slate-200 bg-white px-2 sm:max-w-72';
 
@@ -178,7 +178,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
     ...weeklyAllowed,
   ])).sort();
-  const { posts: loaded, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, `${ngUser?.uid ?? ''}:${sundayKey}`);
+  const { posts: loaded, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, ngUser?.uid ?? null, sundayKey);
 
   // Also filter any previous view while a new membership or tab selection loads.
   const posts = useMemo(() => loaded.filter(post => canReadGuide(post, member, isPastor || isAdmin)),
@@ -279,7 +279,9 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     <div>
       <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
       {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
-        <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
+        <Suspense fallback={null}>
+          <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
+        </Suspense>
       )}
       {isRestricted && !classes.length ? (
         <p className="school-frame pt-4 text-sm font-bold text-emerald-950">

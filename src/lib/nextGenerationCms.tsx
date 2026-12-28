@@ -480,7 +480,9 @@ const NextGenerationCmsContext = createContext<NextGenerationCmsContextType>({
 export const isServerConfirmedCatalogSnapshot = (snapshot: { metadata: { fromCache: boolean } }) =>
   !snapshot.metadata.fromCache;
 
-export function NextGenerationCmsProvider({ children, listen = true }: { children: React.ReactNode; listen?: boolean }) {
+export function NextGenerationCmsProvider({ children, listen = true, resourcesOnly = false }: {
+  children: React.ReactNode; listen?: boolean; resourcesOnly?: boolean;
+}) {
   const [loading, setLoading] = useState(true);
   const [tabsLoading, setTabsLoading] = useState(true);
   const [topicsLoading, setTopicsLoading] = useState(true);
@@ -489,8 +491,10 @@ export function NextGenerationCmsProvider({ children, listen = true }: { childre
   const [introSections, setIntroSections] = useState<NextGenerationIntroSection[]>(DEFAULT_NEXT_GENERATION_INTRO_SECTIONS);
   const [topics, setTopics] = useState<NextGenerationTopic[]>(DEFAULT_NEXT_GENERATION_TOPICS);
 
+  // The school library uses tabs and topics. Keep those subscriptions alive
+  // when moving between the library and a page that needs the full catalog.
   useEffect(() => {
-    if (!listen) return;
+    if (!listen || resourcesOnly) return;
     const unsubs = [
       onSnapshot(
         query(collection(db, 'next_generation_departments'), orderBy('order', 'asc')),
@@ -502,6 +506,18 @@ export function NextGenerationCmsProvider({ children, listen = true }: { childre
         },
         () => setLoading(false)
       ),
+      onSnapshot(query(collection(db, 'next_generation_intro_sections'), orderBy('order', 'asc')), (snapshot) => {
+        if (!snapshot.empty) {
+          setIntroSections(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as NextGenerationIntroSection)));
+        }
+      }),
+    ];
+    return () => unsubs.forEach((unsubscribe) => unsubscribe());
+  }, [listen, resourcesOnly]);
+
+  useEffect(() => {
+    if (!listen) return;
+    const unsubs = [
       onSnapshot(
         query(collection(db, 'next_generation_resource_tabs'), orderBy('order', 'asc')),
         (snapshot) => {
@@ -512,11 +528,6 @@ export function NextGenerationCmsProvider({ children, listen = true }: { childre
         },
         () => setTabsLoading(false)
       ),
-      onSnapshot(query(collection(db, 'next_generation_intro_sections'), orderBy('order', 'asc')), (snapshot) => {
-        if (!snapshot.empty) {
-          setIntroSections(snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as any) } as NextGenerationIntroSection)));
-        }
-      }),
       onSnapshot(
         query(collection(db, 'next_generation_topics'), orderBy('order', 'asc')),
         { includeMetadataChanges: true },
