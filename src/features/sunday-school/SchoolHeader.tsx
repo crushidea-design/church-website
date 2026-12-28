@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, HelpCircle, LogIn, LogOut, Settings, X } from 'lucide-react';
+import { MaterialBell } from '../next-generation/MaterialInbox';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { getSafeNextGenerationListPath, NEXT_GENERATION_PATH } from '../../lib/nextGenerationResources';
 import './schoolTheme.css';
@@ -156,6 +157,7 @@ export default function SchoolHeader() {
               )}
               {!authLoading && isPastor && (
                 <>
+                  <MaterialBell />
                   <button
                     data-school-leave aria-label="다음세대 관리" onClick={() => setShowAdminModal(true)}
                     className="flex size-11 items-center justify-center rounded-lg text-emerald-800 transition hover:bg-emerald-50"
@@ -245,6 +247,7 @@ export default function SchoolHeader() {
               )}
               {!authLoading && isPastor && (
                 <>
+                  <MaterialBell />
                   <button
                     data-school-leave aria-label="다음세대 관리" onClick={() => setShowAdminModal(true)}
                     className="flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100"

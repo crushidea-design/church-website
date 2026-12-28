@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, HelpCircle, LogIn, LogOut, Settings, X } from 'lucide-react';
+import { MaterialBell } from './MaterialInbox';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import {
   NEXT_GENERATION_PATH,
@@ -193,6 +194,7 @@ export default function NextGenerationHeader() {
               )}
               {!authLoading && isPastor && (
                 <>
+                  <MaterialBell />
                   <button
                     aria-label="다음세대 관리"
                     onClick={() => setShowAdminModal(true)}
@@ -289,6 +291,7 @@ export default function NextGenerationHeader() {
               )}
               {!authLoading && isPastor && (
                 <>
+                  <MaterialBell />
                   <button
                     onClick={() => setShowAdminModal(true)}
                     className="flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-2 text-sm font-bold text-amber-800 hover:bg-amber-200 transition"

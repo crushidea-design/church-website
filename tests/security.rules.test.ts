@@ -20,6 +20,8 @@ vi.mock('../netlify/functions/_shared/firebase-admin.mjs', async () => {
 import commentHandler from '../netlify/functions/post-comments.mts';
 import { runScheduledJob } from '../netlify/functions/_shared/scheduled-job.mjs';
 import { getAppDb } from '../netlify/functions/_shared/firebase-admin.mjs';
+import { stageMaterialNotices, unreadMaterials } from '../firebase-functions/src/material-inbox';
+import { MCCHEYNE_AUTHOR_UID } from '../netlify/functions/_shared/mccheyne-site-state.mjs';
 import { claimNotification } from '../netlify/functions/_shared/notification-claim.mjs';
 
 const enabled = Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_STORAGE_EMULATOR_HOST);
@@ -738,6 +740,38 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     await Promise.all([ensureUserProfile(fresh as unknown as Firestore, user), ensureUserProfile(fresh as unknown as Firestore, user)]);
     expect((await fresh.doc('users/fresh').get()).data()).toMatchObject({ uid: 'fresh', role: 'user', displayName: 'New Member' });
   });
+
+  it('persists material alerts once, scoped to the recipient and independent of push registration', async () => {
+    const db = getAppDb();
+    const week = '2027-01-03';
+    const family = { kind: 'family' as const, week };
+    const notice = [{ id: 'family-' + week, message: '찬송 링크' }];
+    const collection = 'next_generation_notifications';
+    const path = collection + '/material-' + notice[0].id;
+    const pastor = env.authenticatedContext(MCCHEYNE_AUTHOR_UID).firestore();
+    const other = env.authenticatedContext('other').firestore();
+    await db.collection(collection).add({ uid: 'other', type: 'material', isRead: false });
+    await db.collection(collection).add({ uid: MCCHEYNE_AUTHOR_UID, type: 'announcement', isRead: false });
+    await Promise.all([stageMaterialNotices(db, family, notice), stageMaterialNotices(db, family, notice)]);
+    expect(await unreadMaterials(db)).toBe(1);
+    const list = await assertSucceeds(pastor.collection(collection)
+      .where('uid', '==', MCCHEYNE_AUTHOR_UID).where('type', '==', 'material').get());
+    expect(list.size).toBe(1);
+    expect(list.docs[0].data()).toMatchObject({ kind: 'family', week, isRead: false, message: '찬송 링크' });
+    await assertFails(other.doc(path).get());
+    await assertFails(other.doc(path).update({ isRead: true }));
+    await assertFails(pastor.doc(path).update({ message: 'overwrite' }));
+    await stageMaterialNotices(db, { kind: 'school', week }, [{ id: 'school-' + week, message: '공과' }]);
+    expect(await unreadMaterials(db)).toBe(2);
+    await assertSucceeds(pastor.doc(path).update({ isRead: true }));
+    expect((await stageMaterialNotices(db, family, notice)).pending).toHaveLength(0);
+    expect(await unreadMaterials(db)).toBe(1);
+    await assertSucceeds(pastor.doc(collection + '/material-school-' + week).update({ isRead: true }));
+    expect(await unreadMaterials(db)).toBe(0);
+    await db.doc('_weekly_material_alerts/previous').set({ status: 'sent' });
+    expect((await stageMaterialNotices(db, family, [{ id: 'previous', message: 'old' }])).pending).toHaveLength(0);
+    expect(await unreadMaterials(db)).toBe(0);
+  }, 15000);
 
   it('gives only one concurrent worker permission to send a scheduled notification', async () => {
     const db = getAppDb();
