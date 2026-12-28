@@ -192,7 +192,7 @@ describe('주차별 게시·누락 점검', () => {
 });
 
 // Each transaction stages writes until its callback succeeds. No Firestore or Drive endpoints are touched.
-function fixture() {
+function fixture(previews?: Parameters<typeof schoolPublisher>[3]) {
   type Row = Record<string, unknown>;
   const rows = new Map<string, Row>();
   const doc = (path: string) => ({
@@ -226,10 +226,33 @@ function fixture() {
   rows.set('users/' + MCCHEYNE_AUTHOR_UID, { role: 'admin', displayName: 'test', email: MCCHEYNE_AUTHOR_EMAIL });
   const source = { approved: vi.fn(async () => true), current: vi.fn(), download: vi.fn(async () => Buffer.from('%PDF-')), list: vi.fn(), meta: vi.fn() };
   const upload = vi.fn();
-  const publisher = schoolPublisher(db, source, upload);
+  const publisher = schoolPublisher(db, source, upload, previews);
   const candidates = names.map((name, i) => ({ folder, file: file(name, i), week: parseWeek(folder, topics, plan(week)), tab: plan(week).tabs[i] }));
   return { publisher, source, rows, upload, candidates };
 }
+
+it('stages the five approved files privately, keeping guide access and Sunday publication independent', async ({ onTestFinished }) => {
+  onTestFinished(() => { vi.useRealTimers(); });
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2027-01-03T05:25:00+09:00'));
+  const stage = vi.fn();
+  const { publisher, rows, upload, candidates, source } = fixture({ week, stage });
+  for (const candidate of candidates) await publisher.publish(candidate);
+  expect(stage.mock.calls.map(call => call[1])).toEqual(plan(week).tabs.slice(0, 5));
+  expect(upload).toHaveBeenCalledTimes(3);
+  expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(3);
+  expect(rows.has('_sunday_school_materials/' + week + '-elementary_script')).toBe(false);
+  source.approved.mockResolvedValueOnce(false);
+  await expect(publisher.publish(candidates[0])).rejects.toThrow('APPROVAL_EVIDENCE_REQUIRED');
+  rows.set('settings/next_generation_flags', { sunday_school_2027: false });
+  await publisher.publish(candidates[1]);
+  rows.set('settings/next_generation_flags', { sunday_school_2027: true });
+  vi.setSystemTime(new Date('2027-01-10T05:25:00+09:00'));
+  for (const candidate of candidates) await publisher.publish(candidate);
+  expect(stage).toHaveBeenCalledTimes(5);
+  expect(upload).toHaveBeenCalledTimes(8);
+  expect([...rows.keys()].filter(k => k.startsWith('posts/'))).toHaveLength(8);
+});
 
 describe('게시 직전 보호', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });

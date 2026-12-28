@@ -130,6 +130,24 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     await assertSucceeds(store.ref(official).getDownloadURL());
   });
 
+  it('requires the server for private lesson preparation even for approved teachers', async () => {
+    const path = 'pdfs/materials/sunday-school/preparation/2027-01-03/workbook_seum/test.pdf';
+    const index = '_sunday_school_previews/2027-01-03';
+    await env.withSecurityRulesDisabled(async c => {
+      await c.firestore().doc('next_generation_members/owner').set({ role: 'member', department: '교사', groupIds: ['seum'] });
+      await c.firestore().doc(index).set({ slots: {} });
+      await c.storage().ref(path).put(new Uint8Array([1]), {
+        contentType: 'application/pdf', customMetadata: { schoolGuide: 'preparation' },
+      });
+    });
+    for (const c of [env.unauthenticatedContext(), env.authenticatedContext('owner'), env.authenticatedContext('other')]) {
+      await assertFails(c.firestore().doc(index).get());
+      await assertFails(c.firestore().doc(index).set({ slots: {} }));
+      await assertFails(c.storage().ref(path).getDownloadURL());
+      await assertFails(c.storage().ref(path).delete());
+    }
+  });
+
   it('protects guide posts, text, PDFs and lists even on past Sundays', async () => {
     const profiles = {
       parent: { department: '학부모', groupIds: ['seum'] }, student: { department: '학생', groupId: 'seum' },

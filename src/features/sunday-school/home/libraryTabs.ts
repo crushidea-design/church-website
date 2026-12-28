@@ -1,4 +1,5 @@
-import { CLASS_TAB_IDS, guideClass, WEEKLY_TAB_NAMES } from './weeklyMaterials';
+import { CLASS_TAB_IDS, FIRST_RENEWED_WEEK, guideClass, WEEKLY_TAB_NAMES } from './weeklyMaterials';
+import { getCreatedAtTime } from '../../../lib/nextGenerationResources';
 import { STUDENT_ACCESSIBLE_TAB_SLUGS } from '../../../lib/nextGenerationAuth';
 import { HEIDELBERG_TOPIC_PREFIX } from '../admin/preparationCatalog';
 import {
@@ -50,6 +51,15 @@ export const ARCHIVED_TAB_LINKS: Array<{ id: string; name: string }> = [
   { id: 'elementary_workbook', name: '공과 (2025–26)' },
   { id: 'summer_bible_school', name: '여름성경학교 (2025–26)' },
 ];
+
+/** A January lesson prepared in December belongs in the new library. */
+export function isPastMaterial(post: { nextGenerationWeekKey?: string; createdAt?: unknown; subCategory?: string; nextGenerationTabSlug?: string }) {
+  if (ARCHIVED_TAB_LINKS.some(link => link.id === (post.nextGenerationTabSlug || post.subCategory))) return true;
+  const key = post.nextGenerationWeekKey;
+  if (key && /^\d{4}-\d{2}-\d{2}$/.test(key)) return key < FIRST_RENEWED_WEEK;
+  const time = getCreatedAtTime(post.createdAt);
+  return time > 0 && time < Date.parse(FIRST_RENEWED_WEEK + 'T00:00:00+09:00');
+}
 
 interface TabLike {
   id: string;

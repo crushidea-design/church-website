@@ -1,4 +1,5 @@
 import { FIRST_SCHOOL_WEEK, readSchoolPlan, schoolReleased } from './sunday-school-policy.js';
+import { preparationBatch, previewTab } from './school-preparation.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue, type Firestore, type Transaction, type QuerySnapshot } from 'firebase-admin/firestore';
 import { isGuideTab } from '../../src/lib/schoolGuideAccess.js';
@@ -164,7 +165,8 @@ async function uploadPdf(path: string, bytes: Buffer, token: string, tab: string
   }
 }
 
-export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Upload = uploadPdf) {
+export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Upload = uploadPdf,
+  preparation?: Pick<ReturnType<typeof preparationBatch>, 'week' | 'stage'>) {
   const catalog = db.collection('next_generation_topics').select('name', 'departmentSlug', 'isVisible');
   const posts = db.collection('posts');
   async function alreadyPosted(tx: Transaction, { week, tab }: Candidate) {
@@ -202,7 +204,17 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
     if (school) {
       if ((await receipt.get()).get('finished')) return 'skipped';
       if (!(await source.approved(candidate))) throw new MaterialHold('APPROVAL_EVIDENCE_REQUIRED');
-      if (!schoolReleased(week.date, tab, (await flag.get()).get('sunday_school_2027') === true)) return 'pending';
+      const enabled = (await flag.get()).get('sunday_school_2027') === true;
+      if (!schoolReleased(week.date, tab, enabled)) {
+        if (enabled && preparation?.week === week.date && previewTab(tab)) {
+          if (await db.runTransaction(tx => alreadyPosted(tx, candidate))) return 'pending';
+          await source.current(candidate);
+          const bytes = await source.download(file);
+          await source.current(candidate);
+          await preparation.stage(week.date, tab, bytes);
+        }
+        return 'pending';
+      }
     }
     const hash = createHash('sha256')
       .update(JSON.stringify([folder.id, week, file.id, file.name, file.version, file.md5Checksum]))
@@ -301,4 +313,9 @@ export function schoolPublisher(db: Firestore, source: SchoolDrive, upload: Uplo
     });
   }
   return { publish, plan: (date: string) => readSchoolPlan(db, date), topics: async () => topicCatalog(await catalog.get()) };
+}
+
+export function scheduledSchoolPublisher(db: Firestore, source: SchoolDrive) {
+  const preparation = preparationBatch(db, bucketName);
+  return { ...schoolPublisher(db, source, uploadPdf, preparation), commit: preparation.commit };
 }

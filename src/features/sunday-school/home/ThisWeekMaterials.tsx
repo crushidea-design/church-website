@@ -1,4 +1,5 @@
 import MaterialPlaceholder from '../../next-generation/MaterialPlaceholder';
+import NextPreparation from './NextPreparation';
 import { Link, useLocation } from 'react-router-dom';
 import { BookOpenText, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Lock, RefreshCw } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
@@ -19,7 +20,7 @@ const materials: Record<string, typeof workbook> = {
   family_worship: { Icon: HouseHeart, color: 'bg-amber-100 text-amber-900' },
 };
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, recentSunday, noClass, nextSunday, nextGuides, teacher, student, guest, guestMessage, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, links, events, sundayKey, recentSunday, noClass, nextSunday, preparation, lastWorship, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
   links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
@@ -27,7 +28,8 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
   recentSunday?: string;
   noClass: boolean;
   nextSunday: string;
-  nextGuides: Array<WeeklyMaterialGroup<NextGenerationPost>>;
+  preparation: Array<WeeklyMaterialGroup<NextGenerationPost>>;
+  lastWorship?: NextGenerationPost;
   teacher: boolean;
   student: boolean;
   guest: boolean;
@@ -46,8 +48,6 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
     ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
       .format(new Date(recentSunday + 'T12:00:00+09:00'))
     : date;
-  const [, nextMonth, nextDay] = nextSunday.split('-').map(Number);
-  const guides = nextGuides.flatMap(group => group.posts.map(post => ({ post, name: group.name })));
   const family = !guest && !student;
   const items = groups.flatMap(group => group.posts.map(post => ({
     post, tabId: group.tabId, name: group.tabId === 'family_worship' ? '가정예배지' : group.name,
@@ -131,17 +131,17 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
               {notice}{retry}
             </div>
           )}
-          {guides.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-slate-600">
-              <span>다음 주일 <time dateTime={nextSunday}>{nextMonth}월 {nextDay}일</time> 준비</span>
-              {guides.map(({ post, name }) => (
-                <Link key={post.id} state={state} className={secondary} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}>
-                  <ClipboardList size={16} aria-hidden="true" />{name}
-                  {post.isPublished === false && <UnpublishedBadge />}
-                </Link>
-              ))}
-            </div>
+          {family && !links.worship && lastWorship && (
+            <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(lastWorship.id)} state={state}
+              className={`${secondary} mt-2 w-full rounded-xl bg-amber-50 px-3 py-2 text-emerald-900`}>
+              <HouseHeart size={18} aria-hidden="true" />최근 가정예배지
+              <time className="ml-auto font-medium" dateTime={lastWorship.nextGenerationWeekKey}>
+                {new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'Asia/Seoul' })
+                  .format(new Date(lastWorship.nextGenerationWeekKey + 'T12:00:00+09:00'))}
+              </time>
+            </Link>
           )}
+          {teacher && <NextPreparation week={nextSunday} groups={preparation} />}
         </>
       )}
       {events.map(event => (
