@@ -17,7 +17,7 @@ export function SchoolBrand() {
 }
 
 /** Public branding only. Never carry over a previous viewer's role, class or material. */
-export default function NextPagePlaceholder({ bodyOnly = false }: { bodyOnly?: boolean }) {
+export default function NextPagePlaceholder({ bodyOnly = false, children }: React.PropsWithChildren<{ bodyOnly?: boolean }>) {
   return (
     <div data-next-pending role="status" aria-label="화면 준비 중" className={bodyOnly ? 'min-h-[50vh]' : 'min-h-screen bg-white'}>
       {!bodyOnly && (
@@ -27,11 +27,11 @@ export default function NextPagePlaceholder({ bodyOnly = false }: { bodyOnly?: b
           </div>
         </div>
       )}
-      <div aria-hidden="true" className="mx-auto max-w-7xl space-y-5 px-4 pt-6 sm:px-6 lg:px-8">
+      {children ?? <div aria-hidden="true" className="mx-auto max-w-7xl space-y-5 px-4 pt-6 sm:px-6 lg:px-8">
         <div className="h-48 rounded-2xl bg-[#f3f8f5] sm:h-72" />
         <div className="h-5 w-1/3 rounded-lg bg-[#edf3ef]" />
         <div className="h-3 w-2/3 rounded-lg bg-[#f3f6f4]" />
-      </div>
+      </div>}
     </div>
   );
 }

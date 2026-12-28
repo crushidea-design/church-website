@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { preload } from 'react-dom';
+import SchoolIntroHero from '../features/sunday-school/intro/SchoolIntroHero';
 import walkToChurch from '../features/sunday-school/intro/walk-to-church.webp';
 import bibleLandscape from '../features/sunday-school/home/assets/bible-landscape.webp';
 import { Navigate, useLocation } from 'react-router-dom';
@@ -152,6 +153,9 @@ function useNextGenerationAppBadge() {
 function NextGenerationPages() {
   useNextGenerationHead();
   useNextGenerationAppBadge();
+  // Preserve the public first paint through React's initial render and redirect.
+  // The marker is presentation only. It never authorizes a route or data query.
+  const [earlyIntro] = useState(() => typeof document !== 'undefined' && !!document.getElementById('school-launch-intro'));
   const { enabled, loading } = useSundaySchool2027Flag(true);
   const { isPastor, user, loading: authLoading } = useNextGenerationAuth();
   const { pathname, search, hash } = useLocation();
@@ -180,11 +184,14 @@ function NextGenerationPages() {
   }, [path]);
   const section = pathname.split('/').filter(Boolean)[1];
 
-  if (loading) return <NextPagePlaceholder />;
+  const welcome = (path === '/next' || path === '/next/school/intro') && (enabled || earlyIntro)
+    ? <div className="school-theme"><main className="school-frame"><SchoolIntroHero art={walkToChurch} /></main></div>
+    : null;
+  if (loading) return <NextPagePlaceholder>{welcome}</NextPagePlaceholder>;
   if (enabled && !section) {
     return (
       <>
-        <NextPagePlaceholder />
+        <NextPagePlaceholder>{welcome}</NextPagePlaceholder>
         <Navigate replace to={{ pathname: '/next/school/intro', search, hash }} />
       </>
     );

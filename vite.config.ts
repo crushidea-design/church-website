@@ -1,5 +1,8 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import SchoolIntroHero from './src/features/sunday-school/intro/SchoolIntroHero';
 import { readFileSync } from 'node:fs';
 import path from 'path';
 import {defineConfig} from 'vite';
@@ -22,6 +25,10 @@ export default defineConfig(() => {
             const database = encodeURIComponent(projectId) + '/databases/' + encodeURIComponent(firestoreDatabaseId);
             const flag = 'https://firestore.googleapis.com/v1/projects/' + database +
               '/documents/settings/next_generation_flags?mask.fieldPaths=sunday_school_2027';
+            // Inert until the public rollout check succeeds. The launch script
+            // reuses the fingerprinted image URL from the existing preload.
+            const intro = renderToStaticMarkup(createElement(SchoolIntroHero));
+            html = html.replace('<!--school-public-intro-->', () => intro);
             html = html.replace('src="/sunday-school-logo.svg"', `src="data:image/svg+xml;base64,${logo}"`)
               .replace('data-public-flag=""', `data-public-flag="${flag}"`);
             // Fetch the app styles immediately, but let the public header above
@@ -30,7 +37,8 @@ export default defineConfig(() => {
             for (const tag of styles) {
               html = html.replace(tag, tag.replace('rel="stylesheet"', 'rel="preload" as="style"'));
             }
-            return html.replace('</body>', styles.join('\n') + '\n  </body>');
+            // The launch script must see the styled intro on its first paint.
+            return html.replace('<script data-school-intro>', styles.join('\n') + '\n    <script data-school-intro>');
           },
         },
       },

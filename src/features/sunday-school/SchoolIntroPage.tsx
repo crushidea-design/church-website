@@ -1,21 +1,21 @@
 // Intro page for the 2027 Sunday school. Replaces the old pillar/gallery
 // intro; copy lives in intro/content.ts. Reuses the original lightbox pattern.
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock, Leaf, MapPin, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Leaf, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
 import { useIntroCatalog } from './api';
-import { SCHOOL_NAME, useSchoolIdentity } from './identity';
+import { useSchoolIdentity } from './identity';
 import {
   INTRO_CURRICULUM,
-  INTRO_HERO,
   INTRO_LOOKBACK,
   INTRO_MOTTO,
   INTRO_PRINCIPLES,
   INTRO_SCHEDULE,
   INTRO_TERMS,
 } from './intro/content';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import type { IntroGalleryImage } from './intro/content';
-import SchoolIntroIllustration from './intro/SchoolIntroIllustration';
+import SchoolIntroHero from './intro/SchoolIntroHero';
+import walkToChurch from './intro/walk-to-church.webp';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { prepareSchoolLink } from './home/publicMaterials';
 
@@ -67,28 +67,9 @@ export default function SchoolIntroPage() {
   }, [lightbox]);
 
   const sectionTitle = 'text-xl font-black tracking-tight text-emerald-950 sm:text-2xl';
-  const shortcutClass = 'inline-flex min-h-11 items-center justify-center gap-1.5 text-sm min-[360px]:text-[0.9375rem] sm:text-sm font-bold text-emerald-800 hover:underline underline-offset-4';
-
   return (
     <main className="school-frame pb-12">
-      <section className="grid items-center gap-6 border-b border-slate-200 py-7 md:grid-cols-[1.12fr_1fr] md:gap-10 md:py-10">
-        <div>
-          <p className="mb-2 text-xs font-bold tracking-[0.13em] text-emerald-700 uppercase">{SCHOOL_NAME.en}</p>
-          <h1 className="text-3xl leading-tight font-black tracking-tight text-emerald-950 sm:text-[2.6rem]">{SCHOOL_NAME.ko}</h1>
-          <p className="mt-4 text-base font-bold leading-relaxed text-emerald-800 sm:text-lg">
-            “{identity.motto}” <span className="inline-block text-sm font-medium text-slate-600">({identity.verseRef})</span>
-          </p>
-          <p className="mt-2 text-base leading-7 text-slate-700">{INTRO_HERO.lead}</p>
-          <nav aria-label="주일학교 방문 안내" className="mt-4 grid grid-cols-2 items-center gap-1 sm:mt-5 sm:flex sm:flex-wrap sm:gap-x-5">
-            <Link ref={libraryLink} to="/next/school" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-base sm:text-sm font-bold text-white hover:bg-emerald-800 sm:w-auto">
-              주일학교 자료 보기 <ArrowRight size={16} aria-hidden="true" />
-            </Link>
-            <a href="#school-classes" className={shortcutClass}><MapPin size={16} aria-hidden="true" /> 우리 아이 반·장소</a>
-            <a href="#school-schedule" className={shortcutClass}><Clock size={16} aria-hidden="true" /> 주일 시간표</a>
-          </nav>
-        </div>
-        <SchoolIntroIllustration />
-      </section>
+      <SchoolIntroHero art={walkToChurch} identity={identity} libraryLink={libraryLink} />
 
       <div className="grid gap-9 py-8 lg:grid-cols-[1.12fr_1fr] lg:gap-10 lg:py-10">
         <section className="min-w-0">

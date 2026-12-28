@@ -20,7 +20,7 @@
     <link id="school-art" rel="preload" as="image" media="not all" fetchpriority="high" href="/src/features/sunday-school/home/assets/bible-landscape.webp" />
     <script data-public-flag="">
       // Start only the matching public artwork and a single public field.
-      // A marker avoids a second read on repeat visits. It grants no access.
+      // A tab reuses its listener cache. Standalone launches may restore an old session marker.
       (() => {
         const path = location.pathname.replace(/\/$/, '');
         const intro = path === '/next' || path === '/next/school/intro';
@@ -29,14 +29,17 @@
         const url = document.currentScript.dataset.publicFlag;
         if (!url || location.hostname !== 'builttogether.church') return;
         const marker = 'school-flag-checked';
-        try { if (sessionStorage.getItem(marker)) return; } catch { return; }
+        const launch = intro && (window.navigator?.standalone || window.matchMedia?.('(display-mode: standalone)').matches);
+        try { if (!launch && sessionStorage.getItem(marker)) return; } catch { /* storage is optional */ }
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 4000);
         window.schoolFirstVisit = fetch(url, {
           credentials: 'omit', cache: 'no-store', signal: controller.signal,
         }).then(response => response.ok ? response.json() : null).then(data => {
           const enabled = data?.fields?.sunday_school_2027?.booleanValue;
-          if (typeof enabled === 'boolean') sessionStorage.setItem(marker, '1');
+          if (typeof enabled === 'boolean') {
+            try { sessionStorage.setItem(marker, '1'); } catch { /* no session storage */ }
+          }
           return enabled === true;
         }).catch(() => false).finally(() => clearTimeout(timer));
       })();
@@ -71,7 +74,25 @@
           </span>
         </div>
       </div>
+      <template id="school-intro-template">
+        <div id="school-launch-intro" class="school-theme"><main class="school-frame"><!--school-public-intro--></main></div>
+      </template>
     </div>
+    <script data-school-intro>
+      // Show only the public intro, while module downloads and sign-in continue.
+      // Once React takes over, its live flag and access checks own every screen.
+      window.schoolFirstVisit?.then(enabled => {
+        if (enabled !== true || performance.now() >= 5000) return;
+        const path = location.pathname.replace(/\/$/, '');
+        if (path !== '/next' && path !== '/next/school/intro') return;
+        const template = document.getElementById('school-intro-template');
+        if (!template || !document.getElementById('school-boot')) return;
+        const image = template.content.querySelector('img');
+        if (!image) return;
+        image.src = document.getElementById('intro-art').href;
+        template.replaceWith(template.content);
+      });
+    </script>
     <script type="module">
       import NextGenerationRoutes from './src/pages/NextGenerationRoutes';
       import { mountApp } from './src/main.tsx';

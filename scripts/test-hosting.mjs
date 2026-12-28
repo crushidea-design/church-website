@@ -30,6 +30,12 @@ if (process.argv.includes('--check')) {
         const preload = html.indexOf('rel="preload" as="style"');
         assert.ok(preload > 0 && preload < header);
         assert.ok(html.indexOf('rel="stylesheet"') > header, 'App CSS must not block the public header');
+        assert.ok(html.indexOf('<script data-school-intro>') > html.lastIndexOf('rel="stylesheet"'));
+        const intro = html.match(/<template id="school-intro-template">([\s\S]*?)<\/template>/)?.[1];
+        assert.ok(intro?.includes('주일학교 자료 보기'));
+        assert.match(intro, /href="\/next\/school"/);
+        assert.match(intro, /<img /);
+        assert.doesNotMatch(intro, /<img[^>]* src=|school-public-intro|관리자|로그아웃|반 관리/);
         assert.doesNotMatch(html, /\/assets\/(?:motion|Layout|Home)-[^"]+\.js/);
       } else {
         assert.ok(html.includes('<div id="root"></div>'));
