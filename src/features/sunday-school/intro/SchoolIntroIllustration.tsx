@@ -1,9 +1,9 @@
-import walkToChurch from './walk-to-church.webp';
+import React from 'react';
 
-export default function SchoolIntroIllustration() {
+export default function SchoolIntroIllustration({ src }: { src?: string }) {
   return (
     <img
-      src={walkToChurch}
+      src={src}
       fetchPriority="high"
       width={1536}
       height={1024}

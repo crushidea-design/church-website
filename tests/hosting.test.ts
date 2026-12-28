@@ -30,8 +30,8 @@ function metadata(hostname: string, pathname: string, surface?: string) {
 
 const schoolHtml = await readFile(new URL('next.html', root), 'utf8');
 const firstVisit = schoolHtml.match(/<script data-public-flag="">([\s\S]*?)<\/script>/)![1];
-function visit(pathname: string, enabled: unknown, checked = false, hostname = 'builttogether.church') {
-  const window: { schoolFirstVisit?: Promise<boolean> } = {};
+function visit(pathname: string, enabled: unknown, checked = false, hostname = 'builttogether.church', standalone = false) {
+  const window: { navigator: { standalone: boolean }; schoolFirstVisit?: Promise<boolean> } = { navigator: { standalone } };
   const artwork: Record<string, {media?: string}> = {};
   const requests: RequestInit[] = [];
   const memory = new Map(checked ? [['school-flag-checked', '1']] : []);
@@ -50,6 +50,25 @@ function visit(pathname: string, enabled: unknown, checked = false, hostname = '
   return { artwork, requests, memory, result: window.schoolFirstVisit };
 }
 
+const showIntro = schoolHtml.match(/<script data-school-intro>([\s\S]*?)<\/script>/)![1];
+async function launchIntro(pathname: string, enabled: unknown, elapsed = 800, boot = true) {
+  const image = { src: '' };
+  const content = { querySelector: (selector: string) => selector === 'img' ? image : null };
+  let shown = false;
+  const elements: Record<string, unknown> = {
+    'intro-art': { href: '/assets/art.webp' },
+    'school-boot': boot ? {} : null,
+    'school-intro-template': { content, replaceWith: (node: unknown) => { shown = node === content; } },
+  };
+  const schoolFirstVisit = Promise.resolve(enabled);
+  vm.runInNewContext(showIntro, {
+    window: { schoolFirstVisit }, location: { pathname }, performance: { now: () => elapsed },
+    document: { getElementById: (id: string) => elements[id] },
+  });
+  await schoolFirstVisit;
+  return shown && image.src;
+}
+
 describe('public school document', () => {
   it('requests just the landing art and a fresh public field without credentials', async () => {
     const first = visit('/next/', true);
@@ -60,6 +79,24 @@ describe('public school document', () => {
     const again = visit('/next/school', true, true);
     expect(again.artwork).toEqual({ 'school-art': { media: 'all' } });
     expect(again.requests).toHaveLength(0);
+  });
+
+  it('rechecks the public flag on a restored standalone intro launch only', async () => {
+    expect(visit('/next', true, true).requests).toHaveLength(0);
+    expect(visit('/next/school', true, true, 'builttogether.church', true).requests).toHaveLength(0);
+    const restored = visit('/next', true, true, 'builttogether.church', true);
+    expect(restored.requests).toHaveLength(1);
+    expect(await restored.result).toBe(true);
+  });
+
+  it('shows the public intro before app modules only for a fresh, positive result', async () => {
+    expect(await launchIntro('/next/', true)).toBe('/assets/art.webp');
+    expect(await launchIntro('/next/school/intro', true)).toBe('/assets/art.webp');
+    expect(await launchIntro('/next/school', true)).toBe(false);
+    expect(await launchIntro('/next', false)).toBe(false);
+    expect(await launchIntro('/next', 'true')).toBe(false);
+    expect(await launchIntro('/next', true, 5000)).toBe(false);
+    expect(await launchIntro('/next', true, 900, false)).toBe(false);
   });
 
   it('skips other paths and hosts and never treats a string as a release', async () => {

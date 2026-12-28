@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Sparkles, Users, X } from 'lucide-react';
 import { NextGenerationIntroSection } from '../../lib/nextGenerationCms';
+import walkToChurch from '../sunday-school/intro/walk-to-church.webp';
 import SchoolIntroIllustration from '../sunday-school/intro/SchoolIntroIllustration';
 import SchoolIdentityHeroCopy from '../sunday-school/SchoolIdentityHeroCopy';
 import {
@@ -229,7 +230,7 @@ export default function IntroPage({
           </div>
 
           {schoolMode ? (
-            <SchoolIntroIllustration />
+            <SchoolIntroIllustration src={walkToChurch} />
           ) : (
             <div className="overflow-hidden rounded-lg border border-sky-100 shadow-sm">
               <img
