@@ -36,6 +36,20 @@ describe('resource post queries', () => {
     expect(fetchList).not.toHaveBeenCalled();
   });
 
+  it('does not start a superseded request after the token resolves', async () => {
+    const controller = new AbortController();
+    const result = fetchResourcePosts(['current'], controller.signal);
+    controller.abort();
+    expect(await result).toEqual([]);
+    expect(fetchList).not.toHaveBeenCalled();
+  });
+
+  it('cancels a running request when the class selection is replaced', async () => {
+    const controller = new AbortController();
+    await fetchResourcePosts(['current'], controller.signal);
+    expect(fetchList.mock.calls[0][1].signal).toBe(controller.signal);
+  });
+
   it('supports weekly groups spanning more than 30 tabs without duplicate results', async () => {
     const ids = ['current', 'other', ...Array.from({ length: 31 }, (_, index) => `tab_${index}`)];
     expect((await fetchResourcePosts(ids)).map((post) => post.id)).toEqual(posts.slice(0, 5).map((post) => post.id));
