@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearPublicMaterials, loadPublicMaterials, peekPublicMaterials } from './publicMaterials';
-import { useSchoolPosts } from './useSchoolPosts';
+import { clearPublicMaterials, loadPublicMaterials, peekPublicMaterials, prepareDirectVisit, prepareSchoolLink } from './publicMaterials';
+import { schoolDay } from './useSchoolDay';
+import { showSchoolPosts, useSchoolPosts } from './useSchoolPosts';
 
 const token = vi.hoisted(() => vi.fn());
 vi.mock('../../../lib/firebase', () => ({ auth: { currentUser: { getIdToken: token } } }));
@@ -19,6 +20,35 @@ function List({ uid = null, drafts = false, ids = tabs, week = sunday }: {
   return <>{loading ? 'pending' : posts.map(p => p.id).join(',')}</>;
 }
 
+describe('published school materials and admin drafts', () => {
+  const draft = { ...script, id: 'draft', isPublished: false };
+  it('shows published posts first, then appends only matching drafts without duplication', async () => {
+    const show = vi.fn();
+    const drafts = Promise.resolve([draft, { ...draft, id: script.id }, { ...draft, id: 'other', subCategory: 'other' }]);
+    const done = showSchoolPosts(tabs, [script], drafts, new AbortController().signal, show);
+    expect(show.mock.calls).toEqual([[[script]]]);
+    await done;
+    expect(show).toHaveBeenLastCalledWith([script, draft]);
+  });
+
+  it('never appends drafts from a previous view or shows them as published', async () => {
+    const show = vi.fn();
+    const controller = new AbortController();
+    const done = showSchoolPosts(tabs, [script, draft], Promise.resolve([draft]), controller.signal, show);
+    controller.abort();
+    await done;
+    expect(show.mock.calls).toEqual([[[script]]]);
+  });
+
+  it('waits for admin drafts before concluding that a list is empty', async () => {
+    const show = vi.fn();
+    const done = showSchoolPosts(tabs, [], Promise.resolve([draft]), new AbortController().signal, show);
+    expect(show).not.toHaveBeenCalled();
+    await done;
+    expect(show).toHaveBeenCalledWith([draft]);
+  });
+});
+
 describe('anonymous school list', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -28,6 +58,75 @@ describe('anonymous school list', () => {
     clearPublicMaterials();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+
+  const link = { getBoundingClientRect: () => ({ top: 130, bottom: 180, height: 50 }) } as HTMLAnchorElement;
+  it('starts only a direct guest request, after authentication and before the normal load', async () => {
+    const path = '/next/school';
+    const auth = { currentUser: null, authStateReady: vi.fn().mockResolvedValue(undefined) };
+    vi.stubGlobal('location', { pathname: path });
+    prepareDirectVisit('/next/school/class', auth);
+    expect(auth.authStateReady).not.toHaveBeenCalled();
+    prepareDirectVisit(path, { ...auth, currentUser: {} as import('firebase/auth').User });
+    await Promise.resolve();
+    expect(fetchList).not.toHaveBeenCalled();
+    prepareDirectVisit(path, auth);
+    expect(fetchList).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(fetchList).toHaveBeenCalledOnce();
+    await loadPublicMaterials(schoolDay().sunday);
+    expect(fetchList).toHaveBeenCalledOnce();
+  });
+
+  it('skips the early load after leaving the school address', async () => {
+    vi.stubGlobal('location', { pathname: '/next/school/intro' });
+    prepareDirectVisit('/next/school/', { currentUser: null, authStateReady: async () => {} });
+    await Promise.resolve();
+    expect(fetchList).not.toHaveBeenCalled();
+  });
+
+  function showIntro(visible = true, saveData = false) {
+    vi.stubGlobal('window', { innerHeight: 844 });
+    vi.stubGlobal('document', { visibilityState: visible ? 'visible' : 'hidden' });
+    vi.stubGlobal('navigator', { connection: { saveData } });
+  }
+
+  it('opens the public list from the intro without requesting it again on tap', async () => {
+    showIntro();
+    const code = vi.fn();
+    prepareSchoolLink(link, true, code);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(code).toHaveBeenCalledOnce();
+    const week = schoolDay().sunday;
+    expect(renderToStaticMarkup(<List week={week} />)).toBe('public');
+    await loadPublicMaterials(week);
+    expect(fetchList).toHaveBeenCalledOnce();
+    expect(token).not.toHaveBeenCalled();
+  });
+
+  it('only prepares code for a signed-in viewer and cancels on early navigation', async () => {
+    showIntro();
+    const code = vi.fn();
+    prepareSchoolLink(link, true, code)();
+    prepareSchoolLink(link, false, code);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(code).toHaveBeenCalledOnce();
+    expect(fetchList).not.toHaveBeenCalled();
+  });
+
+  it('avoids speculative data for hidden pages, offscreen links and data saving', async () => {
+    const code = vi.fn();
+    showIntro(false);
+    prepareSchoolLink(link, true, code);
+    await vi.advanceTimersByTimeAsync(700);
+    showIntro(true, true);
+    prepareSchoolLink(link, true, code);
+    await vi.advanceTimersByTimeAsync(700);
+    showIntro();
+    prepareSchoolLink({ getBoundingClientRect: () => ({ top: 900, bottom: 950, height: 50 }) } as HTMLAnchorElement, true, code);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(code).not.toHaveBeenCalled();
+    expect(fetchList).not.toHaveBeenCalled();
   });
 
   it('joins the early request and sends no credentials even if sign-in finishes', async () => {

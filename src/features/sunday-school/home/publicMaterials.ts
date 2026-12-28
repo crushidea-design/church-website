@@ -2,6 +2,8 @@ import { fetchAnonymousPosts } from '../../../lib/nextGenerationPostQuery';
 import { isGuidePost } from '../../../lib/schoolGuideAccess';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
 import { GUEST_WEEKLY_TAB_IDS } from './weeklyMaterials';
+import { schoolDay } from './useSchoolDay';
+import type { Auth } from 'firebase/auth';
 
 // Only a guest's two public tabs, in this document's memory. Never persist
 // material responses, and never put a signed-in request in this slot.
@@ -14,6 +16,31 @@ let pending: { sunday: string; promise: Promise<NextGenerationPost[]> } | undefi
 export function clearPublicMaterials() {
   snapshot = undefined;
   pending = undefined;
+}
+
+// On a direct visit the SDK can finish before React mounts the routes.
+// Don't guess the viewer from storage or launch a second list for members.
+export function prepareDirectVisit(path: string, auth: Pick<Auth, 'authStateReady' | 'currentUser'>) {
+  if (path !== '/next/school' && path !== '/next/school/') return;
+  void auth.authStateReady().then(() => {
+    if (!auth.currentUser && location.pathname === path) return loadPublicMaterials(schoolDay().sunday);
+  }).catch(() => { /* The page retries through its normal load. */ });
+}
+
+// Only speculate while the intro's main action is visible. Ordinary
+// navigation never has to wait for this timer or for an idle callback.
+export function prepareSchoolLink(link: HTMLAnchorElement, guest: boolean, loadCode: () => void) {
+  const timer = setTimeout(() => {
+    const network = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (document.visibilityState !== 'visible' || network?.saveData || network?.effectiveType?.includes('2g')) return;
+    const bounds = link.getBoundingClientRect();
+    if (bounds.height <= 0 || bounds.bottom <= 0 || bounds.top >= window.innerHeight) return;
+    loadCode();
+    if (guest && !snapshot && !pending) {
+      void loadPublicMaterials(schoolDay().sunday).catch(() => {});
+    }
+  }, 650);
+  return () => clearTimeout(timer);
 }
 
 export function usesPublicMaterials(ids: string[], userId: string | null, includeDrafts: boolean) {

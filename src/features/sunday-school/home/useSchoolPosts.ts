@@ -30,6 +30,23 @@ const isSchoolPost = (post: NextGenerationPost, tabIds: string[]) => {
   return tabIds.includes(post.nextGenerationTabSlug || post.subCategory || '');
 };
 
+// Show published lessons immediately, even when the admin's draft query
+// is slow. Avoid an empty state until both lists are available.
+export async function showSchoolPosts(
+  ids: string[], rows: NextGenerationPost[], drafts: Promise<NextGenerationPost[]> | undefined,
+  signal: AbortSignal, show: (posts: NextGenerationPost[]) => void,
+) {
+  if (signal.aborted) return;
+  const posts = rows.filter(post => isSchoolPost(post, ids) && post.isPublished === true);
+  if (posts.length || !drafts) show(posts);
+  if (!drafts) return;
+  const pending = await drafts;
+  if (signal.aborted) return;
+  const seen = new Set(rows.map(post => post.id));
+  const extra = pending.filter(post => !seen.has(post.id) && isSchoolPost(post, ids));
+  if (extra.length || !posts.length) show([...posts, ...extra]);
+}
+
 /**
  * Posts for the given tabs (published ones; plus unpublished ones for the site
  * admin only, since the rules would deny that query for everyone else).
@@ -54,26 +71,21 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, us
   } | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     const { ids, includeUnpublished, guest, sunday } = request;
     const load = async () => {
       try {
-        // Admin drafts are independent of published resources. A failed draft
-        // request must not prevent the regular list from rendering.
-        const [published, drafts] = await Promise.all([
-          guest ? loadPublicMaterials(sunday) : fetchResourcePosts(ids),
-          includeUnpublished ? fetchUnpublishedPosts().catch(err => {
-            console.error('Error fetching unpublished posts:', err);
-            return [];
-          }) : [],
-        ]);
-        const seen = new Set(published.map(post => post.id));
-        const merged = [...published, ...drafts.filter(post => !seen.has(post.id))];
-        if (cancelled) return;
-        const posts = merged.filter(post => isSchoolPost(post, ids) && (includeUnpublished || post.isPublished === true));
-        setResult({ request, posts, error: null });
+        // Only the anonymous promise is shared across visits. The account's
+        // request can be cancelled when its identity or assigned tabs change.
+        const drafts = includeUnpublished ? fetchUnpublishedPosts().catch(err => {
+          if (!signal.aborted) console.error('Error fetching unpublished posts:', err);
+          return [];
+        }) : undefined;
+        const rows = await (guest ? loadPublicMaterials(sunday) : fetchResourcePosts(ids, signal));
+        await showSchoolPosts(ids, rows, drafts, signal, posts => setResult({ request, posts, error: null }));
       } catch (err) {
-        if (cancelled) return;
+        if (signal.aborted) return;
         console.error('Error fetching next generation posts:', err);
         setResult({ request, posts: [], error: '자료를 불러오는 중 오류가 발생했습니다.' });
         try {
@@ -84,9 +96,7 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, us
       }
     };
     void load();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [request]);
 
   const current = result?.request === request ? result : null;

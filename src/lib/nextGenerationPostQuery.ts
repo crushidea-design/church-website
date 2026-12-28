@@ -14,11 +14,12 @@ async function requestPosts(ids: Set<string>, options: RequestInit): Promise<Nex
   return (data.posts as NextGenerationPost[]).filter(p => ids.has(p.nextGenerationTabSlug || p.subCategory || ''));
 }
 
-export async function fetchResourcePosts(resourceIds: string[]): Promise<NextGenerationPost[]> {
+export async function fetchResourcePosts(resourceIds: string[], signal?: AbortSignal): Promise<NextGenerationPost[]> {
   const ids = new Set(resourceIds.filter(Boolean));
   if (!ids.size) return [];
   const token = await auth.currentUser?.getIdToken();
-  return requestPosts(ids, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+  if (signal?.aborted) return [];
+  return requestPosts(ids, { headers: token ? { Authorization: 'Bearer ' + token } : {}, signal });
 }
 
 // A sign-in can finish while the public request is in flight. Never attach

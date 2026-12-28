@@ -75,6 +75,9 @@
     <script type="module">
       import NextGenerationRoutes from './src/pages/NextGenerationRoutes';
       import { mountApp } from './src/main.tsx';
+      import { auth } from './src/lib/firebase';
+      import { prepareDirectVisit } from './src/features/sunday-school/home/publicMaterials';
+      prepareDirectVisit(location.pathname, auth);
       mountApp({ NextGenerationRoutes });
     </script>
   </body>

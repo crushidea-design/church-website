@@ -1,6 +1,6 @@
 // Intro page for the 2027 Sunday school. Replaces the old pillar/gallery
 // intro; copy lives in intro/content.ts. Reuses the original lightbox pattern.
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock, Leaf, MapPin, Sprout, TreeDeciduous, Trees, X } from 'lucide-react';
 import { useIntroCatalog } from './api';
 import { SCHOOL_NAME, useSchoolIdentity } from './identity';
@@ -16,6 +16,8 @@ import {
 import { Link, useLocation } from 'react-router-dom';
 import type { IntroGalleryImage } from './intro/content';
 import SchoolIntroIllustration from './intro/SchoolIntroIllustration';
+import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
+import { prepareSchoolLink } from './home/publicMaterials';
 
 const CLASS_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
   seed: Sprout,
@@ -31,6 +33,14 @@ const formatTermDate = (key: string) => {
 
 export default function SchoolIntroPage() {
   const { hash, key } = useLocation();
+  const { user, loading } = useNextGenerationAuth();
+  const libraryLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (loading || hash || !libraryLink.current) return;
+    return prepareSchoolLink(libraryLink.current, !user, () => {
+      void import('./SchoolLibraryPage').catch(() => {});
+    });
+  }, [user, loading, hash]);
   const catalog = useIntroCatalog();
   const { identity } = useSchoolIdentity();
   const classes = catalog.classes.filter((item) => item.isVisible).sort((a, b) => a.order - b.order);
@@ -70,7 +80,7 @@ export default function SchoolIntroPage() {
           </p>
           <p className="mt-2 text-base leading-7 text-slate-700">{INTRO_HERO.lead}</p>
           <nav aria-label="주일학교 방문 안내" className="mt-4 grid grid-cols-2 items-center gap-1 sm:mt-5 sm:flex sm:flex-wrap sm:gap-x-5">
-            <Link to="/next/school" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-base sm:text-sm font-bold text-white hover:bg-emerald-800 sm:w-auto">
+            <Link ref={libraryLink} to="/next/school" className="col-span-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 text-base sm:text-sm font-bold text-white hover:bg-emerald-800 sm:w-auto">
               주일학교 자료 보기 <ArrowRight size={16} aria-hidden="true" />
             </Link>
             <a href="#school-classes" className={shortcutClass}><MapPin size={16} aria-hidden="true" /> 우리 아이 반·장소</a>
