@@ -4,11 +4,13 @@ import {
   getAppDb, initializeFirebaseAdmin, isVerifiedOwner, jsonResponse, verifyRequestUser,
 } from '../../netlify/functions/_shared/firebase-admin.mjs';
 import { canReadGuide, isGuidePost, isGuideTab } from '../../src/lib/schoolGuideAccess.js';
+import { canPreview, preparationWeek, previewCollection, previewPath, previewTab } from './school-preparation.js';
 
 const bucket = 'gen-lang-client-0036445484.firebasestorage.app';
 const uploadPath = '/api/school/guide-upload';
 const listPath = '/api/school/materials';
-export const config = { path: [listPath, uploadPath, '/api/school/guide-file'] };
+const preparationPath = '/api/school/preparation';
+export const config = { path: [listPath, uploadPath, '/api/school/guide-file', preparationPath] };
 
 function result(data: unknown, status = 200) {
   const response = jsonResponse(data, status);
@@ -35,6 +37,38 @@ async function access(req: Request) {
 
 type Viewer = NonNullable<Awaited<ReturnType<typeof access>>>;
 
+async function preparation(url: URL, viewer: Viewer) {
+  const week = preparationWeek();
+  const tab = url.searchParams.get('tab');
+  if (!week || week !== url.searchParams.get('week') ||
+      !canPreview(tab ?? 'elementary_script', viewer.member, viewer.manager)) return result({ code: 'FORBIDDEN' }, 403);
+  const db = getAppDb();
+  const [flag, batch] = await Promise.all([
+    db.collection('settings').doc('next_generation_flags').get(),
+    db.collection(previewCollection).doc(week).get(),
+  ]);
+  if (flag.data()?.sunday_school_2027 !== true) return result({ code: 'FORBIDDEN' }, 403);
+  const slots = batch.data()?.slots ?? {};
+  const tabs = Object.keys(slots).filter(id => canPreview(id, viewer.member, viewer.manager)
+    && typeof slots[id] === 'string' && /^[a-f0-9]{64}$/.test(slots[id]));
+  if (tab === null) return result({ week, tabs });
+  if (!previewTab(tab) || !tabs.includes(tab)) return result({ code: 'NOT_FOUND' }, 404);
+  const digest = slots[tab];
+  const path = previewPath(week, tab, digest);
+  const storage = getStorage().bucket(bucket);
+  const [meta] = await storage.file(path).getMetadata();
+  if (meta.metadata?.schoolGuide !== 'preparation' || meta.metadata.week !== week ||
+      meta.metadata.tab !== tab || meta.metadata.digest !== digest ||
+      meta.metadata.firebaseStorageDownloadTokens || meta.contentType !== 'application/pdf' ||
+      !meta.generation || !(Number(meta.size) > 0 && Number(meta.size) <= 20 * 1024 * 1024))
+    return result({ code: 'FORBIDDEN' }, 403);
+  const [bytes] = await storage.file(path, { generation: meta.generation }).download();
+  return new Response(new Uint8Array(bytes), { headers: {
+    'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': `attachment; filename="${week}-${tab}.pdf"`, 'Content-Security-Policy': "default-src 'none'; sandbox",
+  } });
+}
+
 // A Firestore list cannot safely return mixed public and teacher documents.
 // Keep the existing index and latest-300 window, projecting only library fields.
 async function library(url: URL, viewer: Viewer) {
@@ -52,8 +86,12 @@ async function library(url: URL, viewer: Viewer) {
   }
   const tabs = new Set(url.searchParams.getAll('tab').filter(tab => /^[a-z0-9_-]{1,64}$/.test(tab)));
   if (!tabs.size || tabs.size > 100) return result({ code: 'INVALID_TABS' }, 400);
-  const snapshot = await getAppDb().collection('posts').where('isPublished', '==', true)
-    .where('category', '==', 'next_generation').orderBy('createdAt', 'desc').limit(300)
+  const published = getAppDb().collection('posts').where('isPublished', '==', true)
+    .where('category', '==', 'next_generation').orderBy('createdAt', 'desc');
+  // A separate historical window keeps the 2025–26 archive accessible as new weeks accrue.
+  const query = url.searchParams.get('scope') === 'archive'
+    ? published.where('createdAt', '<', new Date('2027-01-03T00:00:00+09:00')) : published;
+  const snapshot = await query.limit(300)
     .select('title', 'content', 'subCategory', 'nextGenerationTabSlug', 'nextGenerationDepartmentSlug',
       'nextGenerationTopicId', 'nextGenerationWeekKey', 'createdAt', 'attachmentCount', 'isArchived', 'sortOrder').get();
   return result({ posts: snapshot.docs.flatMap(doc => {
@@ -142,6 +180,7 @@ export default async function schoolMaterials(req: Request) {
     const viewer = await access(req);
     if (!viewer) return result({ code: 'AUTH_REQUIRED' }, 401);
     if (uploading) return await upload(req, url, viewer);
+    if (url.pathname === preparationPath) return await preparation(url, viewer);
     return await (list ? library(url, viewer) : guideFile(url, viewer));
   } catch {
     return result({ code: 'UNAVAILABLE' }, 503);

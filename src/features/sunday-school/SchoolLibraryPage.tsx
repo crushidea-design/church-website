@@ -37,6 +37,7 @@ import SchoolParticipation from './home/SchoolParticipation';
 import { buildWeekHeroModel, upcomingSchoolEvents, YEAR_END_BREAK } from './home/weekHero';
 import {
   ARCHIVED_TAB_LINKS,
+  isPastMaterial,
   GUIDE_RESOURCE,
   isGuide,
   isWorkbook,
@@ -49,6 +50,8 @@ import {
 } from './home/libraryTabs';
 import {
   CLASS_TAB_IDS,
+  FIRST_RENEWED_WEEK,
+  LEGACY_WORKBOOK,
   guideClass,
   GUEST_WEEKLY_TAB_IDS,
   getWeeklyTabIds,
@@ -163,22 +166,32 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
     if (isGuide(tab.id)) return canReadGuideTab(tab.id, member, isPastor || isAdmin);
     return true;
   });
+  const archive = searchParams.get('archive') === '1';
+  const historicalTabs = [
+    ...roleTabs.filter(tab => !isWorkbook(tab.id) && !guideClass(tab.id)),
+    ...ARCHIVED_TAB_LINKS.filter(link => !studentTabs || studentTabs.includes(link.id)).map(link => ({
+      ...link, slug: link.id, description: '', icon: LibraryBig, departmentSlug: 'elementary', isGuestOpen: false,
+    } as ResourceTabItem)),
+  ];
   const { visible: allowedTabs, workbooks, guides, activeTab, unavailable } = libraryNavigation(
-    roleTabs, searchParams.get('resource'), classFilter === 'all' ? undefined : CLASS_TAB_IDS[classFilter],
+    archive ? historicalTabs : roleTabs, searchParams.get('resource'), classFilter === 'all' ? undefined : CLASS_TAB_IDS[classFilter],
   );
   const workbookClasses = visibleClasses.filter(item => workbooks.some(tab => tab.id === CLASS_TAB_IDS[item.id]));
   const workbookClass = workbookClasses.find(item => CLASS_TAB_IDS[item.id] === activeTab?.id);
-  const guestTabId = allowedTabs.find(tab => tab.isGuestOpen)?.id;
+  const guestTabId = roleTabs.find(tab => tab.isGuestOpen)?.id;
   const isActiveLocked = unavailable || (isGuest && !!activeTab && activeTab.id !== guestTabId);
 
   // Both lists share the same role filter. Selecting a class never grants a workbook.
   const weeklyAllowed = getWeeklyTabIds('all').filter(id =>
     roleTabs.some(tab => tab.id === id) && (!isGuest || GUEST_WEEKLY_TAB_IDS.includes(id)));
+  if (hasAccess) weeklyAllowed.push(LEGACY_WORKBOOK);
   const fetchTabIds = Array.from(new Set([
-    ...allowedTabs.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
+    ...libraryNavigation(roleTabs, null).visible.filter(tab => !isGuest || tab.id === guestTabId).map(tab => tab.id),
     ...weeklyAllowed,
   ])).sort();
   const { posts: loaded, loading, error, retry } = useSchoolPosts(fetchTabIds, isAdmin, ngUser?.uid ?? null, sundayKey);
+  const history = useSchoolPosts(archive && activeTab && !isActiveLocked ? [activeTab.id] : [], false, ngUser?.uid ?? null, sundayKey, true);
+  const libraryState = archive ? history : { loading, error, retry };
 
   // Also filter any previous view while a new membership or tab selection loads.
   const posts = useMemo(() => loaded.filter(post => canReadGuide(post, member, isPastor || isAdmin)),
@@ -187,18 +200,25 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const weeklyOptions = { classFilter, allowedTabIds: weeklyAllowed, postLimit: isGuest ? guestPostLimit : undefined };
   const weeklyGroups = groupWeeklyMaterials({ posts, sundayKey, ...weeklyOptions });
   const links = currentWeekLinks(weeklyGroups, classFilter);
+  const lastWorship = !links.worship && weeklyAllowed.includes('family_worship')
+    ? mostRecentLessons(posts, sundayKey, new Set(['family_worship'])).published[0] : undefined;
   // Keep records and home worship on the real week. Only the lesson list can
   // roll back, as one complete week, after applying this viewer's class filter.
   const hasLessons = weeklyGroups.some(group => group.tabId !== 'family_worship' && group.posts.length);
   const lessonTabs = weeklyGroups.map(group => group.tabId).filter(id => id !== 'family_worship');
+  if (weeklyAllowed.includes(LEGACY_WORKBOOK) && !lessonTabs.includes(LEGACY_WORKBOOK)) lessonTabs.push(LEGACY_WORKBOOK);
   const recent = hasLessons ? null : mostRecentLessons(posts, sundayKey, new Set(lessonTabs));
   const materialGroups = recent?.week ? groupWeeklyMaterials({
     posts: recent.published, sundayKey: recent.week, ...weeklyOptions,
   }) : weeklyGroups;
-  // Guides open a week early. Point teachers to the next lesson from the home screen.
+  // A parent's children never grant access to another teaching assignment.
   const nextSunday = nextWeekKey(sundayKey);
-  const nextGuides = teacher && (!heroModel.nextLessonDate || heroModel.nextLessonDate === nextSunday) ? groupWeeklyMaterials({
-    posts, sundayKey: nextSunday, classFilter, allowedTabIds: weeklyAllowed.filter(id => guideClass(id)),
+  const taught = manageableClassIds(isPastor || isAdmin, member?.groupIds);
+  const preparation = teacher && !isRestricted && nextSunday >= FIRST_RENEWED_WEEK &&
+    (!heroModel.nextLessonDate || heroModel.nextLessonDate === nextSunday) ? groupWeeklyMaterials({
+    posts: posts.filter(p => p.isPublished === true && !p.isArchived), sundayKey: nextSunday, classFilter,
+    allowedTabIds: weeklyAllowed.filter(id => id === 'elementary_script' || id === 'family_column' ||
+      taught.some(c => CLASS_TAB_IDS[c] === id || guideClass(id) === c)),
   }) : [];
   const events = upcomingSchoolEvents(catalog.curriculum, sundayKey, overrideKey ? sundayKey : today);
   const uploadSearch = new URLSearchParams();
@@ -207,20 +227,28 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   // ---- tab content ----
   const [accessNotice, setAccessNotice] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState('recent');
-  const libraryOpen = searchParams.has('resource') || searchParams.has('topic') || location.hash === '#school-library';
-  const toggleLibrary = () => {
+  const libraryOpen = archive || searchParams.has('resource') || searchParams.has('topic') || location.hash === '#school-library';
+  const toggleLibrary = (past: boolean) => {
     const next = new URLSearchParams(searchParams);
     next.delete('topic');
-    if (libraryOpen) next.delete('resource');
-    else next.set('resource', allowedTabs[0]?.id ?? '');
+    next.delete('archive');
+    next.delete('resource');
+    const close = libraryOpen && archive === past;
+    if (!close && past) next.set('archive', '1');
+    if (!close && !past) next.set('resource', roleTabs[0]?.id ?? '');
     setAccessNotice(null);
-    navigate({ search: next.toString(), hash: libraryOpen ? '' : '#school-library' }, { replace: true });
+    navigate({ search: next.toString(), hash: close ? '' : '#school-library' }, { replace: true });
   };
   const [currentPage, setCurrentPage] = useState(1);
   const schoolTopics = useMemo(() => getSchoolTopics(cmsTopics), [cmsTopics]);
   const tabPosts = useMemo(
-    () => (libraryOpen && activeTab && !isActiveLocked ? posts.filter((post) => (post.nextGenerationTabSlug || post.subCategory) === activeTab.id) : []),
-    [posts, activeTab, libraryOpen, isActiveLocked],
+    () => {
+      if (!libraryOpen || !activeTab || isActiveLocked) return [];
+      const rows = archive ? [...new Map([...history.posts, ...posts].map(p => [p.id, p])).values()] : posts;
+      return rows.filter(post => (post.nextGenerationTabSlug || post.subCategory) === activeTab.id &&
+        isPastMaterial(post) === archive && canReadGuide(post, member, isPastor || isAdmin));
+    },
+    [posts, history.posts, activeTab, libraryOpen, isActiveLocked, archive, member, isPastor, isAdmin],
   );
   const usesTopicFolders = !!activeTab && (!!activeTab.useTopic || supportsNextGenerationTopic(activeTab.id));
   const topicChips = useMemo(
@@ -246,7 +274,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeTab?.id, activeTopicId, sortDir, libraryOpen]);
+  }, [activeTab?.id, activeTopicId, sortDir, libraryOpen, archive]);
 
   // Scroll after the linked section has rendered, including repeated visits to the open form.
   useEffect(() => {
@@ -259,9 +287,6 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   }, [location.hash, location.key, loading]);
 
   const listPath = `${location.pathname}${location.search}`;
-  const pastLinks = studentTabs
-    ? ARCHIVED_TAB_LINKS.filter(link => studentTabs.includes(link.id))
-    : ARCHIVED_TAB_LINKS;
 
   const selectTopic = (topicId: string) => {
     if (!activeTab) return;
@@ -300,7 +325,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
       <ThisWeekMaterials
         groups={materialGroups} links={links} events={events} sundayKey={sundayKey}
         recentSunday={recent?.week} noClass={sundayKey === YEAR_END_BREAK || heroModel.tone === 'holiday'}
-        teacher={teacher} student={isRestricted} nextSunday={nextSunday} nextGuides={nextGuides}
+        teacher={teacher} student={isRestricted} nextSunday={nextSunday} preparation={preparation} lastWorship={lastWorship}
         loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
       {(hasAccess || isAdmin) && (!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
@@ -308,18 +333,23 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
       <CurriculumProgress progress={progress} />
 
       <section id="school-library" aria-label="주일학교 자료실" tabIndex={-1} className="school-frame scroll-mt-44 py-7 lg:scroll-mt-24">
-        <h2 data-next-tour={libraryOpen ? undefined : 'resource-tabs'}>
-          <button type="button" aria-expanded={libraryOpen} aria-controls="school-library-content" onClick={toggleLibrary}
-            className="flex w-full items-center gap-3 border-y border-slate-200 py-5 text-left text-emerald-950 hover:bg-slate-50">
+        <h2 data-next-tour={libraryOpen ? undefined : 'resource-tabs'} className="flex items-center justify-between gap-2 border-y border-slate-200">
+          <button type="button" aria-expanded={libraryOpen && !archive} aria-controls="school-library-content" onClick={() => toggleLibrary(false)}
+            className="flex flex-1 items-center gap-2 py-5 text-left text-emerald-950 hover:bg-slate-50">
             <LibraryBig size={21} className="shrink-0 text-emerald-700" aria-hidden="true" />
             <span className="text-lg font-bold">전체 자료실</span>
-            <span className="hidden text-sm font-medium text-slate-500 sm:block">종류와 주제별로 지난 자료 찾기</span>
-            <span className="ml-auto text-sm font-bold text-emerald-700">{libraryOpen ? '접기' : '펼치기'}</span>
-            <ChevronDown size={18} className={libraryOpen ? 'rotate-180' : ''} aria-hidden="true" />
+            <span className="hidden text-sm font-medium text-slate-500 sm:block">2027년부터</span>
+            <ChevronDown size={18} className={libraryOpen && !archive ? 'rotate-180' : ''} aria-hidden="true" />
+          </button>
+          <button type="button" aria-expanded={archive} aria-controls="school-library-content" onClick={() => toggleLibrary(true)}
+            className={`flex min-h-12 items-center gap-1 text-sm font-bold ${archive ? 'text-emerald-800' : 'text-slate-600'}`}>
+            지난 자료실<span className="hidden sm:inline"> · 2026년까지</span>
+            <ChevronDown size={16} className={archive ? 'rotate-180' : ''} aria-hidden="true" />
           </button>
         </h2>
         <div id="school-library-content" hidden={!libraryOpen}>
           {libraryOpen && <>
+            {archive && <h3 className="mt-4 font-bold text-emerald-900">지난 자료실 · 2026년까지</h3>}
             {!activeTab ? (
               <p className="py-6 text-sm text-slate-600">열람 가능한 자료가 없습니다.</p>
             ) : (
@@ -379,7 +409,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                             setSearchParams(next, { replace: true });
                           }}>
                           {guides.map(item => <option key={item.id} value={item.id}>
-                            {item.id === 'elementary_guide' ? '공통·지난 가이드' : item.name}
+                            {item.id === 'elementary_guide' ? '공통 가이드' : item.name}
                           </option>)}
                         </select>
                       ) : <span className="text-emerald-800">{activeTab.name}</span>)}
@@ -396,17 +426,17 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                           <option value="desc">이름 내림차순</option>
                         </select>
                       )}
-                      {!loading && !error && filteredPosts.length > 0 && <span aria-live="polite">총 {filteredPosts.length}건</span>}
-                      {(isAdmin || (!isGuide(activeTab.id) && isPastor && member?.role === 'member')) && !overrideKey && (
+                      {!libraryState.loading && !libraryState.error && filteredPosts.length > 0 && <span aria-live="polite">총 {filteredPosts.length}건</span>}
+                      {!archive && (isAdmin || (!isGuide(activeTab.id) && isPastor && member?.role === 'member')) && !overrideKey && (
                         <Link to={`${NEXT_GENERATION_PATH}/create?${uploadSearch}`}
                           className="ml-auto inline-flex min-h-11 items-center gap-1 font-bold text-emerald-700 hover:underline">
                           <Plus size={16} aria-hidden="true" />자료 올리기
                         </Link>
                       )}
                     </div>
-                    {error ? (
-                      <p role="alert" className="py-4 text-sm text-red-800">{error} <button type="button" className="underline" onClick={retry}>다시 확인</button></p>
-                    ) : loading ? (
+                    {libraryState.error ? (
+                      <p role="alert" className="py-4 text-sm text-red-800">{libraryState.error} <button type="button" className="underline" onClick={libraryState.retry}>다시 확인</button></p>
+                    ) : libraryState.loading ? (
                       <MaterialPlaceholder />
                     ) : !filteredPosts.length ? (
                       <p className="pb-5 text-sm text-slate-600">아직 등록된 자료가 없습니다.</p>
@@ -445,17 +475,6 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
                   </>
                 )}
               </>
-            )}
-            {pastLinks.length > 0 && (
-              <div className="mt-5 flex flex-wrap items-center gap-x-5 text-sm text-slate-500">
-                <span className="font-bold">지난 자료</span>
-                {pastLinks.map(link => (
-                  <Link key={link.id} to={`${NEXT_GENERATION_PATH}/elementary?resource=${link.id}`}
-                    className="inline-flex min-h-11 items-center gap-1 text-emerald-800 hover:underline">
-                    {link.name}<ChevronRight size={15} aria-hidden="true" />
-                  </Link>
-                ))}
-              </div>
             )}
           </>}
         </div>

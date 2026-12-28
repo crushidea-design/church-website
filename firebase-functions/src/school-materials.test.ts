@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { preparationBatch, preparationWeek } from './school-preparation';
 const mock = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(), download: vi.fn(), save: vi.fn(), metadata: vi.fn(),
 }));
@@ -25,6 +26,7 @@ const run = (path: string, uid = '', upload = false) => handler(new Request('htt
   ...(upload ? { method: 'POST', body: '%PDF-1' } : {}),
 }));
 const file = 'guide-file?post=guide&index=0';
+afterEach(() => vi.useRealTimers());
 const list = 'materials?tab=guide_jaram&tab=workbook_jaram&tab=elementary_guide';
 
 beforeEach(() => {
@@ -43,6 +45,56 @@ beforeEach(() => {
   mock.metadata.mockResolvedValue([{ contentType: 'application/pdf', size: 4,
     generation: 1, metadata: { schoolGuide: 'guide_jaram', schoolGuidePost: 'guide' } }]);
   mock.download.mockResolvedValue([Buffer.from('%PDF')]);
+});
+
+it('opens only the next Sunday in Seoul', () => {
+  expect(preparationWeek(new Date('2026-12-26T14:59:59Z'))).toBeNull();
+  expect(preparationWeek(new Date('2026-12-26T15:00:00Z'))).toBe('2027-01-03');
+  expect(preparationWeek(new Date('2027-01-02T15:00:00Z'))).toBe('2027-01-10');
+});
+
+it('checks the active teacher, exact week, assignment and private object on every preview request', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
+  const week = '2027-01-03';
+  const list = 'preparation?week=' + week;
+  const pdf = list + '&tab=workbook_jaram';
+  const set = vi.fn(async (row: object) => mock.rows.set('_sunday_school_previews/' + week, row));
+  const db = { collection: () => ({ doc: () => ({
+    set, get: async () => ({ data: () => mock.rows.get('_sunday_school_previews/' + week) }),
+  }) }) } as Parameters<typeof preparationBatch>[0];
+  const batch = preparationBatch(db, 'bucket');
+  mock.rows.set('settings/next_generation_flags', { sunday_school_2027: true });
+  const ids = ['elementary_script', 'workbook_jaram', 'workbook_seum', 'workbook_didim', 'family_column'] as const;
+  for (const tab of ids) await batch.stage(week, tab, Buffer.from('%PDF'));
+  await batch.commit();
+  const repeat = preparationBatch(db, 'bucket');
+  for (const tab of ids) await repeat.stage(week, tab, Buffer.from('%PDF'));
+  await repeat.commit();
+  expect(mock.save).toHaveBeenCalledTimes(5);
+  const options = mock.save.mock.calls[1][1];
+  expect(options.metadata.cacheControl).toContain('no-store');
+  expect(options.metadata.metadata.schoolGuide).toBe('preparation');
+  expect(options.metadata.metadata).not.toHaveProperty('firebaseStorageDownloadTokens');
+  mock.metadata.mockResolvedValue([{ ...options.metadata, generation: 1, size: 4 }]);
+  for (const uid of ['', 'parent', 'student', 'pending']) {
+    for (const path of [list, pdf, list + '&tab=elementary_script'])
+      expect((await run(path, uid)).status).toBe(uid ? 403 : 401);
+  }
+  expect((await run(pdf, 'other')).status).toBe(403);
+  expect((await run(list + '&tab=guide_jaram', 'teacher')).status).toBe(403);
+  expect(mock.metadata).not.toHaveBeenCalled();
+  expect(await (await run(list, 'teacher')).json()).toEqual({ week, tabs: ['elementary_script','workbook_jaram','family_column'] });
+  expect(await (await run(list, 'staff')).json()).toEqual({ week, tabs: ids });
+  expect(await (await run(pdf, 'teacher')).text()).toBe('%PDF');
+  mock.rows.get('next_generation_members/teacher')!.groupIds = ['seum'];
+  expect((await run(pdf, 'teacher')).status).toBe(403);
+  expect((await run(list + '&tab=workbook_seum', 'staff')).status).toBe(403);
+  expect(mock.download).toHaveBeenCalledTimes(1);
+  await preparationBatch(db, 'bucket').commit();
+  expect((await run(pdf, 'staff')).status).toBe(404);
+  vi.setSystemTime(new Date('2027-01-02T15:00:00Z'));
+  expect((await run(list, 'staff')).status).toBe(403);
 });
 
 it.each(['', 'parent', 'pending', 'student', 'other'])('filters the list and refuses answer files for %s', async uid => {

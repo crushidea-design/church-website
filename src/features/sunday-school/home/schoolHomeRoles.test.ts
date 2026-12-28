@@ -117,7 +117,9 @@ describe('2027 school home by viewer', () => {
     expect(html).toContain('최근 강의자료');
     expect(html).toContain('2026년 12월 20일');
     expect(html).toContain('/next/post/prev');
-    expect(html).not.toMatch(/주일 자료를 준비|예배지를 준비|\/next\/post\/(draft|older|old-sheet|2027-01-03-elementary_script)/);
+    expect(html).not.toMatch(/주일 자료를 준비|예배지를 준비|\/next\/post\/(draft|older)/);
+    expect(html.includes('/next/post/old-sheet')).toBe(role === '학부모' || role === '교사');
+    expect(html.includes('/next/post/2027-01-03-elementary_script')).toBe(role === '교사');
     expect(html.includes('/next/post/2027-01-03-guide_seum')).toBe(role === '교사');
     if (role === '학부모') expect(html).toContain('2026-12-27 주일부터 이어지는 한 주');
   });
@@ -245,7 +247,7 @@ describe('2027 school home by viewer', () => {
     const html = renderHome('?class=all&resource=class_guides');
     const library = html.split('id="school-library"')[1];
     expect(library).toContain('/next/post/2027-01-10-guide_seum');
-    expect(library).toContain('공통·지난 가이드');
+    expect(library).toContain('공통 가이드');
     expect(html).not.toMatch(/post[^"]*guide_(didim|jaram)/);
     expect(renderHome('?resource=guide_didim')).toContain('이 계정에서 열 수 없는 자료입니다');
     expect(renderHome('?resource=elementary_guide')).toContain('/next/post/2027-01-03-elementary_guide');
@@ -264,12 +266,33 @@ describe('2027 school home by viewer', () => {
     for (const id of ['jaram', 'seum', 'didim']) expect(all).toContain('/next/post/2027-01-10-guide_' + id);
   });
 
-  it('points teachers to the next Sunday’s guide without changing this week’s list', () => {
+  it('includes the old common workbook only with the old lesson and separates both libraries', () => {
+    Object.assign(example, { role: '교사', sunday: '2026-12-27' });
+    example.extra = ['elementary_script', 'elementary_workbook', 'family_column', 'elementary_guide'].map(tab => ({
+      id: 'old-' + tab, nextGenerationTabSlug: tab, nextGenerationWeekKey: '2026-12-20', isPublished: true,
+    }));
+    const html = renderHome('?class=seum&resource=elementary_script');
+    const weekly = html.split('id="school-week"')[1].split('</section>')[0];
+    expect(weekly).toContain('/next/post/old-elementary_workbook');
+    expect(weekly).toContain('>공과<');
+    const library = (query: string) => renderHome(query).split('id="school-library"')[1];
+    expect(library('?resource=elementary_script')).not.toContain('/next/post/old-');
+    expect(library('?archive=1&resource=elementary_script')).toContain('/next/post/old-elementary_script');
+    expect(library('?archive=1&resource=elementary_script')).not.toContain('/next/post/2027-');
+    expect(library('?archive=1&resource=elementary_workbook')).toContain('/next/post/old-elementary_workbook');
+    example.role = '학부모';
+    expect(library('?archive=1&resource=elementary_guide')).not.toContain('/next/post/old-elementary_guide');
+  });
+
+  it('points teachers to four materials for the next Sunday without changing this week’s list', () => {
     Object.assign(example, { role: '교사', sunday: '2027-01-03' });
     const weekly = () => renderHome('?class=seum').split('id="school-week"')[1].split('</section>')[0];
     expect(weekly()).toContain('다음 주일');
     expect(weekly()).toContain('/next/post/2027-01-10-guide_seum');
-    expect(weekly()).not.toMatch(/2027-01-10-(?:workbook|elementary|family|guide_(?:jaram|didim))/);
+    for (const tab of ['elementary_script', 'workbook_seum', 'guide_seum', 'family_column']) {
+      expect(weekly()).toContain('/next/post/2027-01-10-' + tab);
+    }
+    expect(weekly()).not.toMatch(/2027-01-10-(?:(?:workbook|guide)_(?:jaram|didim)|elementary_guide|family_worship)/);
     expect(weekly()).toContain('/next/post/2027-01-03-guide_seum');
     for (const role of ['학부모', '학생']) {
       example.role = role;
@@ -332,11 +355,13 @@ describe('2027 school home by viewer', () => {
     expect(renderHome('?class=all')).not.toContain('/next/school/storybooks');
   });
 
-  it('does not substitute a previous Sunday when the new guide has not been published', () => {
+  it('links the latest worship sheet with its own date without changing the current journey', () => {
     example.waiting = true;
     const html = renderHome('?highlight=journey');
     expect(html).toContain('으로 예배지를 준비하고 있어요.');
-    expect(html).not.toContain('/next/post/2027-01-03-family_worship');
+    expect(html).toContain('/next/post/2027-01-03-family_worship');
+    expect(html).toContain('최근 가정예배지');
+    expect(html).toContain('2027년 1월 3일');
     expect(html).not.toContain('예배지 열기');
     expect(html).toContain('1월 11일부터');
   });

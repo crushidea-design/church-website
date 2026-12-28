@@ -51,19 +51,19 @@ export async function showSchoolPosts(
  * Posts for the given tabs (published ones; plus unpublished ones for the site
  * admin only, since the rules would deny that query for everyone else).
  */
-export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, userId: string | null, sunday: string) {
+export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, userId: string | null, sunday: string, archive = false) {
   const idsKey = tabIds.join('|');
   const [attempt, setAttempt] = useState(0);
   const retry = () => setAttempt(value => value + 1);
   // Never carry over a previous viewer's results, even for one render.
   const request = useMemo(() => {
     const ids = idsKey ? idsKey.split('|') : [];
-    const guest = usesPublicMaterials(ids, userId, includeUnpublished);
+    const guest = !archive && usesPublicMaterials(ids, userId, includeUnpublished);
     const initial = guest && !attempt
       ? peekPublicMaterials(sunday)?.filter(post => isSchoolPost(post, ids))
       : undefined;
     return { ids, includeUnpublished, guest, initial, sunday, userId, attempt };
-  }, [idsKey, includeUnpublished, userId, sunday, attempt]);
+  }, [idsKey, includeUnpublished, userId, sunday, attempt, archive]);
   const [result, setResult] = useState<{
     request: typeof request;
     posts: NextGenerationPost[];
@@ -82,7 +82,7 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, us
           if (!signal.aborted) console.error('Error fetching unpublished posts:', err);
           return [];
         }) : undefined;
-        const rows = await (guest ? loadPublicMaterials(sunday) : fetchResourcePosts(ids, signal));
+        const rows = await (guest ? loadPublicMaterials(sunday) : fetchResourcePosts(ids, signal, archive));
         await showSchoolPosts(ids, rows, drafts, signal, posts => setResult({ request, posts, error: null }));
       } catch (err) {
         if (signal.aborted) return;
@@ -97,7 +97,7 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, us
     };
     void load();
     return () => controller.abort();
-  }, [request]);
+  }, [request, archive]);
 
   const current = result?.request === request ? result : null;
   const posts = current?.posts ?? request.initial;

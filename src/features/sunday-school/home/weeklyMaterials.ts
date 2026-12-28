@@ -3,6 +3,8 @@ import type { SchoolClassId } from '../types';
 export type ClassFilter = SchoolClassId | 'all';
 
 export const CLASS_FILTER_IDS: SchoolClassId[] = ['seed', 'jaram', 'seum', 'didim'];
+export const FIRST_RENEWED_WEEK = '2027-01-03';
+export const LEGACY_WORKBOOK = 'elementary_workbook';
 
 /** Tabs shown for every class. */
 export const COMMON_WEEKLY_TAB_IDS = ['elementary_script', 'elementary_guide', 'family_column', 'family_worship'] as const;
@@ -77,13 +79,16 @@ export function groupWeeklyMaterials<T extends WeeklyPostLike>({
   postLimit?: number;
 }): Array<WeeklyMaterialGroup<T>> {
   const tabIds = getWeeklyTabIds(classFilter).filter((id) => !allowedTabIds || allowedTabIds.includes(id));
+  if (sundayKey < FIRST_RENEWED_WEEK && allowedTabIds?.includes(LEGACY_WORKBOOK)) {
+    tabIds.splice(1, 0, LEGACY_WORKBOOK);
+  }
   let remaining = postLimit ?? Infinity;
   return tabIds.map(tabId => {
     const matches = posts.filter(post =>
       (post.nextGenerationTabSlug || post.subCategory) === tabId && post.nextGenerationWeekKey === sundayKey,
     ).slice(0, Math.max(0, remaining));
     remaining -= matches.length;
-    return { tabId, name: WEEKLY_TAB_NAMES[tabId] || tabId, posts: matches };
+    return { tabId, name: tabId === LEGACY_WORKBOOK ? '공과' : WEEKLY_TAB_NAMES[tabId] || tabId, posts: matches };
   });
 }
 
