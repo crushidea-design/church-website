@@ -7,7 +7,7 @@ import { isVerifiedOwner } from '../../netlify/functions/_shared/firebase-admin.
 
 export const storyPrefix = '/api/storybooks/';
 const directory = 'school-private/storybooks/editions/';
-const edition = '48bc9707539fa7a8b7c8feb628940e7d2f309794020521abe109eb92248294a0';
+const edition = '059364e2249d9ea97d1c030eb72878e14ece3483727d620e2723ce2301c65633';
 type Bucket = ReturnType<Storage['bucket']>;
 type Chapter = {
   book: {id:number; youtubeId?:string};
