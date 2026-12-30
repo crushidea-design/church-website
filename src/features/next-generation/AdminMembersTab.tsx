@@ -31,7 +31,8 @@ import type { WordFruitGroup } from '../word-fruit/types';
 import IncompleteSignups from './IncompleteSignups';
 import type { VirtualChildProfile } from './virtualChildren';
 import { getVirtualChildrenForMember } from './virtualChildren';
-import { getRequestedSchoolClass, SCHOOL_CLASS_NAMES } from '../sunday-school/signupClass';
+import { GROUP_NAMES } from '../../lib/schoolHomerooms';
+import { getRequestedSchoolClass } from '../sunday-school/signupClass';
 
 export type SystemHealth = {
   ok: boolean;
@@ -180,7 +181,7 @@ function MemberRow({
             <div>
               <p className="text-xs font-medium text-gray-500 mb-1">희망 주일학교 반</p>
               <p className="text-sm text-gray-700">
-                {SCHOOL_CLASS_NAMES[requestedClass]}반
+                {GROUP_NAMES[requestedClass]}
                 {m.role === 'pending' && !m.groupId && (
                   <span className="ml-1 text-xs text-gray-500">(승인하면 이 반으로 배정됩니다)</span>
                 )}

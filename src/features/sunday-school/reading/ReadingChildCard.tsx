@@ -1,6 +1,6 @@
 // One child's "올해 성경 읽기": this-week card, year progress line, then the bookshelf.
 import React, { useEffect, useMemo, useState } from 'react';
-import { SCHOOL_CLASS_NAMES } from '../classScreen';
+import { GROUP_NAMES, materialClass } from '../../../lib/schoolHomerooms';
 import type { JourneyChild } from '../journey/useJourneyChildren';
 import ReadingShelf from './ReadingShelf';
 import { BIBLE_CANON } from './bibleCanon';
@@ -122,7 +122,7 @@ export default function ReadingChildCard({ child, todayKey, uid }: { child: Jour
   const confirmCheck = () => persist(applyCheck(state, todayKey, pickedTo));
 
   const checkerNote =
-    classId === 'seum'
+    materialClass(classId) === 'seum'
       ? '아이와 부모님이 함께 체크할 수 있어요.'
       : child.isProxy
         ? '부모님이 대신 체크해 주세요.'
@@ -132,7 +132,7 @@ export default function ReadingChildCard({ child, todayKey, uid }: { child: Jour
     <article className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:p-5">
       <h3 className="text-lg font-black text-emerald-950">{child.name}</h3>
       <p className="mt-0.5 text-xs font-bold text-slate-500">
-        {SCHOOL_CLASS_NAMES[classId]} · {year}년 성경 1독
+        {GROUP_NAMES[classId]} · {year}년 성경 1독
       </p>
 
       {/* 1. this week */}

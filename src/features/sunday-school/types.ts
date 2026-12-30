@@ -1,3 +1,5 @@
+import type { SchoolClassId, SchoolGroupId } from '../../lib/schoolHomerooms';
+
 export const SCHOOL_TERMS_COLLECTION = 'next_generation_school_terms';
 export const SCHOOL_CURRICULUM_COLLECTION = 'next_generation_school_curriculum';
 export const SCHOOL_CLASSES_COLLECTION = 'next_generation_school_classes';
@@ -49,7 +51,7 @@ export interface CurriculumMemory {
   promiseExamples?: string[];
 }
 
-export type SchoolClassId = 'seed' | 'jaram' | 'seum' | 'didim';
+export type { SchoolClassId } from '../../lib/schoolHomerooms';
 
 export interface SchoolClass {
   id: SchoolClassId;
@@ -73,7 +75,7 @@ export interface SchoolWeeklyDoc {
   weekKey: string; // Sunday YYYY-MM-DD, same as the attendance weekKey
   studentUid: string;
   studentName: string;
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   /** 이번 주 실천 약속 (교사가 아이의 말을 받아 적음, 200자 이내). */
   promise?: string;
   /** 지난주 암송을 이번 주일에 확인했는가. */

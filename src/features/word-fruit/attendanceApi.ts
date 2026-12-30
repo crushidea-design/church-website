@@ -9,6 +9,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
+import { isSplitHomeroom, SPLIT_ROOM_BATCH_SIZE } from '../../lib/schoolHomerooms';
 
 export const ATTENDANCE_COLLECTION = 'next_generation_attendance';
 
@@ -66,25 +67,28 @@ export async function setAttendanceBatch(rows: Array<{
   present: boolean;
   checkedBy: string;
 }>) {
-  const batch = writeBatch(db);
-  rows.forEach((r) => {
-    const ref = doc(db, ATTENDANCE_COLLECTION, attendanceDocId(r.weekKey, r.studentUid));
-    batch.set(
-      ref,
-      {
-        weekKey: r.weekKey,
-        sundayDate: r.sundayDate,
-        studentUid: r.studentUid,
-        studentName: r.studentName,
-        groupId: r.groupId,
-        present: r.present,
-        checkedBy: r.checkedBy,
-        checkedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
-  });
-  await batch.commit();
+  const batchSize = rows.some(row => isSplitHomeroom(row.groupId)) ? SPLIT_ROOM_BATCH_SIZE : 500;
+  for (let start = 0; start < rows.length; start += batchSize) {
+    const batch = writeBatch(db);
+    for (const r of rows.slice(start, start + batchSize)) {
+      const ref = doc(db, ATTENDANCE_COLLECTION, attendanceDocId(r.weekKey, r.studentUid));
+      batch.set(
+        ref,
+        {
+          weekKey: r.weekKey,
+          sundayDate: r.sundayDate,
+          studentUid: r.studentUid,
+          studentName: r.studentName,
+          groupId: r.groupId,
+          present: r.present,
+          checkedBy: r.checkedBy,
+          checkedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    }
+    await batch.commit();
+  }
 }
 
 export function subscribeAttendanceForGroup(

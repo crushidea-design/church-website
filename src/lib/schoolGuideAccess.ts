@@ -1,3 +1,5 @@
+import { materialClass } from './schoolHomerooms.js';
+
 // Shared by the library, saved links and siteApi. A child's class is never
 // a teaching assignment. Both old and new tab fields must be safe.
 export const guideClasses = {
@@ -21,7 +23,7 @@ export function canReadGuideTab(tab: string | undefined, profile?: Profile | nul
   const teacher = Array.isArray(profile.departments) && profile.departments.length
     ? profile.departments.includes('교사') : profile.department === '교사';
   const assigned = guideClasses[tab];
-  return teacher && (!assigned || (Array.isArray(profile.groupIds) && profile.groupIds.includes(assigned)));
+  return teacher && (!assigned || (Array.isArray(profile.groupIds) && profile.groupIds.some(id => materialClass(id) === assigned)));
 }
 
 export function canReadGuide(post: GuidePost, profile?: Profile | null, manager = false) {

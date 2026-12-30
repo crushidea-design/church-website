@@ -3,13 +3,12 @@ import { Check, ChevronDown, Search } from 'lucide-react';
 import type { NextGenerationMember } from '../../../lib/nextGenerationAuth';
 import type { VirtualChildProfile } from '../../next-generation/virtualChildren';
 import { FamilyLinks } from '../../word-fruit/WordFruitSettings';
-import { SCHOOL_CLASS_IDS, SCHOOL_CLASS_NAMES } from '../classScreen';
-import type { SchoolClassId } from '../types';
+import { HOMEROOM_IDS, GROUP_NAMES, type HomeroomId } from '../../../lib/schoolHomerooms';
 import { classRoster, matchesClass, type AssignmentRow, type RosterFilter } from './classAssignments';
 import { saveAssignment } from './saveAssignment';
 
-const filters: RosterFilter[] = ['all', ...SCHOOL_CLASS_IDS, 'unassigned'];
-const filterLabel = (id: RosterFilter) => id === 'all' ? '전체' : id === 'unassigned' ? '미배정' : SCHOOL_CLASS_NAMES[id];
+const filters: RosterFilter[] = ['all', ...HOMEROOM_IDS, 'unassigned'];
+const filterLabel = (id: RosterFilter) => id === 'all' ? '전체' : id === 'unassigned' ? '미배정' : GROUP_NAMES[id];
 
 export default function SchoolClassAssignments({ members, childrenList }: {
   members: NextGenerationMember[];
@@ -25,14 +24,14 @@ export default function SchoolClassAssignments({ members, childrenList }: {
   const teachers = visible.filter(row => row.kind === 'teacher');
   const students = visible.filter(row => row.kind !== 'teacher');
 
-  async function assign(row: AssignmentRow, id: SchoolClassId | '') {
+  async function assign(row: AssignmentRow, id: HomeroomId | '') {
     if (saving) return;
     const remove = row.kind === 'teacher' && id && row.classes.includes(id);
     setSaving(true);
     setNotice(undefined);
     try {
       await saveAssignment(row, id);
-      const result = !id ? '반 배정 해제' : SCHOOL_CLASS_NAMES[id] + (remove ? ' 담당 해제' : ' 배정');
+      const result = !id ? '반 배정 해제' : GROUP_NAMES[id] + (remove ? ' 담당 해제' : ' 배정');
       setNotice({ text: row.name + ' · ' + result + ' 완료' });
     } catch {
       setNotice({ text: '저장하지 못했습니다. 연결 상태와 현재 배정을 확인한 후 다시 선택해 주세요.', error: true });
@@ -52,9 +51,9 @@ export default function SchoolClassAssignments({ members, childrenList }: {
     <section aria-label="주일학교 반 편성" className="space-y-5 text-sm">
       <header>
         <h3 className="text-lg font-black text-emerald-950">반 편성</h3>
-        <p className="mt-1 text-slate-600">반을 눌러 명단을 확인하세요. 교사는 여러 반에, 학생은 한 반에 배정할 수 있어요.</p>
+        <p className="mt-1 text-slate-600">교사는 여러 반에, 학생은 한 반에 배정할 수 있어요. 세움반과 디딤반은 1·2반의 출석을 따로 기록하고 공과와 교사용 가이드는 함께 씁니다.</p>
       </header>
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 lg:grid-cols-6" role="group" aria-label="반별 명단 보기">
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2 xl:grid-cols-8" role="group" aria-label="반별 명단 보기">
         {filters.map(id => {
           const subset = roster.filter(row => matchesClass(row, id));
           const count = subset.filter(row => row.kind === 'teacher').length;
@@ -67,7 +66,7 @@ export default function SchoolClassAssignments({ members, childrenList }: {
                   : 'border-slate-200 bg-white text-emerald-950 hover:bg-emerald-50'}`}>
               <span className="block font-black">{filterLabel(id)}</span>
               <span className="mt-1 flex flex-wrap justify-center gap-x-1 text-[11px] sm:text-xs">
-                <span>교사 {count}</span><span className="hidden sm:inline">·</span><span>학생 {subset.length - count}</span>
+                <span>교사 계정 {count}</span><span className="hidden sm:inline">·</span><span>학생 {subset.length - count}</span>
               </span>
             </button>
           );
@@ -86,19 +85,19 @@ export default function SchoolClassAssignments({ members, childrenList }: {
         {saving ? '저장 중…' : notice?.text}
       </p>}
       <div>
-        <h4 className="mb-2 font-black text-emerald-950">교사 담당 반 · {teachers.length}명</h4>
+        <h4 className="mb-2 font-black text-emerald-950">교사 담당 반 · {teachers.length}개 계정</h4>
         <p className="mb-2 text-xs text-slate-600">선택된 반을 다시 누르면 해당 반 담당에서 해제됩니다.</p>
         {!teachers.length && <p className="py-2 text-slate-500">표시할 교사가 없습니다.</p>}
         <div className="divide-y divide-slate-100">
           {teachers.map(row => (
             <div key={row.uid} className="grid items-center gap-2 py-3 sm:grid-cols-[1fr_2fr]">
               {label(row)}
-              <div role="group" aria-label={row.name + ' 담당 반'} className="grid grid-cols-2 gap-1.5 min-[375px]:grid-cols-4">
-                {SCHOOL_CLASS_IDS.map(id => (
+              <div role="group" aria-label={row.name + ' 담당 반'} className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {HOMEROOM_IDS.map(id => (
                   <button type="button" key={id} disabled={saving} aria-pressed={row.classes.includes(id)}
                     onClick={() => assign(row, id)}
                     className="flex min-h-11 items-center justify-center gap-1 rounded-lg border border-slate-200 font-bold text-slate-600 aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900 disabled:opacity-60">
-                    {row.classes.includes(id) && <Check size={15} aria-hidden />}{SCHOOL_CLASS_NAMES[id]}
+                    {row.classes.includes(id) && <Check size={15} aria-hidden />}{GROUP_NAMES[id]}
                   </button>
                 ))}
               </div>
@@ -114,10 +113,10 @@ export default function SchoolClassAssignments({ members, childrenList }: {
             <div key={row.kind + row.uid} className="flex items-center justify-between gap-3 py-2">
               {label(row)}
               <select aria-label={row.name + ' 학생 반'} disabled={saving} value={row.classes[0] ?? ''}
-                onChange={e => assign(row, e.target.value as SchoolClassId | '')}
+                onChange={e => assign(row, e.target.value as HomeroomId | '')}
                 className="min-h-11 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-base font-bold text-emerald-950 disabled:opacity-60">
                 <option value="">미배정</option>
-                {SCHOOL_CLASS_IDS.map(id => <option key={id} value={id}>{SCHOOL_CLASS_NAMES[id]}</option>)}
+                {HOMEROOM_IDS.map(id => <option key={id} value={id}>{GROUP_NAMES[id]}</option>)}
               </select>
             </div>
           ))}

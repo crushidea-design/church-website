@@ -1,3 +1,4 @@
+import { GROUP_NAMES, manageableHomerooms, type HomeroomId } from '../../../lib/schoolHomerooms';
 // Teacher's Sunday class screen (/next/school/class): attendance, last week's
 // memory check and this week's promise, one row per child of the class.
 import React, { useEffect, useMemo, useState } from 'react';
@@ -14,7 +15,6 @@ import { useSundaySchoolCatalog } from '../api';
 import { saveClassRows, subscribeSchoolWeekly } from '../classApi';
 import {
   PROMISE_MAX_LENGTH,
-  SCHOOL_CLASS_NAMES,
   buildRowDrafts,
   buildWeeklyWrites,
   canUseClassScreen,
@@ -23,13 +23,12 @@ import {
   getMemoryCheckTarget,
   getWeekCurriculumInfo,
   hasPromiseAndMemory,
-  manageableClassIds,
   previousPromiseByUid,
   previousSundayKey,
   sundayKeyFromDateParam,
 } from '../classScreen';
 import type { ClassRowDraft } from '../classScreen';
-import type { SchoolClassId, SchoolWeeklyDoc } from '../types';
+import type { SchoolWeeklyDoc } from '../types';
 import { countsByStudent, formatCountsLine } from '../journey/journey';
 import { subscribeJourneyForClass } from '../journey/journeyApi';
 import type { SchoolJourneyDoc } from '../journey/journeyApi';
@@ -92,7 +91,7 @@ function ClassBoard({
   memoryTarget,
   onEditing,
 }: {
-  classId: SchoolClassId;
+  classId: HomeroomId;
   sundayKey: string;
   uid: string;
   curriculumLine?: string;
@@ -330,7 +329,7 @@ function ClassBoard({
 
       <div className="sticky bottom-0 z-10 mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-emerald-200 bg-white px-2 pt-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
         <p role="status" className="text-sm font-bold text-emerald-950">
-          {SCHOOL_CLASS_NAMES[classId]} · {saving ? '저장 중' : dirtyCount ? '미저장 ' + dirtyCount + '명' : rows.length + '명'}
+          {GROUP_NAMES[classId]} · {saving ? '저장 중' : dirtyCount ? '미저장 ' + dirtyCount + '명' : rows.length + '명'}
         </p>
         <button
           type="button"
@@ -423,8 +422,8 @@ export default function SchoolClassPage() {
     };
   }, [editing]);
 
-  const classIds = useMemo(() => manageableClassIds(isPastor, member?.groupIds), [isPastor, member?.groupIds]);
-  const [picked, setPicked] = useState<SchoolClassId | null>(null);
+  const classIds = useMemo(() => manageableHomerooms(isPastor, member?.groupIds), [isPastor, member?.groupIds]);
+  const [picked, setPicked] = useState<HomeroomId | null>(null);
   const classId = picked && classIds.includes(picked) ? picked : classIds[0];
 
   const info = useMemo(() => getWeekCurriculumInfo(catalog.curriculum, sundayKey), [catalog.curriculum, sundayKey]);
@@ -468,9 +467,9 @@ export default function SchoolClassPage() {
                     setPicked(id);
                   }
                 }}
-                className="school-tab flex-1 sm:flex-none"
+                className="school-tab flex-1 whitespace-nowrap sm:flex-none"
               >
-                {SCHOOL_CLASS_NAMES[id]}
+                {GROUP_NAMES[id]}
               </button>
             ))}
           </div>

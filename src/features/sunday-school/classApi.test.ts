@@ -28,13 +28,13 @@ describe('saveClassRows', () => {
   });
 
   it('writes attendance with the same doc id and fields plus period2/publicWorship', async () => {
-    await saveClassRows({ weekKey: '2027-03-07', classId: 'seum', checkedBy: 't', rows: [row('a')], weeklyWrites: [] });
+    await saveClassRows({ weekKey: '2027-03-07', classId: 'seum1', checkedBy: 't', rows: [row('a')], weeklyWrites: [] });
     expect(set).toHaveBeenCalledTimes(1);
     const [ref, data, options] = set.mock.calls[0];
     expect(ref).toBe('next_generation_attendance/2027-03-07_a');
     expect(options).toEqual({ merge: true });
     expect(data).toEqual({
-      weekKey: '2027-03-07', sundayDate: '2027-03-07', studentUid: 'a', studentName: 'a', groupId: 'seum',
+      weekKey: '2027-03-07', sundayDate: '2027-03-07', studentUid: 'a', studentName: 'a', groupId: 'seum1',
       present: true, period2: true, publicWorship: false, checkedBy: 't', checkedAt: 'ts',
     });
     expect(commit).toHaveBeenCalledTimes(1);
@@ -42,7 +42,7 @@ describe('saveClassRows', () => {
 
   it('writes weekly docs with only allowed fields and deleteField for cleared values', async () => {
     await saveClassRows({
-      weekKey: '2027-03-07', classId: 'seum', checkedBy: 't',
+      weekKey: '2027-03-07', classId: 'seum1', checkedBy: 't',
       rows: [row('a'), row('b')],
       weeklyWrites: [
         { studentUid: 'a', studentName: 'a', promise: '인사하기', memoryChecked: true, memoryQuestion: 3 },
@@ -55,15 +55,15 @@ describe('saveClassRows', () => {
       'next_generation_school_weekly/2027-03-07_b',
     ]);
     expect(weekly[0][1]).toEqual({
-      weekKey: '2027-03-07', studentUid: 'a', studentName: 'a', classId: 'seum', promise: '인사하기',
+      weekKey: '2027-03-07', studentUid: 'a', studentName: 'a', classId: 'seum1', promise: '인사하기',
       memoryChecked: true, memoryQuestion: 3, updatedBy: 't', updatedAt: 'ts',
     });
     expect(weekly[1][1]).toMatchObject({ promise: DELETE, memoryChecked: DELETE, memoryQuestion: DELETE });
   });
 
   it('splits large classes into several batches', async () => {
-    const rows = Array.from({ length: 450 }, (_, i) => row(`s${i}`));
-    await saveClassRows({ weekKey: '2027-03-07', classId: 'didim', checkedBy: 't', rows, weeklyWrites: [] });
+    const rows = Array.from({ length: 9 }, (_, i) => row(`s${i}`));
+    await saveClassRows({ weekKey: '2027-03-07', classId: 'didim2', checkedBy: 't', rows, weeklyWrites: [] });
     expect(commit).toHaveBeenCalledTimes(3);
   });
 });
@@ -78,17 +78,19 @@ describe('createMissingClassGroups', () => {
   it('creates only the missing class groups and never touches existing ones', async () => {
     getDocs.mockResolvedValue({ docs: [{ id: 'jaram' }, { id: '2026-a' }] });
     const result = await createMissingClassGroups();
-    expect(result).toEqual({ created: ['seed', 'seum', 'didim'], existing: ['jaram'] });
+    expect(result).toEqual({ created: ['seed', 'seum1', 'seum2', 'didim1', 'didim2'], existing: ['jaram'] });
     expect(set.mock.calls.map(([ref]) => ref)).toEqual([
       'next_generation_word_fruit_groups/seed',
-      'next_generation_word_fruit_groups/seum',
-      'next_generation_word_fruit_groups/didim',
+      'next_generation_word_fruit_groups/seum1',
+      'next_generation_word_fruit_groups/seum2',
+      'next_generation_word_fruit_groups/didim1',
+      'next_generation_word_fruit_groups/didim2',
     ]);
     expect(set.mock.calls[0][1]).toMatchObject({ name: '씨앗반' });
   });
 
-  it('writes nothing when all four exist', async () => {
-    getDocs.mockResolvedValue({ docs: ['seed', 'jaram', 'seum', 'didim'].map((id) => ({ id })) });
+  it('writes nothing when all six exist', async () => {
+    getDocs.mockResolvedValue({ docs: ['seed', 'jaram', 'seum1', 'seum2', 'didim1', 'didim2'].map((id) => ({ id })) });
     expect((await createMissingClassGroups()).created).toEqual([]);
     expect(commit).not.toHaveBeenCalled();
   });

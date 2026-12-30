@@ -6,16 +6,15 @@ import { db } from '../../../lib/firebase';
 import { useNextGenerationAuth } from '../../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../../lib/nextGenerationRoles';
 import { subscribeAttendanceForStudent } from '../../word-fruit/attendanceApi';
-import { isSchoolClassId } from '../classScreen';
-import type { SchoolClassId } from '../types';
+import { isSchoolGroup, type SchoolGroupId } from '../../../lib/schoolHomerooms';
 import { pickLinkedClassId } from './journey';
 import type { JourneyRole, LinkedChildInfo } from './journey';
 
 export interface JourneyChild {
   uid: string;
   name: string;
-  /** Undefined until a teacher or pastor assigns one of the four classes. */
-  classId?: SchoolClassId;
+  /** Undefined until a homeroom is assigned. */
+  classId?: SchoolGroupId;
   /** Proxy child (no account of their own); the parent manages every check. */
   isProxy: boolean;
   /** How the signed-in account relates to this child: the student themself, or a parent. */
@@ -28,8 +27,8 @@ export interface JourneyViewer {
   empty: boolean;
 }
 
-const asClassId = (value: string | undefined): SchoolClassId | undefined =>
-  value && isSchoolClassId(value) ? value : undefined;
+const asClassId = (value: string | undefined): SchoolGroupId | undefined =>
+  value && isSchoolGroup(value) ? value : undefined;
 
 export function useJourneyChildren(): JourneyViewer {
   const { user, member, isMember } = useNextGenerationAuth();
@@ -61,7 +60,7 @@ export function useJourneyChildren(): JourneyViewer {
       subscribeAttendanceForStudent(
         uid,
         (rows) => {
-          const withClass = rows.find((row) => isSchoolClassId(row.groupId));
+          const withClass = rows.find((row) => isSchoolGroup(row.groupId));
           patch(uid, { attendanceName: (withClass ?? rows[0])?.studentName, attendanceClassId: asClassId(withClass?.groupId) });
         },
         () => undefined,
@@ -73,7 +72,7 @@ export function useJourneyChildren(): JourneyViewer {
   }, [linkedKey]);
 
   // Proxy children: the child doc is the source of truth for the class; the parent doc keeps a cached copy.
-  const [proxyDocs, setProxyDocs] = useState<Record<string, { name?: string; classId?: SchoolClassId }>>({});
+  const [proxyDocs, setProxyDocs] = useState<Record<string, { name?: string; classId?: SchoolGroupId }>>({});
   useEffect(() => {
     let cancelled = false;
     setProxyDocs({});

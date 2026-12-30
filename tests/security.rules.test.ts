@@ -615,6 +615,65 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     await assertFails(strangerParent.doc(proxyPath).set(reading({ studentUid: 'proxyKid', updatedBy: 'strangerParent' })));
   });
 
+  it.each(['seum', 'didim'])('keeps %s attendance and activity private while sharing its teacher guide', async level => {
+    const rooms = [level + '1', level + '2'];
+    const weekKey = '2027-01-03';
+    const client = (uid: string) => env.authenticatedContext(uid).firestore();
+    const guide = 'posts/' + level + '-guide';
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      const batch = db.batch();
+      batch.set(db.doc(guide), { category: 'next_generation', authorId: 'owner', nextGenerationTabSlug: 'guide_' + level,
+        nextGenerationWeekKey: weekKey, isPublished: true });
+      rooms.forEach((room, i) => {
+        batch.set(db.doc('next_generation_members/t' + i), {
+          role: 'member', department: '청년', departments: ['청년', '교사'], groupIds: [room],
+        });
+        batch.set(db.doc('next_generation_members/s' + i), { role: 'member', department: '학생', groupId: room });
+        batch.set(db.doc('next_generation_children/c' + i), { groupId: room, parentUids: ['p'] });
+      });
+      batch.set(db.doc('next_generation_members/p'), { role: 'member', department: '학부모' });
+      await batch.commit();
+    });
+    await assertFails(client('p').doc(guide).get());
+    for (const [i, room] of rooms.entries()) {
+      const teacher = client('t' + i);
+      const other = client('t' + (1 - i));
+      const student = client('s' + i);
+      await assertSucceeds(teacher.doc(guide).get());
+      await assertFails(student.doc(guide).get());
+      await assertSucceeds(teacher.collection('next_generation_members').where('groupId', 'in', [room]).get());
+      await assertFails(other.doc('next_generation_members/s' + i).get());
+      await assertFails(other.doc('next_generation_children/c' + i).get());
+      const batch = teacher.batch();
+      for (const uid of ['s' + i, 'c' + i]) {
+        const base = { studentUid: uid, studentName: '예시', weekKey };
+        batch.set(teacher.doc('next_generation_attendance/' + weekKey + '_' + uid), {
+          ...base, groupId: room, present: true, checkedBy: 't' + i, checkedAt: new Date(),
+        });
+        batch.set(teacher.doc('next_generation_school_weekly/' + weekKey + '_' + uid), {
+          ...base, classId: room, promise: '기도하기', updatedBy: 't' + i, updatedAt: new Date(),
+        });
+      }
+      await assertSucceeds(batch.commit());
+      const uid = 's' + i;
+      const fields = { studentUid: uid, studentName: '예시', classId: room, updatedBy: uid, updatedAt: new Date() };
+      const paths = ['next_generation_attendance/' + weekKey + '_' + uid, 'next_generation_school_weekly/' + weekKey + '_' + uid,
+        'next_generation_school_journey/' + weekKey + '_' + uid, 'next_generation_bible_reading_year/2027_' + uid];
+      await assertSucceeds(student.doc(paths[2]).set({ ...fields, weekKey, familyWorshipDates: [], practiceDates: [] }));
+      await assertSucceeds(student.doc(paths[3]).set({ ...fields, year: 2027, chaptersRead: 1, log: [] }));
+      for (const path of paths) {
+        await assertSucceeds(teacher.doc(path).get());
+        await assertFails(other.doc(path).get());
+      }
+      await assertSucceeds(teacher.doc(paths[0]).update({ present: false }));
+      await assertFails(other.doc(paths[0]).update({ present: true, checkedBy: 't' + (1 - i) }));
+      await assertFails(other.doc('next_generation_attendance/2027-01-10_' + uid).set({
+        studentUid: uid, weekKey: '2027-01-10', groupId: rooms[1 - i], present: true, checkedBy: 't' + (1 - i),
+      }));
+    }
+  }, 30_000);
+
   it('limits attendance to assigned teachers, the student, linked parents and pastors after roster changes', async () => {
     const path = 'next_generation_attendance/2027-01-10_memberKid';
     const client = (id: string) => env.authenticatedContext(id).firestore();

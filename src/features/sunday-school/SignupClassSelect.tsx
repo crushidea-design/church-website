@@ -1,3 +1,4 @@
+import { HOMEROOM_IDS, GROUP_NAMES, materialClass } from '../../lib/schoolHomerooms';
 import React from 'react';
 import { useSundaySchoolCatalog } from './api';
 import { useSundaySchool2027Flag } from './flags';
@@ -13,7 +14,10 @@ export default function SignupClassSelect({ value, onChange }: Props) {
   const { classes } = useSundaySchoolCatalog();
   if (!flag.enabled) return null;
 
-  const visible = classes.filter((item) => item.isVisible);
+  const visible = HOMEROOM_IDS.flatMap(id => {
+    const item = classes.find(c => c.id === materialClass(id) && c.isVisible);
+    return item ? [{ id, name: GROUP_NAMES[id], ageRule: item.ageRule }] : [];
+  });
   return (
     <div className="mt-3">
       <label className="block text-sm font-medium text-gray-700 mb-1">

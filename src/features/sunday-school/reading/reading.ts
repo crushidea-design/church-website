@@ -1,13 +1,13 @@
 // Pure helpers for "올해 성경 읽기" (1년 1독): chapters are read contiguously from
 // 창세기 1장. The date plan is only a goal line; nothing here scolds for being behind.
-import type { SchoolClassId } from '../types';
+import { materialClass, type SchoolGroupId } from '../../../lib/schoolHomerooms';
 import { BIBLE_CANON, TOTAL_CHAPTERS } from './bibleCanon';
 
 export { TOTAL_CHAPTERS };
 
 export const READING_COLLECTION = 'next_generation_bible_reading_year';
 /** Classes that get the reading panel for now (자람 later, 씨앗 never). */
-export const READING_CLASS_IDS: readonly SchoolClassId[] = ['seum', 'didim'];
+export const READING_CLASS_IDS: readonly SchoolGroupId[] = ['seum', 'didim'];
 export const MAX_READING_LOG = 400;
 /** The 2027 reading year (each year is a fresh document). */
 export const READING_YEAR = 2027;
@@ -30,15 +30,15 @@ export interface ChapterRef {
   chapter: number;
 }
 
-export const isReadingClass = (classId: SchoolClassId | undefined): classId is SchoolClassId =>
-  !!classId && (READING_CLASS_IDS as readonly string[]).includes(classId);
+export const isReadingClass = (classId: SchoolGroupId | undefined): classId is SchoolGroupId =>
+  !!classId && READING_CLASS_IDS.includes(materialClass(classId));
 
 export const readingDocId = (year: number, studentUid: string) => `${year}_${studentUid}`;
 
 /** 세움반은 아이와 부모 모두, 디딤반은 학생 본인(계정 없는 대리 자녀는 부모). 규칙은 부모도 허용한다. */
-export function canCheckReading(input: { classId: SchoolClassId; viewer: ReadingViewer; isProxyChild?: boolean }): boolean {
+export function canCheckReading(input: { classId: SchoolGroupId; viewer: ReadingViewer; isProxyChild?: boolean }): boolean {
   if (!isReadingClass(input.classId)) return false;
-  if (input.classId === 'seum') return true;
+  if (materialClass(input.classId) === 'seum') return true;
   return input.isProxyChild ? input.viewer === 'parent' : input.viewer === 'student';
 }
 
