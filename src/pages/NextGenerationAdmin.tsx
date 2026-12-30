@@ -40,6 +40,7 @@ import AdminMembersTab from '../features/next-generation/AdminMembersTab';
 import { AdminAnswerModal, AdminRejectModal } from '../features/next-generation/AdminModals';
 import { inferProxyChildDepartment } from '../features/next-generation/proxyChildren';
 import { getGroupIdToApply } from '../features/sunday-school/signupClass';
+import { needsGuardianReview } from '../features/next-generation/guardianLinks';
 import type { VirtualChildProfile } from '../features/next-generation/virtualChildren';
 
 export default function NextGenerationAdmin({ onClose, schoolMode = false }: { onClose: () => void; schoolMode?: boolean }) {
@@ -354,9 +355,11 @@ export default function NextGenerationAdmin({ onClose, schoolMode = false }: { o
         ...(requestedGroupId ? { groupId: requestedGroupId } : {}),
       });
 
-      // Auto-link student → parent via parentEmail
-      if (target && hasDepartment(target, '학생') && (target as any).parentEmail) {
-        const parentEmail = String((target as any).parentEmail).trim().toLowerCase();
+      // Existing school families are reviewed and transferred together with the roster.
+      const reviewFamily = target && hasDepartment(target, '학생') &&
+        needsGuardianReview(virtualChildren, target.displayName);
+      if (!reviewFamily && target && hasDepartment(target, '학생') && target.parentEmail) {
+        const parentEmail = target.parentEmail.trim().toLowerCase();
         const parent = members.find(
           (m) => hasDepartment(m, '학부모') && m.role === 'member' && m.email?.toLowerCase() === parentEmail,
         );
@@ -387,7 +390,7 @@ export default function NextGenerationAdmin({ onClose, schoolMode = false }: { o
           appScope: 'next',
         }),
       }).catch(() => {});
-      showToast('✓ 승인되었습니다.');
+      showToast(reviewFamily ? '승인했습니다. “반 편성”에서 보호자를 확인하고 학생 계정을 연결해 주세요.' : '✓ 승인되었습니다.');
     } catch {
       showToast('오류가 발생했습니다.', 'error');
     } finally {

@@ -75,7 +75,7 @@ export interface NextGenerationMember {
   /** True once the parent has completed the onboarding modal. */
   parentOnboardingCompleted?: boolean;
   /** Children that don't use a phone — managed entirely by the parent. */
-  proxyChildren?: Array<{ id: string; name: string; grade?: string; usesPhone: boolean; groupId?: string }>;
+  proxyChildren?: Array<{ id: string; name: string; grade?: string; usesPhone: boolean; groupId?: string; managedBySchool?: boolean }>;
   /** On a student doc: parent's email entered at signup, used to auto-link on approval. */
   parentEmail?: string;
 }

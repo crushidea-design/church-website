@@ -9,7 +9,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  updateDoc,
+  runTransaction,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -30,6 +30,8 @@ import type { ElementaryStudentListItem } from './elementaryStudents';
 import { getMemberStudentOptions } from './elementaryStudents';
 import type { LegacyWordFruitTotal, WordFruitGroup } from './types';
 import { WORD_FRUIT_PROGRESS_COLLECTION } from './types';
+import { guardianDraft, matchesOriginal, updateProxySummary, type GuardianDraft } from '../next-generation/guardianLinks';
+import { hasDepartment as memberHasDepartment } from '../../lib/nextGenerationRoles';
 import type { NextGenerationMember } from '../../lib/nextGenerationAuth';
 import type { VirtualChildProfile } from '../next-generation/virtualChildren';
 import { summarizeVirtualChildOwners } from '../next-generation/virtualChildren';
@@ -102,8 +104,9 @@ function GroupManager() {
       setStudents((list) => list.map((s) => (s.uid === student.uid ? { ...s, groupId } : s)));
       setMsg({ tone: 'ok', text: `${student.displayName} 반 배정 저장됨` });
     } catch (e) {
-      console.error(e);
-      setMsg({ tone: 'err', text: '저장 중 오류가 발생했습니다.' });
+      setMsg({ tone: 'err', text: e instanceof Error && e.message === 'INVALID_PARENT'
+        ? '승인된 학부모만 보호자로 연결할 수 있습니다.'
+        : '자녀 정보가 바뀌었거나 저장하지 못했습니다. 화면을 새로 열고 확인해 주세요.' });
     } finally {
       setBusy(null);
     }
@@ -287,21 +290,6 @@ function GroupManager() {
 
 /* ─────────────────────── 가상/전담 아이 관리 ─────────────────────── */
 
-function memberHasDepartment(member: NextGenerationMember, department: string) {
-  return member.department === department || (member.departments ?? []).includes(department as any);
-}
-
-function proxySummariesForParent(children: VirtualChildProfile[], parentUid: string) {
-  return children
-    .filter((child) => (child.parentUids ?? []).includes(parentUid))
-    .map((child) => ({
-      id: child.id,
-      name: child.displayName,
-      usesPhone: false,
-      ...(child.groupId ? { groupId: child.groupId } : {}),
-    }));
-}
-
 export function FamilyLinks() {
   return <div className="space-y-6">
     <VirtualChildrenManager schoolMode />
@@ -313,7 +301,7 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
   const [children, setChildren] = useState<VirtualChildProfile[]>([]);
   const [members, setMembers] = useState<NextGenerationMember[]>([]);
   const [groups, setGroups] = useState<WordFruitGroup[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, { displayName: string; groupId: string; parentUid: string; teacherUid: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, GuardianDraft>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null);
 
@@ -322,7 +310,7 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
   useEffect(() => {
     const q = query(collection(db, 'next_generation_members'), orderBy('displayName'));
     return onSnapshot(q, (snap) => {
-      setMembers(snap.docs.map((d) => ({ ...(d.data() as NextGenerationMember), uid: (d.data() as any).uid ?? d.id })));
+      setMembers(snap.docs.map((d) => ({ ...(d.data() as NextGenerationMember), uid: d.id })));
     });
   }, []);
 
@@ -356,64 +344,52 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
     [members],
   );
 
-  const updateDraft = (
-    child: VirtualChildProfile,
-    patch: Partial<{ displayName: string; groupId: string; parentUid: string; teacherUid: string }>,
-  ) => {
-    setDrafts((current) => ({
+  const updateDraft = (child: VirtualChildProfile, patch: Partial<GuardianDraft>) => {
+    setDrafts(current => ({
       ...current,
-      [child.id]: {
-        displayName: child.displayName,
-        groupId: child.groupId ?? '',
-        parentUid: child.parentUids?.[0] ?? '',
-        teacherUid: child.assignedTeacherUids?.[0] ?? '',
-        ...(current[child.id] ?? {}),
-        ...patch,
-      },
+      [child.id]: { ...(current[child.id] ?? guardianDraft(child)), ...patch },
     }));
   };
 
   const saveChild = async (child: VirtualChildProfile) => {
-    const draft = drafts[child.id] ?? {
-      displayName: child.displayName,
-      groupId: child.groupId ?? '',
-      parentUid: child.parentUids?.[0] ?? '',
-      teacherUid: child.assignedTeacherUids?.[0] ?? '',
-    };
+    const draft = drafts[child.id] ?? guardianDraft(child);
     const displayName = draft.displayName.trim();
     if (!displayName || !(schoolMode ? child.groupId : draft.groupId)) {
       setMsg({ tone: 'err', text: '아이 이름과 반을 입력해 주세요.' });
       return;
     }
-    const nextChild: VirtualChildProfile = {
-      ...child,
-      displayName,
-      groupId: schoolMode ? child.groupId : draft.groupId,
-      parentUids: draft.parentUid ? [draft.parentUid] : [],
-      assignedTeacherUids: draft.teacherUid ? [draft.teacherUid] : [],
-      careType: draft.teacherUid ? 'teacher_assigned' : child.careType,
-    };
-    const affectedParents = Array.from(new Set([...(child.parentUids ?? []), ...(nextChild.parentUids ?? [])]));
-    const nextChildren = children.map((item) => (item.id === child.id ? nextChild : item));
-    const batch = writeBatch(db);
     setBusyId(child.id);
     setMsg(null);
     try {
-      batch.update(doc(db, 'next_generation_children', child.id), {
-        displayName: nextChild.displayName,
-        ...(!schoolMode ? { groupId: nextChild.groupId } : {}),
-        parentUids: nextChild.parentUids ?? [],
-        assignedTeacherUids: nextChild.assignedTeacherUids ?? [],
-        careType: nextChild.careType ?? deleteField(),
-        updatedAt: serverTimestamp(),
-      });
-      affectedParents.forEach((parentUid) => {
-        batch.update(doc(db, 'next_generation_members', parentUid), {
-          proxyChildren: proxySummariesForParent(nextChildren, parentUid),
-          parentOnboardingCompleted: true,
+      await runTransaction(db, async tx => {
+        const ref = doc(db, 'next_generation_children', child.id);
+        const existing = (await tx.get(ref)).data();
+        if (!existing || !matchesOriginal(existing, draft.original)) throw Error('CHANGED');
+        const parentUids = [...new Set(draft.parentUids)];
+        const affected = [...new Set([...(child.parentUids ?? []), ...parentUids])];
+        const accounts = await Promise.all(affected.map(id => tx.get(doc(db, 'next_generation_members', id))));
+        const next: VirtualChildProfile = {
+          ...child, displayName, parentUids,
+          groupId: schoolMode ? child.groupId : draft.groupId,
+          assignedTeacherUids: draft.teacherUid === child.assignedTeacherUids?.[0]
+            ? child.assignedTeacherUids : draft.teacherUid ? [draft.teacherUid] : [],
+          careType: draft.teacherUid ? 'teacher_assigned' : child.careType,
+        };
+        for (const account of accounts) {
+          const parent = account.data() as NextGenerationMember | undefined;
+          if (parentUids.includes(account.id) && (parent?.role !== 'member' || !memberHasDepartment(parent, '학부모')))
+            throw Error('INVALID_PARENT');
+          if (parent) tx.update(account.ref, {
+            proxyChildren: updateProxySummary(parent.proxyChildren, next, account.id),
+            ...(parentUids.includes(account.id) ? { parentOnboardingCompleted: true } : {}),
+          });
+        }
+        tx.update(ref, {
+          displayName, ...(!schoolMode ? { groupId: next.groupId } : {}), parentUids,
+          assignedTeacherUids: next.assignedTeacherUids ?? [],
+          careType: next.careType ?? deleteField(), updatedAt: serverTimestamp(),
         });
       });
-      await batch.commit();
       setDrafts((current) => {
         const next = { ...current };
         delete next[child.id];
@@ -430,7 +406,7 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
 
   const deleteChild = async (child: VirtualChildProfile) => {
     if (!confirm(`${child.displayName} 아이를 삭제할까요?\n말씀 열매 진행 기록도 함께 삭제됩니다.`)) return;
-    const remainingChildren = children.filter((item) => item.id !== child.id);
+
     const batch = writeBatch(db);
     setBusyId(child.id);
     setMsg(null);
@@ -443,7 +419,7 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
       progressSnap.docs.forEach((progressDoc) => batch.delete(progressDoc.ref));
       (child.parentUids ?? []).forEach((parentUid) => {
         batch.update(doc(db, 'next_generation_members', parentUid), {
-          proxyChildren: proxySummariesForParent(remainingChildren, parentUid),
+          proxyChildren: updateProxySummary(members.find(m => m.uid === parentUid)?.proxyChildren, { ...child, parentUids: [] }, parentUid),
         });
       });
       await batch.commit();
@@ -500,16 +476,11 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
       ) : (
         <div className="mt-3 space-y-2">
           {children.map((child) => {
-            const draft = drafts[child.id] ?? {
-              displayName: child.displayName,
-              groupId: child.groupId ?? '',
-              parentUid: child.parentUids?.[0] ?? '',
-              teacherUid: child.assignedTeacherUids?.[0] ?? '',
-            };
+            const draft = drafts[child.id] ?? guardianDraft(child);
             const owners = summarizeVirtualChildOwners(child, members);
             return (
               <div key={child.id} className="rounded-xl border border-slate-200 bg-white p-3">
-                <div className="grid gap-2 lg:grid-cols-[1.1fr_0.9fr_0.9fr_0.9fr_auto]">
+                <div className="grid gap-2 [&>*]:min-w-0 lg:grid-cols-[1.1fr_0.9fr_1.6fr_0.9fr_auto]">
                   <input
                     value={draft.displayName}
                     onChange={(e) => updateDraft(child, { displayName: e.target.value })}
@@ -527,16 +498,21 @@ function VirtualChildrenManager({ schoolMode = false }: { schoolMode?: boolean }
                       <option key={group.id} value={group.id}>{group.name}</option>
                     ))}
                   </select>}
-                  <select
-                    value={draft.parentUid}
-                    onChange={(e) => updateDraft(child, { parentUid: e.target.value })}
-                    className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                  >
-                    <option value="">부모 없음</option>
-                    {parents.map((parent) => (
-                      <option key={parent.uid} value={parent.uid}>{parent.displayName}</option>
+                  <details className="rounded-lg border border-slate-200 p-2 text-sm">
+                    <summary className="cursor-pointer py-1 font-bold text-emerald-900">
+                      보호자 {draft.parentUids.length ? draft.parentUids.length + '명' : '선택'}
+                    </summary>
+                    <p className="mt-2 text-xs text-slate-600">여러 명을 선택할 수 있어요. 선택한 보호자 모두 자녀의 기록을 볼 수 있습니다.</p>
+                    {parents.map(parent => (
+                      <label key={parent.uid} className="flex min-h-11 items-center gap-2 py-1">
+                        <input type="checkbox" className="size-5 shrink-0 accent-emerald-800"
+                          checked={draft.parentUids.includes(parent.uid)} disabled={!!busyId}
+                          onChange={e => updateDraft(child, { parentUids: e.target.checked
+                            ? [...draft.parentUids, parent.uid] : draft.parentUids.filter(id => id !== parent.uid) })} />
+                        <span className="break-all">{parent.displayName}<small className="block text-slate-600">{parent.email}</small></span>
+                      </label>
                     ))}
-                  </select>
+                  </details>
                   <select
                     value={draft.teacherUid}
                     onChange={(e) => updateDraft(child, { teacherUid: e.target.value })}
@@ -857,16 +833,15 @@ function ParentLinkManager() {
           fetchElementaryStudents(),
           getDocs(query(
             collection(db, 'next_generation_members'),
-            where('department', '==', '학부모'),
             where('role', '==', 'member'),
           )),
         ]);
         if (cancel) return;
         setStudents(getMemberStudentOptions(studentList));
-        setParents(parentSnap.docs.map((d) => {
+        setParents(parentSnap.docs.filter(d => memberHasDepartment(d.data() as NextGenerationMember, '학부모')).map((d) => {
           const data = d.data() as any;
           return {
-            uid: data.uid ?? d.id,
+            uid: d.id,
             displayName: data.displayName ?? '이름 없음',
             email: data.email ?? '',
             childIds: Array.isArray(data.childIds) ? data.childIds : [],
@@ -900,9 +875,12 @@ function ParentLinkManager() {
     setSavingUid(parent.uid);
     setMsg(null);
     try {
-      await updateDoc(doc(db, 'next_generation_members', parent.uid), {
-        childIds: next,
-        childNames,
+      await runTransaction(db, async tx => {
+        const ref = doc(db, 'next_generation_members', parent.uid);
+        const current = (await tx.get(ref)).data() as NextGenerationMember | undefined;
+        if (current?.role !== 'member' || !memberHasDepartment(current, '학부모') ||
+            JSON.stringify(current.childIds ?? []) !== JSON.stringify(parent.childIds)) throw Error('CHANGED');
+        tx.update(ref, { childIds: next, childNames, 'roleProfiles.parent.childIds': next });
       });
       setParents((list) =>
         list.map((p) => (p.uid === parent.uid ? { ...p, childIds: next, childNames } : p)),

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { doc, serverTimestamp, runTransaction } from 'firebase/firestore';
 import { Check, Copy, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
@@ -13,6 +13,7 @@ const NEXT_SIGNUP_URL = 'https://builttogether.church/next';
 interface DraftChild {
   tempId: string;
   id?: string;
+  managedBySchool?: boolean;
   name: string;
   grade: string;
   groupId: string;
@@ -53,6 +54,7 @@ function buildInitialDrafts(member: NonNullable<ReturnType<typeof useNextGenerat
   const proxyDrafts = (member.proxyChildren ?? []).map((child) =>
     makeDraft({
       id: child.id,
+      managedBySchool: child.managedBySchool,
       name: child.name,
       grade: child.grade ?? '',
       groupId: schoolMode && !isHomeroom(child.groupId ?? '') ? '' : child.groupId ?? '',
@@ -74,6 +76,7 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
   const { user, member } = useNextGenerationAuth();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [drafts, setDrafts] = useState<DraftChild[]>(() => (member ? buildInitialDrafts(member, schoolMode) : [makeDraft()]));
+  const [baseline, setBaseline] = useState(member);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
@@ -81,7 +84,10 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
   const [groupsLoading, setGroupsLoading] = useState(true);
 
   useEffect(() => {
-    if (member) setDrafts(buildInitialDrafts(member, schoolMode));
+    if (member) {
+      setBaseline(member);
+      setDrafts(buildInitialDrafts(member, schoolMode));
+    }
   }, [member?.uid]);
 
   useEffect(() => {
@@ -102,8 +108,9 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
     );
   }, [schoolMode]);
 
+  const managed = useMemo(() => (member?.proxyChildren ?? []).filter(c => c.managedBySchool), [member?.proxyChildren]);
   const existingProxyIds = useMemo(
-    () => new Set((member?.proxyChildren ?? []).map((child) => child.id)),
+    () => new Set((member?.proxyChildren ?? []).filter(c => !c.managedBySchool).map((child) => child.id)),
     [member?.proxyChildren],
   );
 
@@ -152,7 +159,7 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
         parentUid: user.uid,
         parentName: member.displayName,
         now: Date.now(),
-        children: cleanedDrafts.map((draft) => ({
+        children: cleanedDrafts.filter(d => !d.managedBySchool).map((draft) => ({
           id: draft.id,
           name: draft.name,
           grade: draft.grade,
@@ -163,41 +170,34 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
 
       const nextProxyIds = new Set(records.childDocs.map((childDoc) => childDoc.id));
       const removedProxyIds = [...existingProxyIds].filter((id) => !nextProxyIds.has(id));
-      const batch = writeBatch(db);
-
-      records.childDocs.forEach((childDoc) => {
-        const ref = doc(db, 'next_generation_children', childDoc.id);
-        if (existingProxyIds.has(childDoc.id)) {
-          batch.set(ref, {
-            displayName: childDoc.data.displayName,
-            department: childDoc.data.department,
-            groupId: childDoc.data.groupId,
-            parentUids: childDoc.data.parentUids,
-            linkedUid: childDoc.data.linkedUid,
-            visibility: childDoc.data.visibility,
-            updatedAt: serverTimestamp(),
-          }, { merge: true });
-        } else {
-          batch.set(ref, {
-            ...childDoc.data,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+      const parentRef = doc(db, 'next_generation_members', user.uid);
+      await runTransaction(db, async tx => {
+        const current = (await tx.get(parentRef)).data();
+        // An older open form must not restore a row that a pastor just linked.
+        if (!current || JSON.stringify(current.proxyChildren ?? []) !== JSON.stringify(baseline?.proxyChildren ?? []) ||
+            JSON.stringify(current.childIds ?? []) !== JSON.stringify(baseline?.childIds ?? []) ||
+            JSON.stringify(current.childNames ?? []) !== JSON.stringify(baseline?.childNames ?? [])) throw Error('CHANGED');
+        for (const childDoc of records.childDocs) {
+          const ref = doc(db, 'next_generation_children', childDoc.id);
+          if (existingProxyIds.has(childDoc.id)) {
+            tx.update(ref, {
+              displayName: childDoc.data.displayName, department: childDoc.data.department,
+              groupId: childDoc.data.groupId, updatedAt: serverTimestamp(),
+            });
+          } else {
+            tx.set(ref, { ...childDoc.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+          }
         }
+        removedProxyIds.forEach(id => tx.delete(doc(db, 'next_generation_children', id)));
+        tx.update(parentRef, {
+          parentOnboardingCompleted: true,
+          proxyChildren: [...managed, ...records.memberSummaries],
+          childNames: cleanedDrafts.filter(d => !d.managedBySchool).map(d => d.name),
+        });
       });
-
-      removedProxyIds.forEach((id) => {
-        batch.delete(doc(db, 'next_generation_children', id));
-      });
-      batch.update(doc(db, 'next_generation_members', user.uid), {
-        parentOnboardingCompleted: true,
-        proxyChildren: records.memberSummaries,
-        childNames: cleanedDrafts.map((draft) => draft.name),
-      });
-      await batch.commit();
       onClose();
-    } catch (e: any) {
-      setError(e?.message || '저장 중 오류가 발생했습니다.');
+    } catch {
+      setError('자녀 정보가 바뀌었거나 저장하지 못했습니다. 창을 다시 열어 확인해 주세요.');
     } finally {
       setSaving(false);
     }
@@ -242,7 +242,12 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
 
         {step === 1 && (
           <div className="space-y-3">
-            {drafts.map((d, idx) => (
+            {drafts.map((d, idx) => d.managedBySchool ? (
+              <div key={d.tempId} className="rounded-xl bg-emerald-50 p-3 text-sm">
+                <p className="font-bold">{d.name} · {isHomeroom(d.groupId) ? GROUP_NAMES[d.groupId] : '교회 등록'}</p>
+                <p className="mt-1 text-slate-700">교회에서 관리하는 명단입니다. 수정이나 학생 계정 연결은 담당 교역자에게 요청해 주세요.</p>
+              </div>
+            ) : (
               <div key={d.tempId} className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-3">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-bold text-emerald-800">자녀 {idx + 1}</p>
@@ -317,7 +322,9 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
 
         {step === 2 && (
           <div className="space-y-3">
-            {drafts.map((d, idx) => (
+            {drafts.map((d, idx) => d.managedBySchool ? (
+              <p key={d.tempId} className="text-sm font-bold">{d.name} · 기존 보호자 연결 유지</p>
+            ) : (
               <div key={d.tempId} className="rounded-xl border border-emerald-100 bg-white p-3">
                 <p className="text-sm font-black text-emerald-950">
                   {d.name || `자녀 ${idx + 1}`}

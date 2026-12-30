@@ -43,10 +43,14 @@ export async function linkRoster(db: Firestore, actor: Actor, input: RequestData
     if (previous.exists) throw new LinkError('ALREADY_LINKED');
     const row = child.data();
     if (!row || row.kind !== 'proxy' || row.createdByAdmin !== true || row.careType !== 'teacher_assigned' ||
-        row.linkedUid || !Array.isArray(row.parentUids) || row.parentUids.length || !isHomeroom(row.groupId) ||
+        row.linkedUid || !Array.isArray(row.parentUids) || row.parentUids.length > 10 || !isHomeroom(row.groupId) ||
         !normalized(row.displayName)) throw new LinkError('INVALID_ROSTER');
 
-    // Only standalone roster entries. A parent-linked record requires separate family verification.
+    // Only the school roster can grant access. Never infer a guardian from a
+    // parent-editable summary, a sibling's name or an address entered at signup.
+    const parentIds: string[] = row.parentUids;
+    if (!parentIds.every(safeId) || new Set(parentIds).size !== parentIds.length)
+      throw new LinkError('INVALID_GUARDIAN');
     const [roster, candidates] = await Promise.all([
       tx.get(children.select('displayName')),
       tx.get(members.where('role', '==', 'member').select('displayName', 'department', 'departments')),
@@ -68,6 +72,40 @@ export async function linkRoster(db: Firestore, actor: Actor, input: RequestData
     const account = await identity(uid);
     if (account.disabled || !account.email) throw new LinkError('INVALID_ACCOUNT');
 
+    const alreadyLinked = await tx.get(members.where('childIds', 'array-contains', uid));
+    if (parentIds.length && alreadyLinked.docs.some(p => !parentIds.includes(p.id)))
+      throw new LinkError('GUARDIAN_CONFLICT');
+    const guardians = parentIds.length
+      ? await tx.getAll(...parentIds.map(id => members.doc(id)))
+      : alreadyLinked.docs;
+    const emailKey = (v: unknown) => typeof v === 'string' ? v.trim().toLowerCase() : '';
+    const declared = emailKey(student.get('parentEmail'));
+    if (parentIds.length && declared && !guardians.some(p => emailKey(p.get('email')) === declared))
+      throw new LinkError('GUARDIAN_CONFLICT');
+    const family = guardians.map(p => {
+      const roles = p.get('departments');
+      const eligible = Array.isArray(roles) && roles.length ? roles.includes('학부모') : p.get('department') === '학부모';
+      if (p.id === uid || p.get('role') !== 'member' || !eligible)
+        throw new LinkError('INVALID_GUARDIAN');
+      const proxy = p.get('proxyChildren') ?? [];
+      const ids = p.get('childIds') ?? [];
+      const names = p.get('childNames') ?? [];
+      if (![proxy, ids, names].every(Array.isArray) ||
+          proxy.some((c: { id?: string; name?: string }) => c?.id !== input.childId &&
+            normalized(c?.name) === normalized(row.displayName)))
+        throw new LinkError('GUARDIAN_CONFLICT');
+      const childIds = Array.from(new Set([...ids.filter((id: string) => id !== input.childId), uid]));
+      return {
+        doc: p, label: String(p.get('displayName') || '이름 미등록'),
+        update: {
+          childIds, 'roleProfiles.parent.childIds': childIds,
+          childNames: names.some((n: string) => normalized(n) === normalized(row.displayName))
+            ? names : [...names, row.displayName],
+          proxyChildren: proxy.filter((c: { id?: string }) => c?.id !== input.childId),
+        },
+      };
+    }).sort((a, b) => a.doc.id.localeCompare(b.doc.id));
+
     const sets = await Promise.all(histories.map(name =>
       tx.get(db.collection('next_generation_' + name).where('studentUid', '==', input.childId).limit(maxRecords + 1))));
     if (sets.reduce((n, s) => n + s.size, 0) > maxRecords) throw new LinkError('TOO_MANY');
@@ -83,10 +121,11 @@ export async function linkRoster(db: Firestore, actor: Actor, input: RequestData
       if (current.some(d => d.exists)) throw new LinkError('OVERLAP');
     }
     const confirmation = createHash('sha256').update(JSON.stringify([
-      actor.uid, version(child), version(student), account.email, moves.map(m => version(m.doc)),
+      actor.uid, version(child), version(student), account.email, family.map(p => version(p.doc)), moves.map(m => version(m.doc)),
     ])).digest('hex');
     const summary = {
       name: row.displayName, email: account.email, room: row.groupId, unassigned: !assigned,
+      guardians: family.map(p => p.label),
       attendance: sets[0].size, weekly: sets[1].size, journey: sets[2].size, reading: sets[3].size,
     };
     if (input.action === 'preview') return { ...summary, confirmation };
@@ -99,6 +138,9 @@ export async function linkRoster(db: Firestore, actor: Actor, input: RequestData
       tx.create(original, doc.data());
       tx.create(target, { ...doc.data(), studentUid: uid });
       tx.delete(doc.ref);
+    }
+    if (parentIds.length) {
+      for (const p of family) tx.update(p.doc.ref, p.update);
     }
     tx.update(student.ref, { groupId: row.groupId, 'roleProfiles.student.groupId': row.groupId });
     tx.delete(source);
