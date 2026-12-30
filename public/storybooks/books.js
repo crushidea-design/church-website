@@ -1,6 +1,6 @@
 'use strict';
 if (window === window.top) location.replace('/next/school/storybooks' + location.hash);
-window.openLibrary = function (libraryData, loadImage) {
+window.openLibrary = function (libraryData, loadImage, makeScript) {
   const {books, reading: lines} = libraryData;
 
   const byId = id => document.getElementById(id);
@@ -373,6 +373,7 @@ window.openLibrary = function (libraryData, loadImage) {
   }
 
   function goHome() {
+    clearScript();
     const oldId = selected?.id;
     closeVideo();
     if (prepare.open) prepare.close();
@@ -390,6 +391,7 @@ window.openLibrary = function (libraryData, loadImage) {
     const book = books.find(item => location.hash === '#ep-' + item.id);
     if (!book) return goHome();
     if (book === selected) return;
+    clearScript();
     goHomeWithoutChangingLink();
     if (visibleCovers) visibleCovers.disconnect();
     selected = book;
@@ -412,6 +414,7 @@ window.openLibrary = function (libraryData, loadImage) {
     start.disabled = read.disabled = watch.disabled = false;
     start.textContent = '그림만 상영하기';
     read.hidden = lines?.[book.id]?.length !== book.pages.length;
+    byId('script-actions').hidden = read.hidden || typeof makeScript !== 'function';
     const saved = lastRead(book.id), bookmark = lastRead(book.id, true);
     resume.hidden = !(saved > 0 && saved < book.pages.length - 1);
     continueReading.hidden = read.hidden || !(bookmark > 0 && bookmark < book.pages.length);
@@ -424,6 +427,52 @@ window.openLibrary = function (libraryData, loadImage) {
     if (!screen.hidden) stop();
     if (byId('guide').open) byId('guide').close();
   }
+
+  // Keep one object URL for repeat downloads and manual opening in mobile browsers.
+  const downloadScript = byId('download-script');
+  const openScript = byId('open-script');
+  const scriptError = byId('script-error');
+  let scriptRequest;
+  function clearScript() {
+    scriptRequest = null;
+    if (openScript.hasAttribute('href')) URL.revokeObjectURL(openScript.href);
+    openScript.removeAttribute('href');
+    openScript.hidden = scriptError.hidden = true;
+    downloadScript.disabled = false;
+    downloadScript.querySelector('span').textContent = '대본 내려받기';
+  }
+  window.addEventListener('pagehide', clearScript);
+  downloadScript.onclick = async () => {
+    if (!selected || downloadScript.disabled || byId('script-actions').hidden) return;
+    const request = scriptRequest = Symbol();
+    const id = selected.id;
+    scriptError.hidden = true;
+    try {
+      if (openScript.hidden) {
+        downloadScript.disabled = true;
+        downloadScript.querySelector('span').textContent = '대본 준비 중…';
+        const file = await makeScript(id);
+        if (request !== scriptRequest || !prepare.open || movie.open) return;
+        openScript.href = URL.createObjectURL(file);
+        openScript.hidden = false;
+      }
+      const link = document.createElement('a');
+      link.href = openScript.href;
+      link.download = '한우리_씨앗반_구연동화_' + id + '화_낭독대본.pdf';
+      link.hidden = true;
+      prepare.append(link);
+      link.click();
+      link.remove();
+    } catch {
+      if (request === scriptRequest) scriptError.hidden = false;
+    } finally {
+      if (request === scriptRequest) {
+        downloadScript.disabled = false;
+        downloadScript.querySelector('span').textContent = '대본 내려받기';
+      }
+    }
+  };
+
   window.addEventListener('hashchange', route);
   prepare.addEventListener('close', () => {
     if (!prepare.open && screen.hidden && selected) goHome();

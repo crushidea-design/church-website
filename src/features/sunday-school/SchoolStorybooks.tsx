@@ -23,7 +23,9 @@ async function request(name: string, signal: AbortSignal) {
 }
 
 type GetImage = (name: string, episode?: AbortSignal, onRetry?: RetryNotice) => Promise<Blob>;
-type Player = Window & { openLibrary?: (library: unknown, getImage: GetImage) => void };
+type Player = Window & {
+  openLibrary?: (library: unknown, getImage: GetImage, makeScript: (id: number) => Promise<Blob>) => void;
+};
 
 function imageLoader(slides: SlideIndex, viewer: AbortSignal): GetImage {
   return async (name, episode, onRetry) => {
@@ -69,7 +71,12 @@ export default function SchoolStorybooks(_props: { pastor: boolean }) {
       hasSession.current = localPreview;
       if (!frame.isConnected) return;
       if (!library.books.length) { setWaiting(true); return; }
-      if (frame.isConnected && player?.openLibrary === open) open(library, imageLoader(library.slides, controller.signal));
+      if (player?.openLibrary === open) {
+        open(library, imageLoader(library.slides, controller.signal), async id => {
+          const { createScriptPdf } = await import('./storybookPdf');
+          return createScriptPdf(library, id, controller.signal);
+        });
+      }
     } catch (error) {
       if (!controller.signal.aborted && frame.isConnected) setFailure(storybookError(error).message);
     }

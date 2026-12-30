@@ -8,10 +8,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>유치부 구연동화 · 한우리교회</title>
   <link rel="icon" href="../sunday-school-logo.svg">
-  <link rel="stylesheet" href="books.css">
+  <link rel="stylesheet" href="books.css?v=script1">
 
   <script defer src="camera-layers.js"></script>
-  <script defer src="books.js?v=planes1"></script>
+  <script defer src="books.js?v=script1"></script>
 </head>
 <body>
   <noscript>그림을 보려면 브라우저에서 자바스크립트를 켜 주세요.</noscript>
@@ -20,6 +20,7 @@
     <symbol id="tv" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2"/><path d="M12 14l5 7H7z"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19L19 5"/></symbol>
     <symbol id="share" viewBox="0 0 24 24"><path d="M12 15V2m-4 4 4-4 4 4M7 9H4v12h16V9h-3"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 4v15q5-1 10 2 5-3 10-2V4q-6-1-10 2v15"/></symbol>
     <symbol id="sort" viewBox="0 0 24 24"><path d="M7 3v18m-4-4 4 4 4-4m3-12h7m-7 6h5m-5 6h3"/></symbol>
   </svg>
@@ -59,6 +60,15 @@
     <div class="inside">
       <p class="eyebrow" id="chapter"></p>
       <h2 id="name"></h2>
+      <div id="script-actions" hidden>
+        <button id="download-script" type="button">
+          <svg aria-hidden="true"><use href="#download"/></svg>
+          <span aria-live="polite">대본 내려받기</span>
+          <small>PDF</small>
+        </button>
+        <a id="open-script" target="_blank" rel="noopener noreferrer" hidden>PDF 열기</a>
+      </div>
+      <p id="script-error" role="alert" hidden>대본을 준비하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.</p>
       <p class="hint">아이와 함께 그림을 보며 읽어 주세요. TV에 그림만 띄우려면 ‘그림만 상영하기’를 선택하세요.</p>
       <button type="button" class="motion-setting" id="motion" aria-pressed="true" hidden>그림 움직임 켬</button>
       <button type="button" class="motion-setting" id="mirror" aria-pressed="false" hidden>TV 미러링 최적화 끔</button>
