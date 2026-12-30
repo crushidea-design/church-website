@@ -545,8 +545,14 @@ service cloud.firestore {
         : (exists(child) && get(child).data.get('groupId', '') == groupId);
     }
 
+    // The link and the originals below it are Admin SDK only (implicit deny).
+    // Old tabs and offline queues must never bring a retired child back.
+    function activeRosterId(uid) {
+      return !exists(/databases/$(database)/documents/_school_roster_links/$(uid));
+    }
+
     function validSchoolRoom(data) {
-      return data.classId in ['seed','jaram','seum','didim'] ||
+      return (data.classId in ['seed','jaram','seum','didim'] && activeRosterId(data.studentUid)) ||
         (splitHomeroom(data.classId) && studentInRoom(data.studentUid, data.classId));
     }
 
@@ -649,6 +655,7 @@ service cloud.firestore {
           resource.data.groupId in ngMemberData().groupIds)
       );
       allow create: if (isNextGenerationParent() || isNextGenerationPastor()) &&
+        activeRosterId(childId) &&
         request.resource.data.keys().hasOnly([
           'kind',
           'careType',
@@ -980,8 +987,8 @@ service cloud.firestore {
     // ─── 출석부 ──────────────────────────────────────────────────────
     match /next_generation_attendance/{attendanceId} {
       function validAttendanceRoom(data) {
-        return !splitHomeroom(data.groupId) ||
-          (attendanceId == data.weekKey + '_' + data.studentUid && studentInRoom(data.studentUid, data.groupId));
+        return (!splitHomeroom(data.groupId) && activeRosterId(data.studentUid)) ||
+          (splitHomeroom(data.groupId) && attendanceId == data.weekKey + '_' + data.studentUid && studentInRoom(data.studentUid, data.groupId));
       }
       allow read: if isAuthenticated() && (
         isNextGenerationPastor() ||

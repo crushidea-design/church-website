@@ -1,3 +1,4 @@
+import { linkRoster } from '../firebase-functions/src/school-roster-link';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
@@ -673,6 +674,128 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
       }));
     }
   }, 30_000);
+
+  describe('roster account link', () => {
+    const childId = 'roll-only';
+    const uid = 'signup';
+    const base = { action: 'preview', childId } as const;
+    const manager = { uid: 'head', owner: false };
+    const identity = async () => ({ email: 'student@example.test', disabled: false });
+    const member = 'next_generation_members/';
+    const childPath = 'next_generation_children/' + childId;
+    const at = 'next_generation_attendance/2027-01-03_';
+    const archived = '_school_roster_links/' + childId;
+    const record = { weekKey: '2027-01-03', studentUid: childId, studentName: '가상 학생',
+      groupId: 'seed', present: true, period2: true, checkedBy: 'teacher' };
+    const preview = async () => {
+      const plan = await linkRoster(getAppDb(), manager, base, identity);
+      if (!('confirmation' in plan)) throw Error('Expected a preview');
+      return plan;
+    };
+    const connect = (confirmation?: string) =>
+      linkRoster(getAppDb(), manager, { ...base, action: 'connect', confirmation }, identity);
+
+    beforeEach(async () => {
+      const db = getAppDb();
+      const batch = db.batch();
+      batch.set(db.doc(member + 'head'), { role: 'member', isNextGenerationAdmin: true });
+      batch.set(db.doc(member + 'teacher'), { role: 'member', department: '교사', groupIds: ['seed'] });
+      batch.set(db.doc(member + 'guardian'), { role: 'member', department: '학부모', childIds: [uid] });
+      batch.set(db.doc(member + uid), { role: 'member', department: '학생', displayName: '가상 학생', groupId: '' });
+      batch.set(db.doc(childPath), { displayName: '가상 학생', kind: 'proxy', careType: 'teacher_assigned',
+        parentUids: [], linkedUid: null, createdByAdmin: true, groupId: 'seed' });
+      batch.set(db.doc(at + childId), record);
+      await batch.commit();
+    });
+
+    it('requires approval and confirmation, moves all histories once and preserves family access', async () => {
+      const db = getAppDb();
+      const histories = ['school_weekly/2027-01-03_', 'school_journey/2027-01-03_', 'bible_reading_year/2027_'];
+      for (const path of histories) {
+        await db.doc('next_generation_' + path + childId).set({
+          studentUid: childId, classId: 'seed', weekKey: '2027-01-03', year: 2027, updatedBy: 'original',
+        });
+      }
+      const plan = await preview();
+      expect(plan).toMatchObject({ attendance: 1, weekly: 1, journey: 1, reading: 1, unassigned: true });
+      expect((await db.doc(childPath).get()).exists).toBe(true);
+      await expect(connect()).rejects.toThrow('INVALID_REQUEST');
+      await expect(connect(plan.confirmation)).resolves.toMatchObject({ connected: true });
+      await expect(connect(plan.confirmation)).rejects.toThrow('ALREADY_LINKED');
+      expect((await db.doc(childPath).get()).exists).toBe(false);
+      expect((await db.doc(at + childId).get()).exists).toBe(false);
+      expect((await db.doc(member + uid).get()).get('groupId')).toBe('seed');
+      expect((await db.doc(at + uid).get()).data()).toEqual({ ...record, studentUid: uid });
+      expect((await db.doc(archived + '/attendance/2027-01-03_' + childId).get()).data()).toEqual(record);
+      for (const path of histories) {
+        expect((await db.doc('next_generation_' + path + uid).get()).data()).toMatchObject({ studentUid: uid, updatedBy: 'original' });
+      }
+      for (const viewer of [uid, 'guardian', 'teacher', 'head']) {
+        const c = env.authenticatedContext(viewer).firestore();
+        await assertSucceeds(c.doc(at + uid).get());
+        await assertFails(c.doc(archived).get());
+        await assertFails(c.doc(archived + '/attendance/2027-01-03_' + childId).get());
+        await assertFails(c.doc('_school_roster_targets/' + uid).get());
+      }
+      await assertFails(env.authenticatedContext('teacher').firestore().doc(at + childId).set(record));
+    });
+
+    it('continues a split homeroom roll without changing other weeks or reviving the old row', async () => {
+      const db = getAppDb();
+      const earlier = 'next_generation_attendance/2026-12-20_' + uid;
+      const next = 'next_generation_attendance/2027-01-10_';
+      const prior = { ...record, weekKey: '2026-12-20', studentUid: uid, groupId: 'didim1' };
+      const following = { ...record, weekKey: '2027-01-10', groupId: 'didim1' };
+      await db.doc(member + 'teacher').update({ groupIds: ['didim1'] });
+      await db.doc(member + 'other').set({ role: 'member', department: '교사', groupIds: ['didim2'] });
+      await db.doc(member + uid).update({ groupId: 'didim1' });
+      await db.doc(childPath).update({ groupId: 'didim1' });
+      await db.doc(at + childId).update({ groupId: 'didim1' });
+      await db.doc(earlier).set(prior);
+      const plan = await preview();
+      expect(plan).toMatchObject({ room: 'didim1', unassigned: false, attendance: 1 });
+      await connect(plan.confirmation);
+      const teacher = env.authenticatedContext('teacher').firestore();
+      expect((await teacher.doc(earlier).get()).data()).toEqual(prior);
+      expect((await teacher.doc(at + uid).get()).data()).toMatchObject({ studentUid: uid, groupId: 'didim1' });
+      await assertFails(env.authenticatedContext('other').firestore().doc(at + uid).get());
+      await assertFails(teacher.doc(next + childId).set(following));
+      await assertSucceeds(teacher.doc(next + uid).set({ ...following, studentUid: uid }));
+    });
+
+    it('fails closed for a teacher, parent, revoked manager, pending student or disabled login', async () => {
+      const db = getAppDb();
+      for (const actor of ['teacher', 'guardian', uid]) {
+        await expect(linkRoster(db, { uid: actor, owner: false }, base, identity)).rejects.toThrow('FORBIDDEN');
+      }
+      await expect(linkRoster(db, manager, base, async () => ({ disabled: true }))).rejects.toThrow('INVALID_ACCOUNT');
+      const plan = await preview();
+      await db.doc(member + 'head').update({ isNextGenerationAdmin: false });
+      await expect(connect(plan.confirmation)).rejects.toThrow('FORBIDDEN');
+      await db.doc(member + 'head').update({ isNextGenerationAdmin: true });
+      await db.doc(member + uid).update({ role: 'pending' });
+      await expect(connect(plan.confirmation)).rejects.toThrow('NO_STUDENT');
+      expect((await db.doc(at + childId).get()).data()).toEqual(record);
+    });
+
+    it('refuses stale previews, different rooms, ambiguous names, linked children and overwrites', async () => {
+      const db = getAppDb();
+      const plan = await preview();
+      await db.doc(at + childId).update({ present: false });
+      await expect(connect(plan.confirmation)).rejects.toThrow('CHANGED');
+      await db.doc(at + uid).set({ ...record, studentUid: uid });
+      await expect(preview()).rejects.toThrow('OVERLAP');
+      await db.doc(member + uid).update({ groupId: 'jaram' });
+      await expect(preview()).rejects.toThrow('CLASS_MISMATCH');
+      await db.doc(member + 'twin').set({ role: 'member', displayName: '가상학생', department: '학생' });
+      await expect(preview()).rejects.toThrow('AMBIGUOUS');
+      await db.doc(childPath).update({ parentUids: ['guardian'] });
+      await expect(preview()).rejects.toThrow('INVALID_ROSTER');
+      expect((await db.doc(at + childId).get()).get('present')).toBe(false);
+      expect((await db.doc(at + uid).get()).get('present')).toBe(true);
+      expect((await db.doc(archived).get()).exists).toBe(false);
+    });
+  });
 
   it('limits attendance to assigned teachers, the student, linked parents and pastors after roster changes', async () => {
     const path = 'next_generation_attendance/2027-01-10_memberKid';

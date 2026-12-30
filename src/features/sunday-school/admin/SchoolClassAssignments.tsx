@@ -5,6 +5,7 @@ import type { VirtualChildProfile } from '../../next-generation/virtualChildren'
 import { FamilyLinks } from '../../word-fruit/WordFruitSettings';
 import { HOMEROOM_IDS, GROUP_NAMES, type HomeroomId } from '../../../lib/schoolHomerooms';
 import { classRoster, matchesClass, type AssignmentRow, type RosterFilter } from './classAssignments';
+import RosterLinkDialog from './RosterLinkDialog';
 import { saveAssignment } from './saveAssignment';
 
 const filters: RosterFilter[] = ['all', ...HOMEROOM_IDS, 'unassigned'];
@@ -19,6 +20,7 @@ export default function SchoolClassAssignments({ members, childrenList }: {
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
+  const [linkRow, setLinkRow] = useState<AssignmentRow>();
   const [showLinks, setShowLinks] = useState(false);
   const visible = roster.filter(row => matchesClass(row, filter) && row.name.includes(query.trim()));
   const teachers = visible.filter(row => row.kind === 'teacher');
@@ -78,7 +80,7 @@ export default function SchoolClassAssignments({ members, childrenList }: {
           <input type="search" aria-label="교사·학생 이름 검색" placeholder="교사·학생 이름 검색"
             value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 flex-1 py-2 text-base outline-none" />
         </label>
-        <span className="text-xs font-bold text-slate-600">선택하면 바로 저장됩니다</span>
+        <span className="text-xs font-bold text-slate-600">반 배정은 선택하면 바로 저장됩니다</span>
       </div>
       {(saving || notice) && <p role={notice?.error ? 'alert' : 'status'}
         className={`sticky top-0 z-10 rounded-lg p-3 font-bold shadow-sm ${notice?.error ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>
@@ -107,14 +109,20 @@ export default function SchoolClassAssignments({ members, childrenList }: {
       </div>
       <div>
         <h4 className="mb-2 font-black text-emerald-950">학생 반 배정 · {students.length}명</h4>
+        {students.some(row => row.linkable) && <p className="mb-2 text-xs leading-5 text-slate-600">
+          이름만 등록한 아이가 가입하면 “회원 관리”에서 학생으로 승인한 뒤 아래에서 계정을 연결하세요.
+        </p>}
         {!students.length && <p className="py-2 text-slate-500">표시할 학생이 없습니다.</p>}
         <div className="divide-y divide-slate-100">
           {students.map(row => (
-            <div key={row.kind + row.uid} className="flex items-center justify-between gap-3 py-2">
+            <div key={row.kind + row.uid} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-4">
               {label(row)}
+              {row.linkable && <button type="button" disabled={saving} aria-label={row.name + ' 학생 계정 연결'}
+                className="col-span-2 row-start-2 min-h-11 rounded-lg border border-emerald-700 px-3 font-bold text-emerald-800 sm:col-span-1 sm:col-start-2 sm:row-start-1"
+                onClick={() => { setNotice(undefined); setLinkRow(row); }}>학생 계정 연결</button>}
               <select aria-label={row.name + ' 학생 반'} disabled={saving} value={row.classes[0] ?? ''}
                 onChange={e => assign(row, e.target.value as HomeroomId | '')}
-                className="min-h-11 shrink-0 rounded-lg border border-slate-300 bg-white px-3 text-base font-bold text-emerald-950 disabled:opacity-60">
+                className="col-start-2 row-start-1 min-h-11 shrink-0 rounded-lg border border-slate-300 bg-white px-3 sm:col-start-3 text-base font-bold text-emerald-950 disabled:opacity-60">
                 <option value="">미배정</option>
                 {HOMEROOM_IDS.map(id => <option key={id} value={id}>{GROUP_NAMES[id]}</option>)}
               </select>
@@ -122,6 +130,10 @@ export default function SchoolClassAssignments({ members, childrenList }: {
           ))}
         </div>
       </div>
+      {linkRow && <RosterLinkDialog row={linkRow} close={text => {
+        setLinkRow(undefined);
+        if (text) setNotice({ text });
+      }} />}
       <p className="text-xs leading-5 text-slate-600">명단에 없는 분은 “회원 관리”에서 승인과 역할을 확인하세요. 학생 계정이 없는 자녀는 학부모가 “우리 아이”에 등록하면 표시됩니다. 예전 반에만 속한 사람은 “미배정”에 표시됩니다.</p>
       <div className="border-t border-slate-200">
         <button type="button" aria-expanded={showLinks} onClick={() => setShowLinks(!showLinks)}

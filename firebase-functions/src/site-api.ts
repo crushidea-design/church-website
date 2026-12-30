@@ -11,11 +11,12 @@ import * as mccheyneSync from '../../netlify/functions/mccheyne-sync.mjs';
 import * as mccheynePublish from '../../netlify/functions/mccheyne-publish.mjs';
 import * as schoolFiles from './school-files.js';
 import * as schoolMaterials from './school-materials.js';
+import * as schoolRosterLink from './school-roster-link.js';
 import * as signupStatus from './school-signup-status.js';
 import * as automationStatus from './admin-automation-status.js';
 
 // Explicit allowlist: no RAAH handlers, scheduled jobs, or legacy function URLs.
-export const siteModules = [comments, attachments, subscribe, send, health, check, generateCards, notifyPublish, mccheynePublish, mccheyneSync, automationStatus, signupStatus, schoolMaterials, schoolFiles] as unknown as HandlerModule[];
+export const siteModules = [comments, attachments, subscribe, send, health, check, generateCards, notifyPublish, mccheynePublish, mccheyneSync, automationStatus, signupStatus, schoolRosterLink, schoolMaterials, schoolFiles] as unknown as HandlerModule[];
 export const siteRoutes = buildRouteTable(siteModules);
 
 export const normalizeSitePath = (pathname: string) => normalizePath(pathname, '/siteApi', ['/api/'], []);

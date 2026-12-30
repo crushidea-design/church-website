@@ -67,7 +67,7 @@ export async function setAttendanceBatch(rows: Array<{
   present: boolean;
   checkedBy: string;
 }>) {
-  const batchSize = rows.some(row => isSplitHomeroom(row.groupId)) ? SPLIT_ROOM_BATCH_SIZE : 500;
+  const batchSize = rows.some(row => isSplitHomeroom(row.groupId)) ? SPLIT_ROOM_BATCH_SIZE : 10;
   for (let start = 0; start < rows.length; start += batchSize) {
     const batch = writeBatch(db);
     for (const r of rows.slice(start, start + batchSize)) {

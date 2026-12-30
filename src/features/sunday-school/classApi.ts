@@ -89,7 +89,7 @@ export async function saveClassRows(input: {
   rows: ClassRowDraft[];
   weeklyWrites: WeeklyWrite[];
 }) {
-  const batchSize = isSplitHomeroom(input.classId) ? SPLIT_ROOM_BATCH_SIZE : 200;
+  const batchSize = isSplitHomeroom(input.classId) ? SPLIT_ROOM_BATCH_SIZE : 10;
   const weeklyByUid = new Map(input.weeklyWrites.map((write) => [write.studentUid, write]));
   for (let start = 0; start < input.rows.length; start += batchSize) {
     const batch = writeBatch(db);
