@@ -4,6 +4,7 @@ import { GROUP_NAMES, isHomeroom, type HomeroomId } from '../../../lib/schoolHom
 import type { AssignmentRow } from './classAssignments';
 
 type Preview = {
+  guardians: string[];
   name: string; room: HomeroomId; email: string; unassigned: boolean;
   attendance: number; weekly: number; journey: number; reading: number; confirmation: string;
 };
@@ -15,7 +16,9 @@ const messages: Record<string, string> = {
   OVERLAP: '두 명단에 같은 날짜의 기록이나 같은 해의 성경 읽기 기록이 있습니다. 덮어쓰지 않고 중단했습니다. 담당 교역자에게 확인해 주세요.',
   ALREADY_LINKED: '이미 연결한 기록입니다. 창을 닫고 명단을 다시 확인해 주세요.',
   INVALID_ACCOUNT: '학생의 로그인 계정을 확인할 수 없습니다. “회원 관리”에서 계정을 확인해 주세요.',
-  INVALID_ROSTER: '이름만 등록된 명단과 배정된 반을 확인해 주세요. 보호자에게 연결된 자녀는 여기서 옮기지 않습니다.',
+  INVALID_GUARDIAN: '기존 보호자의 학부모 승인 상태를 확인해 주세요. 기록은 그대로 두었습니다.',
+  GUARDIAN_CONFLICT: '기존 명단과 학생 계정의 보호자 정보가 다릅니다. “자녀 등록 정보와 부모 연결”에서 먼저 확인해 주세요.',
+  INVALID_ROSTER: '교회에서 등록한 명단과 배정된 반을 확인해 주세요.',
   INVALID_HISTORY: '이전 기록의 날짜를 확인해야 합니다. 담당 교역자에게 알려 주세요.',
   TOO_MANY: '한 번에 옮길 수 있는 기록 수를 넘었습니다. 담당 교역자에게 알려 주세요.',
   CHANGED: '확인하는 동안 명단이나 기록이 바뀌었습니다. 다시 확인해 주세요.',
@@ -33,7 +36,7 @@ async function requestLink(childId: string, confirmation?: string, signal?: Abor
   });
   const data = await res.json();
   if (!res.ok) throw Error(data.code);
-  if (confirmation ? data.connected !== true : !isHomeroom(data.room) || !data.confirmation) throw Error('INVALID_RESPONSE');
+  if (confirmation ? data.connected !== true : !isHomeroom(data.room) || !Array.isArray(data.guardians) || !data.confirmation) throw Error('INVALID_RESPONSE');
   return data as Preview;
 }
 
@@ -92,6 +95,7 @@ export default function RosterLinkDialog({ row, close }: {
             <div className="mt-4 rounded-xl bg-emerald-50 p-4">
               <p className="font-bold">{preview.name} · {GROUP_NAMES[preview.room]}</p>
               <p className="mt-1 break-all">{preview.email}</p>
+              <p className="mt-2 break-words font-bold">연결 후 보호자 · {preview.guardians.join(', ') || '없음'}</p>
               {preview.unassigned && <p className="mt-2">연결하면 학생 계정도 이 반에 배정됩니다.</p>}
             </div>
             <p className="mt-4 font-bold">이어받을 기록</p>
@@ -102,7 +106,7 @@ export default function RosterLinkDialog({ row, close }: {
             <p className="my-4 leading-6 text-slate-600">연결 후에는 학생 계정 한 줄만 남습니다. 기존 보호자 연결은 유지되며, 이 화면에서 연결을 취소할 수 없습니다.</p>
             <label className="flex min-h-11 items-center gap-2 font-bold">
               <input type="checkbox" className="size-5 shrink-0 accent-emerald-800" checked={confirmed}
-                disabled={saving} onChange={e => setConfirmed(e.target.checked)} />이름과 이메일, 반을 확인했습니다.
+                disabled={saving} onChange={e => setConfirmed(e.target.checked)} />이름, 이메일, 반과 보호자를 확인했습니다.
             </label>
           </>}
       <div className="mt-5 flex justify-end gap-2">

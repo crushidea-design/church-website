@@ -740,6 +740,81 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
       await assertFails(env.authenticatedContext('teacher').firestore().doc(at + childId).set(record));
     });
 
+    it('keeps two verified guardians, other children and all attendance when the child joins', async () => {
+      const db = getAppDb();
+      const family = ['guardian', 'coParent'];
+      const otherChild = { id: 'younger', name: '다른 자녀', grade: '초2', usesPhone: false, groupId: 'jaram' };
+      const row = { id: childId, name: '가상 학생', groupId: 'seed', usesPhone: false, managedBySchool: true };
+      await db.doc(childPath).update({ parentUids: family });
+      await db.doc(member + uid).update({ parentEmail: 'first@example.test' });
+      await db.doc(member + 'guardian').update({
+        displayName: '보호자 가', email: 'first@example.test', childNames: ['가상 학생'],
+        proxyChildren: [row], childIds: [uid],
+      });
+      await db.doc(member + 'coParent').set({
+        displayName: '보호자 나', role: 'member', department: '교사', departments: ['교사', '학부모'],
+        groupIds: ['didim1'], childIds: ['older'], childNames: ['다른 학생'], proxyChildren: [row, otherChild],
+      });
+      for (const id of family) {
+        const c = env.authenticatedContext(id).firestore();
+        await assertSucceeds(c.doc(at + childId).get());
+        await assertFails(c.doc(childPath).delete());
+        await assertFails(c.doc(childPath).update({ parentUids: [id] }));
+      }
+      const plan = await preview();
+      expect(plan.guardians).toEqual(expect.arrayContaining(['보호자 가', '보호자 나']));
+      await connect(plan.confirmation);
+      expect((await db.doc(member + 'guardian').get()).data()).toMatchObject({
+        childIds: [uid], childNames: ['가상 학생'], proxyChildren: [],
+      });
+      expect((await db.doc(member + 'coParent').get()).data()).toMatchObject({
+        childIds: ['older', uid], childNames: ['다른 학생', '가상 학생'],
+        proxyChildren: [otherChild], groupIds: ['didim1'], roleProfiles: { parent: { childIds: ['older', uid] } },
+      });
+      for (const id of family) {
+        const c = env.authenticatedContext(id).firestore();
+        await assertSucceeds(c.doc(member + uid).get());
+        await assertSucceeds(c.doc(at + uid).get());
+        await assertFails(c.doc(archived).get());
+      }
+      await assertFails(env.authenticatedContext('unrelated').firestore().doc(at + uid).get());
+    });
+
+    it('rechecks family changes and refuses contradictory or revoked guardian links', async () => {
+      const db = getAppDb();
+      await db.doc(childPath).update({ parentUids: ['guardian'] });
+      const plan = await preview();
+      await db.doc(member + 'guardian').update({ displayName: '변경' });
+      await expect(connect(plan.confirmation)).rejects.toThrow('CHANGED');
+      await db.doc(member + 'guardian').update({ role: 'pending' });
+      await expect(preview()).rejects.toThrow('INVALID_GUARDIAN');
+      await db.doc(member + 'guardian').update({ role: 'member' });
+      await db.doc(member + uid).update({ parentEmail: 'different@example.test' });
+      await expect(preview()).rejects.toThrow('GUARDIAN_CONFLICT');
+      await db.doc(member + uid).update({ parentEmail: '' });
+      await db.doc(member + 'other').set({ role: 'member', department: '학부모', childIds: [uid] });
+      await expect(preview()).rejects.toThrow('GUARDIAN_CONFLICT');
+      expect((await db.doc(at + childId).get()).data()).toEqual(record);
+      expect((await db.doc(at + uid).get()).exists).toBe(false);
+    });
+
+    it('reserves shared or school rosters for pastors while allowing ordinary family edits', async () => {
+      const db = getAppDb();
+      const family = env.authenticatedContext('guardian').firestore();
+      const pastor = env.authenticatedContext('head').firestore();
+      const baseChild = { kind: 'proxy', groupId: 'seed', parentUids: ['guardian'],
+        createdBy: 'guardian', visibility: 'family_and_teachers', displayName: '학생' };
+      for (const extra of [{ createdByAdmin: true }, { parentUids: ['guardian', 'coParent'] }]) {
+        await db.doc(childPath).set({ ...baseChild, ...extra });
+        await assertFails(family.doc(childPath).update({ displayName: '변경', parentUids: ['guardian'] }));
+        await assertFails(family.doc(childPath).delete());
+        await assertSucceeds(pastor.doc(childPath).update({ displayName: '수정' }));
+      }
+      await db.doc(childPath).set(baseChild);
+      await assertSucceeds(family.doc(childPath).update({ displayName: '가족 수정' }));
+      await assertSucceeds(family.doc(childPath).delete());
+    });
+
     it('continues a split homeroom roll without changing other weeks or reviving the old row', async () => {
       const db = getAppDb();
       const earlier = 'next_generation_attendance/2026-12-20_' + uid;
@@ -789,7 +864,7 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
       await expect(preview()).rejects.toThrow('CLASS_MISMATCH');
       await db.doc(member + 'twin').set({ role: 'member', displayName: '가상학생', department: '학생' });
       await expect(preview()).rejects.toThrow('AMBIGUOUS');
-      await db.doc(childPath).update({ parentUids: ['guardian'] });
+      await db.doc(childPath).update({ parentUids: ['guardian'], createdByAdmin: false });
       await expect(preview()).rejects.toThrow('INVALID_ROSTER');
       expect((await db.doc(at + childId).get()).get('present')).toBe(false);
       expect((await db.doc(at + uid).get()).get('present')).toBe(true);

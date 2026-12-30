@@ -644,6 +644,13 @@ service cloud.firestore {
     }
 
     match /next_generation_children/{childId} {
+      // A parent may edit their own single-parent entry, never retire a shared or school roster row.
+      function editableBySoleParent() {
+        return isNextGenerationParent() && resource.data.get('createdByAdmin', false) == false &&
+          resource.data.get('careType', '') != 'teacher_assigned' &&
+          resource.data.get('parentUids', []) == [request.auth.uid];
+      }
+
       allow read: if isAuthenticated() && (
         isNextGenerationPastor() ||
         (isNextGenerationParent() && 'parentUids' in resource.data && request.auth.uid in resource.data.parentUids) ||
@@ -714,9 +721,7 @@ service cloud.firestore {
             'careType',
             'updatedAt'
           ])) ||
-        (isNextGenerationParent() &&
-          'parentUids' in resource.data &&
-          request.auth.uid in resource.data.parentUids &&
+        (editableBySoleParent() &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'displayName',
             'department',
@@ -734,8 +739,7 @@ service cloud.firestore {
           request.resource.data.groupId.size() <= 120 &&
           request.resource.data.visibility == 'family_and_teachers')
       );
-      allow delete: if isNextGenerationPastor() ||
-        (isNextGenerationParent() && 'parentUids' in resource.data && request.auth.uid in resource.data.parentUids);
+      allow delete: if isNextGenerationPastor() || editableBySoleParent();
     }
 
     match /next_generation_notifications/{notificationId} {

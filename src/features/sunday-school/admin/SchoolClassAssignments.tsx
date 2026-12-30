@@ -110,7 +110,7 @@ export default function SchoolClassAssignments({ members, childrenList }: {
       <div>
         <h4 className="mb-2 font-black text-emerald-950">학생 반 배정 · {students.length}명</h4>
         {students.some(row => row.linkable) && <p className="mb-2 text-xs leading-5 text-slate-600">
-          이름만 등록한 아이가 가입하면 “회원 관리”에서 학생으로 승인한 뒤 아래에서 계정을 연결하세요.
+          아이가 가입하면 “회원 관리”에서 학생으로 승인한 뒤 기존 명단에서 계정을 연결하세요. 보호자와 출석 기록이 그대로 이어집니다.
         </p>}
         {!students.length && <p className="py-2 text-slate-500">표시할 학생이 없습니다.</p>}
         <div className="divide-y divide-slate-100">
