@@ -3,9 +3,10 @@ import { db } from '../../../lib/firebase';
 import type { NextGenerationMember } from '../../../lib/nextGenerationAuth';
 import { hasDepartment } from '../../../lib/nextGenerationRoles';
 import type { AssignmentRow } from './classAssignments';
-import type { SchoolClassId } from '../types';
+import { isHomeroom, type HomeroomId } from '../../../lib/schoolHomerooms';
 
-export async function saveAssignment(row: AssignmentRow, groupId: SchoolClassId | '') {
+export async function saveAssignment(row: AssignmentRow, groupId: HomeroomId | '') {
+  if (groupId && !isHomeroom(groupId)) throw new Error('INVALID_GROUP');
   const child = row.kind === 'child';
   const ref = doc(db, child ? 'next_generation_children' : 'next_generation_members', row.uid);
   await runTransaction(db, async tx => {

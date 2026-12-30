@@ -112,3 +112,9 @@ describe('topic chips', () => {
     ]);
   });
 });
+
+it.each([
+  ['seum1', 'seum'], ['seum2', 'seum'], ['didim1', 'didim'], ['didim2', 'didim'],
+])('%s students see only the %s workbook, without any guides', (room, level) => {
+  expect(schoolStudentTabIds(room)).toEqual(['elementary_workbook', 'elementary_script', 'workbook_' + level]);
+});

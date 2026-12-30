@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { preparationBatch, preparationWeek } from './school-preparation';
+import { canPreview, preparationBatch, preparationWeek } from './school-preparation';
 const mock = vi.hoisted(() => ({
   rows: new Map<string, Record<string, unknown>>(), download: vi.fn(), save: vi.fn(), metadata: vi.fn(),
 }));
@@ -131,4 +131,13 @@ it('only a manager can create new private files, without public download tokens'
   const settings = mock.save.mock.calls[0][1].metadata;
   expect(settings.metadata.schoolGuide).toBe('guide_jaram');
   expect(settings.metadata.firebaseStorageDownloadTokens).toBeUndefined();
+});
+
+it.each(['seum', 'didim'])('shares next-week %s preparation with both assigned teachers only', level => {
+  for (const room of [level + '1', level + '2']) {
+    const member = { role: 'member', departments: ['청년', '교사'], groupIds: [room] };
+    expect(canPreview('workbook_' + level, member, false)).toBe(true);
+    expect(canPreview('workbook_' + (level === 'seum' ? 'didim' : 'seum'), member, false)).toBe(false);
+    expect(canPreview('workbook_' + level, { ...member, departments: ['학부모'] }, false)).toBe(false);
+  }
 });

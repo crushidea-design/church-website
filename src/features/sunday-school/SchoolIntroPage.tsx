@@ -83,7 +83,7 @@ export default function SchoolIntroPage() {
                     <span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><Icon size={21} /></span>
                     <span className="flex-1">
                       <span className="block font-black text-emerald-950">{item.name}</span>
-                      <span className="block text-sm leading-5 text-slate-600">{item.ageRule}{item.mode === 'parent' && ' · 부모와 함께'}</span>
+                      <span className="block text-sm leading-5 text-slate-600">{item.ageRule}{(item.id === 'seum' || item.id === 'didim') && ' · 1반(남) · 2반(여)'}{item.mode === 'parent' && ' · 부모와 함께'}</span>
                     </span>
                     <span className="max-w-[37%] text-right text-sm font-bold text-emerald-800">{item.room}</span>
                     <ChevronDown aria-hidden="true" size={16} className="shrink-0 text-slate-500 group-open:rotate-180" />

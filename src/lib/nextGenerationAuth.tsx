@@ -23,7 +23,7 @@ import {
 import { auth, db, googleProvider, signInWithGoogle as firebaseSignInWithGoogle } from './firebase';
 import { buildMemberRoleFields } from './nextGenerationRoles';
 import { noteSignup } from '../features/next-generation/signupStatus';
-import { isSchoolClassId } from '../features/sunday-school/signupClass';
+import { isHomeroom } from './schoolHomerooms';
 
 const ADMIN_EMAIL = 'crushidea@gmail.com';
 
@@ -86,7 +86,7 @@ function applyRequestedGroup(
   roleFields: ReturnType<typeof buildMemberRoleFields>,
   requestedGroupId: string | undefined,
 ) {
-  if (!roleFields.departments.includes('학생') || !isSchoolClassId(requestedGroupId)) return;
+  if (!roleFields.departments.includes('학생') || !isHomeroom(requestedGroupId)) return;
   payload.roleProfiles = {
     ...roleFields.roleProfiles,
     student: { ...roleFields.roleProfiles.student, requestedGroupId },

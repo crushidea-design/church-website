@@ -102,8 +102,8 @@ service cloud.firestore {
     function teachesGuide(tab, groups) {
       return !guideTab(tab) || tab == 'elementary_guide' ||
         (tab == 'guide_jaram' && 'jaram' in groups) ||
-        (tab == 'guide_seum' && 'seum' in groups) ||
-        (tab == 'guide_didim' && 'didim' in groups);
+        (tab == 'guide_seum' && groups.hasAny(['seum','seum1','seum2'])) ||
+        (tab == 'guide_didim' && groups.hasAny(['didim','didim1','didim2']));
     }
 
     function guideTeacher(data) {
@@ -531,13 +531,32 @@ service cloud.firestore {
         targetUid in ngMemberData().childIds;
     }
 
+    // Materials are shared by level. Roster and activity records use the exact room.
+    function splitHomeroom(groupId) {
+      return groupId in ['seum1','seum2','didim1','didim2'];
+    }
+
+    function studentInRoom(uid, groupId) {
+      let member = /databases/$(database)/documents/next_generation_members/$(uid);
+      let child = /databases/$(database)/documents/next_generation_children/$(uid);
+      return exists(member)
+        ? (get(member).data.role == 'member' && get(member).data.get('groupId', '') == groupId &&
+          (get(member).data.get('department', '') == '학생' || '학생' in get(member).data.get('departments', [])))
+        : (exists(child) && get(child).data.get('groupId', '') == groupId);
+    }
+
+    function validSchoolRoom(data) {
+      return data.classId in ['seed','jaram','seum','didim'] ||
+        (splitHomeroom(data.classId) && studentInRoom(data.studentUid, data.classId));
+    }
+
     function schoolWeeklyShapeOk(data) {
       return data.keys().hasOnly(['weekKey','studentUid','studentName','classId','promise','memoryChecked','memoryQuestion','updatedBy','updatedAt']) &&
         data.keys().hasAll(['weekKey','studentUid','studentName','classId','updatedBy','updatedAt']) &&
         data.weekKey is string &&
         data.studentUid is string &&
         data.studentName is string &&
-        data.classId in ['seed','jaram','seum','didim'] &&
+        validSchoolRoom(data) &&
         (!('promise' in data) || (data.promise is string && data.promise.size() <= 200)) &&
         (!('memoryChecked' in data) || data.memoryChecked is bool) &&
         (!('memoryQuestion' in data) || data.memoryQuestion is int) &&
@@ -559,7 +578,7 @@ service cloud.firestore {
         data.weekKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
         data.studentUid is string &&
         data.studentName is string &&
-        data.classId in ['seed','jaram','seum','didim'] &&
+        validSchoolRoom(data) &&
         data.familyWorshipDates is list &&
         data.familyWorshipDates.size() <= 7 &&
         data.practiceDates is list &&
@@ -960,6 +979,10 @@ service cloud.firestore {
 
     // ─── 출석부 ──────────────────────────────────────────────────────
     match /next_generation_attendance/{attendanceId} {
+      function validAttendanceRoom(data) {
+        return !splitHomeroom(data.groupId) ||
+          (attendanceId == data.weekKey + '_' + data.studentUid && studentInRoom(data.studentUid, data.groupId));
+      }
       allow read: if isAuthenticated() && (
         isNextGenerationPastor() ||
         resource.data.studentUid == request.auth.uid ||
@@ -979,6 +1002,7 @@ service cloud.firestore {
         request.resource.data.weekKey is string &&
         request.resource.data.studentUid is string &&
         request.resource.data.groupId is string &&
+        validAttendanceRoom(request.resource.data) &&
         request.resource.data.present is bool &&
         (!('period2' in request.resource.data) || request.resource.data.period2 is bool) &&
         (!('publicWorship' in request.resource.data) || request.resource.data.publicWorship is bool) &&
@@ -994,6 +1018,7 @@ service cloud.firestore {
         request.resource.data.weekKey is string &&
         request.resource.data.studentUid is string &&
         request.resource.data.groupId is string &&
+        validAttendanceRoom(request.resource.data) &&
         request.resource.data.present is bool &&
         (!('period2' in request.resource.data) || request.resource.data.period2 is bool) &&
         (!('publicWorship' in request.resource.data) || request.resource.data.publicWorship is bool) &&
@@ -1005,7 +1030,7 @@ service cloud.firestore {
     }
 
     // ─── 주일학교 2027: 반별 주간 기록 (실천 약속·지난주 암송 확인) ───
-    // 반 id는 말씀 열매 그룹 id와 같다(seed/jaram/seum/didim).
+    // 교사용 기록에는 공과 분류 대신 실제 출석 반을 저장한다.
     match /next_generation_school_weekly/{weeklyId} {
       allow read: if isAuthenticated() && (
         isNextGenerationPastor() ||
@@ -1032,6 +1057,7 @@ service cloud.firestore {
           resource.data.classId in ngMemberData().groupIds)
       ) &&
         schoolWeeklyShapeOk(request.resource.data) &&
+        request.resource.data.classId == resource.data.classId &&
         request.resource.data.studentUid == resource.data.studentUid &&
         request.resource.data.weekKey == resource.data.weekKey &&
         weeklyId == request.resource.data.weekKey + '_' + request.resource.data.studentUid;
@@ -1073,7 +1099,7 @@ service cloud.firestore {
         data.year >= 2000 && data.year <= 2100 &&
         data.studentUid is string &&
         data.studentName is string &&
-        data.classId in ['seed','jaram','seum','didim'] &&
+        validSchoolRoom(data) &&
         data.chaptersRead is int &&
         data.chaptersRead >= 0 && data.chaptersRead <= 1189 &&
         data.log is list &&

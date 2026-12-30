@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import WordFruitTree from '../../word-fruit/WordFruitTree';
 import type { AttendanceDoc } from '../../word-fruit/attendanceApi';
-import { SCHOOL_CLASS_NAMES } from '../classScreen';
+import { GROUP_NAMES, materialClass } from '../../../lib/schoolHomerooms';
 import { findWeekMemoryEntry, getMemoryLines } from '../memory';
 import type { CurriculumEntry, SchoolWeeklyDoc } from '../types';
 import StampRow from './StampRow';
@@ -133,7 +133,7 @@ export default function JourneyChildCard({
   const extra = extraDayCount(worshipDates.length, practiceDates.length);
 
   const memoryEntry = findWeekMemoryEntry(curriculum, weekKey);
-  const memoryLine = getMemoryLines(memoryEntry, classId)[0];
+  const memoryLine = getMemoryLines(memoryEntry, materialClass(classId))[0];
   const memoryQuestion = memoryEntry?.memory?.question;
 
   const canWorship = canCheckStep({ step: 'worship', classId, viewer: child.viewer });
@@ -170,7 +170,7 @@ export default function JourneyChildCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-lg font-black text-emerald-950">{child.name}</h3>
-          <p className="mt-0.5 text-xs font-bold text-slate-500">{SCHOOL_CLASS_NAMES[classId]}</p>
+          <p className="mt-0.5 text-xs font-bold text-slate-500">{GROUP_NAMES[classId]}</p>
           {weekLine && <p className="mt-2 text-sm font-black leading-6 text-emerald-900">{weekLine}</p>}
         </div>
         <div className="w-24 shrink-0 sm:w-28">

@@ -5,7 +5,8 @@ import { db } from '../../../lib/firebase';
 import { ATTENDANCE_COLLECTION } from '../../word-fruit/attendanceApi';
 import type { AttendanceDoc } from '../../word-fruit/attendanceApi';
 import { SCHOOL_WEEKLY_COLLECTION } from '../types';
-import type { SchoolClassId, SchoolWeeklyDoc } from '../types';
+import type { SchoolWeeklyDoc } from '../types';
+import { type SchoolGroupId } from '../../../lib/schoolHomerooms';
 import { journeyDocId } from './journey';
 
 export const SCHOOL_JOURNEY_COLLECTION = 'next_generation_school_journey';
@@ -15,7 +16,7 @@ export interface SchoolJourneyDoc {
   weekKey: string;
   studentUid: string;
   studentName: string;
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   familyWorshipDates: string[];
   practiceDates: string[];
   updatedBy: string;
@@ -84,7 +85,7 @@ export function subscribeWeeklyForStudent(
 
 /** Teacher view: a class's journey records for one week. */
 export function subscribeJourneyForClass(
-  classId: SchoolClassId,
+  classId: SchoolGroupId,
   weekKey: string,
   cb: (rows: SchoolJourneyDoc[]) => void,
   onError?: (err: unknown) => void,
@@ -115,7 +116,7 @@ export function buildJourneyDateFields(input: {
   weekKey: string;
   studentUid: string;
   studentName: string;
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   kind: JourneyDateKind;
   date: string;
   checked: boolean;

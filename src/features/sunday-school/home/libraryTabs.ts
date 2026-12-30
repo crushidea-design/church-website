@@ -1,3 +1,4 @@
+import { materialClass } from '../../../lib/schoolHomerooms';
 import { CLASS_TAB_IDS, FIRST_RENEWED_WEEK, guideClass, WEEKLY_TAB_NAMES } from './weeklyMaterials';
 import { getCreatedAtTime } from '../../../lib/nextGenerationResources';
 import { STUDENT_ACCESSIBLE_TAB_SLUGS } from '../../../lib/nextGenerationAuth';
@@ -99,7 +100,8 @@ const studentTabsByClass = {
   didim: [...commonStudentTabs, CLASS_TAB_IDS.didim],
 };
 
-export function schoolStudentTabIds(groupId?: string): readonly string[] {
+export function schoolStudentTabIds(group?: string): readonly string[] {
+  const groupId = materialClass(group);
   return groupId === 'jaram' || groupId === 'seum' || groupId === 'didim' ? studentTabsByClass[groupId] : commonStudentTabs;
 }
 

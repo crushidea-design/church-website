@@ -1,5 +1,5 @@
 // Pure helpers for the "이번 주 문답 여정" (four steps per child per week).
-import type { SchoolClassId } from '../types';
+import { type SchoolGroupId } from '../../../lib/schoolHomerooms';
 
 export type JourneyRole = 'parent' | 'student';
 export type JourneyStepId = 'learn' | 'worship' | 'practice' | 'memory';
@@ -67,7 +67,7 @@ export function toggleDate(dates: readonly string[], date: string): string[] {
 }
 
 /** 반별로 누가 실천을 체크하는가. 씨앗·자람은 부모, 세움·디딤은 학생. */
-export function practiceChecker(classId: SchoolClassId): JourneyRole {
+export function practiceChecker(classId: SchoolGroupId): JourneyRole {
   return classId === 'seed' || classId === 'jaram' ? 'parent' : 'student';
 }
 
@@ -77,7 +77,7 @@ export function practiceChecker(classId: SchoolClassId): JourneyRole {
  */
 export function canCheckStep(input: {
   step: 'worship' | 'practice';
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   viewer: JourneyRole;
   isProxyChild?: boolean;
 }): boolean {
@@ -87,10 +87,10 @@ export function canCheckStep(input: {
 }
 
 /** 씨앗반은 암송 단계가 없다. */
-export const hasMemoryStep = (classId: SchoolClassId) => classId !== 'seed';
+export const hasMemoryStep = (classId: SchoolGroupId) => classId !== 'seed';
 
 export interface JourneyStepInput {
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   present: boolean;
   worshipDates: readonly string[];
   practiceDates: readonly string[];
@@ -153,13 +153,13 @@ export function extraDayCount(worshipCount: number, practiceCount: number): numb
 
 export interface LinkedChildInfo {
   memberName?: string;
-  memberClassId?: SchoolClassId;
+  memberClassId?: SchoolGroupId;
   attendanceName?: string;
-  attendanceClassId?: SchoolClassId;
+  attendanceClassId?: SchoolGroupId;
 }
 
 /** A linked child's class: the member doc's current groupId wins; attendance history is only a fallback. */
-export const pickLinkedClassId = (info: LinkedChildInfo | undefined): SchoolClassId | undefined =>
+export const pickLinkedClassId = (info: LinkedChildInfo | undefined): SchoolGroupId | undefined =>
   info?.memberClassId ?? info?.attendanceClassId;
 
 export const journeyDocId = (weekKey: string, studentUid: string) => `${weekKey}_${studentUid}`;
@@ -186,7 +186,7 @@ export interface LastWeekSummary {
  * memoryChecked는 이번 주 기록에서 받는다.
  */
 export function buildLastWeekSummary(input: {
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   present: boolean;
   worshipDates: readonly string[];
   practiceDates: readonly string[];

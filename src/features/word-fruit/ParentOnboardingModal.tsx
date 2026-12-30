@@ -4,7 +4,7 @@ import { Check, Copy, Loader2, Plus, Trash2, X } from 'lucide-react';
 import { db } from '../../lib/firebase';
 import { useNextGenerationAuth } from '../../lib/nextGenerationAuth';
 import { buildProxyChildRecords } from '../next-generation/proxyChildren';
-import { SCHOOL_CLASS_IDS, SCHOOL_CLASS_NAMES, isSchoolClassId } from '../sunday-school/classScreen';
+import { HOMEROOM_IDS, GROUP_NAMES, isHomeroom } from '../../lib/schoolHomerooms';
 import { subscribeGroups } from './api';
 import type { WordFruitGroup } from './types';
 
@@ -55,7 +55,7 @@ function buildInitialDrafts(member: NonNullable<ReturnType<typeof useNextGenerat
       id: child.id,
       name: child.name,
       grade: child.grade ?? '',
-      groupId: schoolMode && !isSchoolClassId(child.groupId ?? '') ? '' : child.groupId ?? '',
+      groupId: schoolMode && !isHomeroom(child.groupId ?? '') ? '' : child.groupId ?? '',
       usesPhone: 'no',
     }),
   );
@@ -86,7 +86,7 @@ export default function ParentOnboardingModal({ onClose, schoolMode = false }: P
 
   useEffect(() => {
     if (schoolMode) {
-      setGroups(SCHOOL_CLASS_IDS.map(id => ({ id, name: SCHOOL_CLASS_NAMES[id] })));
+      setGroups(HOMEROOM_IDS.map(id => ({ id, name: GROUP_NAMES[id] })));
       setGroupsLoading(false);
       return;
     }

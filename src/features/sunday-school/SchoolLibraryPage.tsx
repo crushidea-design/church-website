@@ -1,3 +1,4 @@
+import { materialClass } from '../../lib/schoolHomerooms';
 import MaterialPlaceholder from '../next-generation/MaterialPlaceholder';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -105,7 +106,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const viewer = useJourneyChildren();
   const teacher = canUseClassScreen({ isPastor, isMember, isTeacher: hasDepartment(member, '교사') });
   const isRestricted = !isPastor && !isAdmin && hasDepartment(member, '학생');
-  const assignedClass = isRestricted && isMember ? member?.groupId : undefined;
+  const assignedClass = isRestricted && isMember ? materialClass(member?.groupId) : undefined;
   const studentTabs = isRestricted ? schoolStudentTabIds(assignedClass) : null;
 
   // ---- week hero ----
@@ -130,7 +131,7 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const classes = isRestricted ? catalog.classes.filter(item => item.id === assignedClass && item.isVisible) : catalog.classes;
   const visibleClasses = classes.filter(item => item.isVisible);
   const myClasses = [
-    ...viewer.children.map(child => child.classId),
+    ...viewer.children.map(child => materialClass(child.classId)),
     ...manageableClassIds(false, teacher && isMember ? member?.groupIds : undefined),
   ];
   // Lessons stay hidden without a verified class. Say so, or adults assume nothing was uploaded.

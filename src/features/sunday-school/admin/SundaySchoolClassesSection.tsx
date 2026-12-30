@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { upsertSchoolClass } from '../api';
 import { createMissingClassGroups } from '../classApi';
-import { SCHOOL_CLASS_NAMES } from '../classScreen';
+import { GROUP_NAMES } from '../../../lib/schoolHomerooms';
 import type { SchoolClass } from '../types';
 import { FALLBACK_EDIT_NOTICE, cardClass, inputClass, primaryButtonClass, subtleButtonClass } from './ui';
 
@@ -38,15 +38,15 @@ export default function SundaySchoolClassesSection({
   };
 
   const createGroups = async () => {
-    if (!window.confirm('씨앗반·자람반·세움반·디딤반 그룹 중 아직 없는 것만 만듭니다. 이미 있는 그룹은 바꾸지 않습니다. 진행할까요?')) return;
+    if (!window.confirm('씨앗반·자람반·세움 1·2반·디딤 1·2반 그룹 중 아직 없는 것만 만듭니다. 이미 있는 그룹은 바꾸지 않습니다. 진행할까요?')) return;
     setBusyId('groups');
     setMessage(null);
     try {
       const result = await createMissingClassGroups();
       setMessage(
         result.created.length > 0
-          ? `${result.created.map((id) => SCHOOL_CLASS_NAMES[id]).join('·')} 그룹을 만들었습니다.`
-          : '네 반 그룹이 모두 이미 있습니다.',
+          ? `${result.created.map((id) => GROUP_NAMES[id]).join('·')} 그룹을 만들었습니다.`
+          : '여섯 반 그룹이 모두 있습니다.',
       );
     } catch (error) {
       console.error('Failed to create class groups', error);

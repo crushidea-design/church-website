@@ -1,3 +1,4 @@
+import { materialClass, type SchoolGroupId } from '../../lib/schoolHomerooms';
 // Pure helpers for the teacher's Sunday class screen (/next/school/class).
 import type { AttendanceDoc } from '../word-fruit/attendanceApi';
 import type { TeacherStudent } from '../word-fruit/teacherRoster';
@@ -8,30 +9,20 @@ import type { CurriculumEntry, SchoolClassId, SchoolWeeklyDoc } from './types';
 
 export const SCHOOL_CLASS_IDS: readonly SchoolClassId[] = ['seed', 'jaram', 'seum', 'didim'];
 
-export const SCHOOL_CLASS_NAMES: Record<SchoolClassId, string> = {
-  seed: '씨앗반',
-  jaram: '자람반',
-  seum: '세움반',
-  didim: '디딤반',
-};
-
 export const PROMISE_MAX_LENGTH = 200;
 
-export const isSchoolClassId = (id: string): id is SchoolClassId =>
-  (SCHOOL_CLASS_IDS as readonly string[]).includes(id);
-
 /** 씨앗반은 약속·암송 입력 없이 출석만 다룬다. */
-export const hasPromiseAndMemory = (classId: SchoolClassId) => classId !== 'seed';
+export const hasPromiseAndMemory = (classId: SchoolGroupId) => classId !== 'seed';
 
 /** 반 화면을 볼 수 있는 사람: 교역자 또는 교사 회원. */
 export function canUseClassScreen(input: { isPastor: boolean; isMember: boolean; isTeacher: boolean }): boolean {
   return input.isPastor || (input.isMember && input.isTeacher);
 }
 
-/** 교사는 자기 groupIds 중 반 id만, 교역자는 네 반 모두. */
+/** 자료실용 반 목록. 출석부에서는 반드시 manageableHomerooms를 사용한다. */
 export function manageableClassIds(isPastor: boolean, groupIds: string[] | undefined): SchoolClassId[] {
   if (isPastor) return [...SCHOOL_CLASS_IDS];
-  const owned = new Set(groupIds ?? []);
+  const owned = new Set((groupIds ?? []).map(id => materialClass(id)));
   return SCHOOL_CLASS_IDS.filter((id) => owned.has(id));
 }
 
@@ -83,16 +74,17 @@ export interface MemoryCheckTarget {
 export function getMemoryCheckTarget(
   curriculum: CurriculumEntry[],
   sundayKey: string,
-  classId: SchoolClassId,
+  classId: SchoolGroupId,
 ): MemoryCheckTarget | undefined {
-  if (!isMemoryClass(classId)) return undefined;
+  const level = materialClass(classId);
+  if (!isMemoryClass(level)) return undefined;
   const entry = findPreviousMemoryEntry(curriculum, sundayKey);
   if (!entry) return undefined;
   const question = entry.memory?.question;
   return {
     question,
     label: question === undefined ? '지난주 암송' : `지난주 암송 ${question}문`,
-    text: getMemoryLines(entry, classId)[0]?.text,
+    text: getMemoryLines(entry, level)[0]?.text,
   };
 }
 
@@ -173,7 +165,7 @@ export interface WeeklyWrite {
  */
 export function buildWeeklyWrites(
   rows: ClassRowDraft[],
-  classId: SchoolClassId,
+  classId: SchoolGroupId,
   target: MemoryCheckTarget | undefined,
   existingWeeklyUids: ReadonlySet<string>,
 ): WeeklyWrite[] {

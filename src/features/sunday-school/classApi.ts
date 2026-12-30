@@ -14,15 +14,15 @@ import { db } from '../../lib/firebase';
 import { ATTENDANCE_COLLECTION, attendanceDocId } from '../word-fruit/attendanceApi';
 import { WORD_FRUIT_GROUPS_COLLECTION } from '../word-fruit/types';
 import { SCHOOL_WEEKLY_COLLECTION } from './types';
-import type { SchoolClassId, SchoolWeeklyDoc } from './types';
-import { SCHOOL_CLASS_IDS, SCHOOL_CLASS_NAMES } from './classScreen';
+import type { SchoolWeeklyDoc } from './types';
+import { HOMEROOM_IDS, GROUP_NAMES, isSplitHomeroom, SPLIT_ROOM_BATCH_SIZE, type HomeroomId } from '../../lib/schoolHomerooms';
 import type { ClassRowDraft, WeeklyWrite } from './classScreen';
 
 export const schoolWeeklyDocId = (weekKey: string, studentUid: string) => `${weekKey}_${studentUid}`;
 
 /** Live weekly records of one class for one Sunday. */
 export function subscribeSchoolWeekly(
-  classId: SchoolClassId,
+  classId: HomeroomId,
   weekKey: string,
   cb: (rows: SchoolWeeklyDoc[]) => void,
   onError?: (err: unknown) => void,
@@ -42,7 +42,7 @@ export function subscribeSchoolWeekly(
 /** Attendance fields written by the class screen: same shape as attendanceApi plus the two optional flags. */
 export function buildAttendanceFields(input: {
   weekKey: string;
-  classId: SchoolClassId;
+  classId: HomeroomId;
   checkedBy: string;
   row: ClassRowDraft;
 }) {
@@ -63,7 +63,7 @@ export function buildAttendanceFields(input: {
 /** Weekly fields: empty optional values are removed with deleteField (merge keeps old keys otherwise). */
 export function buildWeeklyFields(input: {
   weekKey: string;
-  classId: SchoolClassId;
+  classId: HomeroomId;
   updatedBy: string;
   write: WeeklyWrite;
 }) {
@@ -81,20 +81,19 @@ export function buildWeeklyFields(input: {
   };
 }
 
-const ROWS_PER_BATCH = 200; // two writes per row, Firestore allows 500 per batch
-
 /** Saves a class's attendance (with period2/publicWorship) and weekly records. */
 export async function saveClassRows(input: {
   weekKey: string;
-  classId: SchoolClassId;
+  classId: HomeroomId;
   checkedBy: string;
   rows: ClassRowDraft[];
   weeklyWrites: WeeklyWrite[];
 }) {
+  const batchSize = isSplitHomeroom(input.classId) ? SPLIT_ROOM_BATCH_SIZE : 200;
   const weeklyByUid = new Map(input.weeklyWrites.map((write) => [write.studentUid, write]));
-  for (let start = 0; start < input.rows.length; start += ROWS_PER_BATCH) {
+  for (let start = 0; start < input.rows.length; start += batchSize) {
     const batch = writeBatch(db);
-    for (const row of input.rows.slice(start, start + ROWS_PER_BATCH)) {
+    for (const row of input.rows.slice(start, start + batchSize)) {
       batch.set(
         doc(db, ATTENDANCE_COLLECTION, attendanceDocId(input.weekKey, row.uid)),
         buildAttendanceFields({ weekKey: input.weekKey, classId: input.classId, checkedBy: input.checkedBy, row }),
@@ -117,16 +116,16 @@ export async function saveClassRows(input: {
  * Creates the missing 반 groups (id = class id, e.g. `seed`) in the word-fruit
  * group collection. Existing groups are never modified.
  */
-export async function createMissingClassGroups(): Promise<{ created: SchoolClassId[]; existing: SchoolClassId[] }> {
+export async function createMissingClassGroups(): Promise<{ created: HomeroomId[]; existing: HomeroomId[] }> {
   const snapshot = await getDocs(collection(db, WORD_FRUIT_GROUPS_COLLECTION));
   const existingIds = new Set(snapshot.docs.map((d) => d.id));
-  const missing = SCHOOL_CLASS_IDS.filter((id) => !existingIds.has(id));
-  const existing = SCHOOL_CLASS_IDS.filter((id) => existingIds.has(id));
+  const missing = HOMEROOM_IDS.filter((id) => !existingIds.has(id));
+  const existing = HOMEROOM_IDS.filter((id) => existingIds.has(id));
   if (missing.length > 0) {
     const batch = writeBatch(db);
     for (const id of missing) {
       batch.set(doc(db, WORD_FRUIT_GROUPS_COLLECTION, id), {
-        name: SCHOOL_CLASS_NAMES[id],
+        name: GROUP_NAMES[id],
         description: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),

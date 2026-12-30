@@ -1,3 +1,5 @@
+import { GROUP_NAMES, isSchoolGroup } from './schoolHomerooms';
+
 export interface ClassDashboardMember {
   uid: string;
   displayName?: string;
@@ -152,7 +154,8 @@ export function buildNextGenerationClassDashboard({
       return {
         ...member,
         groupId: normalizedGroupId,
-        groupLabel: normalizedGroupId === UNASSIGNED_GROUP_ID ? UNASSIGNED_GROUP_LABEL : normalizedGroupId,
+        groupLabel: isSchoolGroup(normalizedGroupId) ? GROUP_NAMES[normalizedGroupId]
+          : normalizedGroupId === UNASSIGNED_GROUP_ID ? UNASSIGNED_GROUP_LABEL : normalizedGroupId,
         completedBooks,
         readingPercent: Math.round((completedBooks / BIBLE_BOOK_TOTAL) * 100),
         questionCount: questions.length,

@@ -173,3 +173,13 @@ function attendance(weekKey: string, studentUid: string, groupId: string, presen
     checkedBy: 'teacher',
   };
 }
+
+it('shows separate homerooms by their Korean names and retains the exact group ID', () => {
+  const { groups } = buildNextGenerationClassDashboard({
+    members: ['seum1', 'seum2'].map(groupId => ({ uid: groupId + '-student', groupId, role: 'member', department: '학생' })),
+    readings: [], qaItems: [], studentDepartment: '학생',
+  });
+  expect(groups.map(g => [g.groupId, g.groupLabel, g.students.length])).toEqual([
+    ['seum1', '세움 1반(남)', 1], ['seum2', '세움 2반(여)', 1],
+  ]);
+});

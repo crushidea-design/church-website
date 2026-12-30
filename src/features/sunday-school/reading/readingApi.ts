@@ -2,7 +2,7 @@
 // studentUid / classId constraint in the query); writes carry the full document shape.
 import { collection, doc, onSnapshot, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from '../../../lib/firebase';
-import type { SchoolClassId } from '../types';
+import { type SchoolGroupId } from '../../../lib/schoolHomerooms';
 import { READING_COLLECTION, normalizeReadingState, readingDocId } from './reading';
 import type { ReadingState } from './reading';
 
@@ -11,7 +11,7 @@ export interface ReadingYearDoc {
   year: number;
   studentUid: string;
   studentName: string;
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   chaptersRead: number;
   log: Array<{ date: string; to: number }>;
   updatedBy: string;
@@ -44,7 +44,7 @@ export function subscribeReadingForStudent(
 
 /** Teacher view: a class's reading records for the year. */
 export function subscribeReadingForClass(
-  classId: SchoolClassId,
+  classId: SchoolGroupId,
   year: number,
   cb: (rows: ReadingYearDoc[]) => void,
   onError?: (err: unknown) => void,
@@ -56,7 +56,7 @@ export function buildReadingFields(input: {
   year: number;
   studentUid: string;
   studentName: string;
-  classId: SchoolClassId;
+  classId: SchoolGroupId;
   state: ReadingState;
   updatedBy: string;
 }) {

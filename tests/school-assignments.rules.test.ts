@@ -17,7 +17,7 @@ it.runIf(process.env.GCLOUD_PROJECT === projectId && port > 0)(
     });
     const teacher: AssignmentRow = { uid: 'check-teacher', name: '교사 예시', detail: '', kind: 'teacher', classes: ['seed'] };
     const student: AssignmentRow = { uid: 'check-student', name: '학생 예시', detail: '', kind: 'student', classes: [] };
-    const child: AssignmentRow = { uid: 'check-child', name: '자녀 예시', detail: '', kind: 'child', classes: ['didim'], previous: 'didim' };
+    const child: AssignmentRow = { uid: 'check-child', name: '자녀 예시', detail: '', kind: 'child', classes: ['didim2'], previous: 'didim2' };
     const memberPath = 'next_generation_members/';
     const childPath = 'next_generation_children/' + child.uid;
     const parent = 'check-parent';
@@ -30,8 +30,8 @@ it.runIf(process.env.GCLOUD_PROJECT === projectId && port > 0)(
         batch.set(db.doc(memberPath + teacher.uid), { role: 'member', department: '교사', groupIds: ['legacy', 'seed'] });
         batch.set(db.doc(memberPath + student.uid), { role: 'member', department: '학생' });
         batch.set(db.doc(memberPath + parent), { role: 'member', department: '학부모',
-          proxyChildren: [{ id: child.uid, groupId: 'didim' }, sibling] });
-        batch.set(db.doc(childPath), { groupId: 'didim', parentUids: [parent] });
+          proxyChildren: [{ id: child.uid, groupId: 'didim2' }, sibling] });
+        batch.set(db.doc(childPath), { groupId: 'didim2', parentUids: [parent] });
         await batch.commit();
       });
       client = env.authenticatedContext(teacher.uid).firestore();
@@ -39,12 +39,12 @@ it.runIf(process.env.GCLOUD_PROJECT === projectId && port > 0)(
       client = env.authenticatedContext('check-admin').firestore();
       await saveAssignment(teacher, 'jaram');
       await saveAssignment(teacher, 'seed');
-      await saveAssignment(student, 'seum');
+      await saveAssignment(student, 'seum1');
       await saveAssignment(child, 'jaram');
       await expect(saveAssignment(child, 'seed')).rejects.toThrow('CLASS_CHANGED');
       const read = async (path: string) => (await client.doc(path).get({ source: 'server' })).data();
       expect(await read(memberPath + teacher.uid)).toMatchObject({ groupIds: ['legacy', 'jaram'] });
-      expect(await read(memberPath + student.uid)).toMatchObject({ groupId: 'seum' });
+      expect(await read(memberPath + student.uid)).toMatchObject({ groupId: 'seum1' });
       expect(await read(childPath)).toMatchObject({ groupId: 'jaram' });
       expect((await read(memberPath + parent))?.proxyChildren).toEqual([{ id: child.uid, groupId: 'jaram' }, sibling]);
     } finally {
