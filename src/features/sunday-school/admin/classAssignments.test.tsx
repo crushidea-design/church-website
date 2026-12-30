@@ -45,6 +45,16 @@ describe('주일학교 반 편성', () => {
     expect(html).not.toMatch(/말씀 열매|반 추가|legacy|누적 열매/);
   });
 
+  it('offers account linking only on standalone, assigned, admin-created roster entries', () => {
+    const standalone = { ...child, parentUids: [], careType: 'teacher_assigned', createdByAdmin: true };
+    const list = [standalone, { ...standalone, id: 'linked', parentUids: ['t'] },
+      { ...standalone, id: 'unassigned', groupId: '' }, { ...standalone, id: 'family', createdByAdmin: false }];
+    expect(classRoster(members, list).filter(r => r.linkable).map(r => r.uid)).toEqual(['c']);
+    const html = renderToStaticMarkup(<SchoolClassAssignments members={members} childrenList={list} />);
+    expect(html.match(/>학생 계정 연결</g)).toHaveLength(1);
+    expect(html).toContain('이름만 등록');
+  });
+
   it('toggles one class without replacing other teacher assignments', async () => {
     const row = rows.find(r => r.uid === 't')!;
     tx.get.mockResolvedValue(snap(teacher));

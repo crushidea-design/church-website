@@ -13,6 +13,7 @@ export interface AssignmentRow {
   detail: string;
   classes: HomeroomId[];
   previous?: string;
+  linkable?: boolean;
 }
 
 export function classRoster(members: Member[], children: VirtualChildProfile[]): AssignmentRow[] {
@@ -31,8 +32,10 @@ export function classRoster(members: Member[], children: VirtualChildProfile[]):
   }
   for (const child of children) {
     const parents = child.parentUids?.map(id => names.get(id)).filter(Boolean).join(', ');
-    rows.push({ kind: 'child', uid: child.id, name: child.displayName || '이름 없음',
-      detail: parents ? '보호자 ' + parents : child.careType === 'teacher_assigned' ? '교사 전담' : '등록 자녀',
+    const linkable = child.createdByAdmin === true && child.careType === 'teacher_assigned' &&
+      child.parentUids?.length === 0 && isHomeroom(child.groupId);
+    rows.push({ kind: 'child', linkable, uid: child.id, name: child.displayName || '이름 없음',
+      detail: linkable ? '이름만 등록' : parents ? '보호자 ' + parents : child.careType === 'teacher_assigned' ? '교사 전담' : '등록 자녀',
       previous: child.groupId, classes: isHomeroom(child.groupId) ? [child.groupId] : [] });
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name, 'ko'));

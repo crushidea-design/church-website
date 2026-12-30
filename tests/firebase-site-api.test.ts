@@ -25,7 +25,7 @@ const endpoints = [
   ['GET', '/api/notifications/health'], ['POST', '/api/word-fruit/check'],
   ['POST', '/api/word-fruit/generate-cards'], ['POST', '/api/word-fruit/notify-publish'], ['POST', '/api/mccheyne/publish'], ['POST', '/api/mccheyne/sync'],
   ['POST', '/api/school/family-photo'], ['POST', '/api/school/material-upload'],
-  ['GET', '/api/school/preparation'],
+  ['GET', '/api/school/preparation'], ['POST', '/api/school/roster-link'],
   ['GET', '/api/admin/automation-status'], ['GET', '/api/school/signup-status'], ['GET', '/api/school/guide-file'], ['POST', '/api/school/guide-upload'], ['GET', '/api/school/materials'],
 ] as const;
 
