@@ -162,9 +162,13 @@ describe('Hosting surface selection', () => {
 });
 
 describe('Hosting build preparation', () => {
-  it('ships only the storybook player and two signatures, without original slides or scripts', async () => {
+  it('ships the storybook player, font notice and signatures without private slides or scripts', async () => {
     const names = await readdir(new URL('public/storybooks/', root));
-    expect(names.sort()).toEqual(['books.css', 'books.js', 'camera-layers.js', 'index.html', 'signature-day.png', 'signature-night.png']);
+    expect(names.sort()).toEqual(['books.css', 'books.js', 'camera-layers.js', 'index.html',
+      'nanum-gothic-license.txt', 'signature-day.png', 'signature-night.png']);
+    const notice = await readFile(new URL('public/storybooks/nanum-gothic-license.txt', root), 'utf8');
+    const license = await readFile(new URL('node_modules/@expo-google-fonts/nanum-gothic/LICENSE_FONT', root), 'utf8');
+    expect(notice.trim()).toBe(license.replace(/[ \t]+$/gm, '').trim());
     const motion = await readFile(new URL('public/storybooks/camera-layers.js', root), 'utf8');
     expect(motion).not.toMatch(/data:image|youtube|youtu\.be|[a-f0-9]{24}|[가-힣]/i);
   });
