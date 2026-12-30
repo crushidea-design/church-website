@@ -164,7 +164,9 @@ describe('Hosting surface selection', () => {
 describe('Hosting build preparation', () => {
   it('ships only the storybook player and two signatures, without original slides or scripts', async () => {
     const names = await readdir(new URL('public/storybooks/', root));
-    expect(names.sort()).toEqual(['books.css', 'books.js', 'index.html', 'signature-day.png', 'signature-night.png']);
+    expect(names.sort()).toEqual(['books.css', 'books.js', 'camera-layers.js', 'index.html', 'signature-day.png', 'signature-night.png']);
+    const motion = await readFile(new URL('public/storybooks/camera-layers.js', root), 'utf8');
+    expect(motion).not.toMatch(/data:image|youtube|youtu\.be|[a-f0-9]{24}|[가-힣]/i);
   });
 
   it('isolates RAAH entry and manifest, retains assets, and is repeatable without changing the Netlify build', async () => {

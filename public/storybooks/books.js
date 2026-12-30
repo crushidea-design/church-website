@@ -132,7 +132,8 @@ window.openLibrary = function (libraryData, loadImage) {
     // A single native player. Authorised MP4s already include their own camera moves.
     film.play().catch(() => { /* The native play control remains available. */ });
   };
-  function canMove(book, item) {
+  function canMove(book, item, index) {
+    if (window.storyPlanes?.select(book.id,index,item)) return true;
     return book.id <= 10 && !!item?.cue && item.shot?.[6] > 0;
   }
   function animatePage() {
@@ -256,7 +257,10 @@ window.openLibrary = function (libraryData, loadImage) {
         stamp.className = 'picture-frame';
         try { stamp.classList.add(signatureTone(image)); } catch { /* keep the day stamp */ }
         layer.append(stamp);
-        if (depth && canMove(book, item)) image.camera = { ...item, fullFrame:true, depth: URL.createObjectURL(depth) };
+        if (depth && canMove(book,item,index)) {
+          image.camera={...item,review:window.storyPlanes?.select(book.id,index,item),
+            fullFrame:true, depth:URL.createObjectURL(depth)};
+        }
         // Keep encoded files without retaining a whole chapter of decoded 4K pictures.
         if (index > 1) image.removeAttribute('src');
         return image;
@@ -360,7 +364,7 @@ window.openLibrary = function (libraryData, loadImage) {
     if (failure) return failed(failure.error, failure.index);
     ready = true;
     retryIntent = null;
-    const animated = pictures.some(img => img.camera?.shot?.[6]);
+    const animated = pictures.some(img => img.camera?.review || img.camera?.shot?.[6]);
     byId('mirror').hidden = byId('motion').hidden = byId('motion-now').hidden = !animated;
     status.dataset.state = 'ready';
     status.textContent = '그림 ' + total + '장 준비 완료';
@@ -404,7 +408,7 @@ window.openLibrary = function (libraryData, loadImage) {
     // Browsing a chapter or watching a video should not download the entire book.
     byId('status').dataset.state = 'idle';
     byId('status').textContent = '상영이나 대본 보기를 누르면 그림을 준비해요.';
-    byId('mirror').hidden = byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some(item => canMove(book, item));
+    byId('mirror').hidden = byId('motion').hidden = byId('motion-now').hidden = !book.camera?.some((item,i) => canMove(book,item,i));
     start.disabled = read.disabled = watch.disabled = false;
     start.textContent = '그림만 상영하기';
     read.hidden = lines?.[book.id]?.length !== book.pages.length;
@@ -783,7 +787,48 @@ window.createStoryDepth = function (changed) {
       uniform bool wide;
       uniform bool fit;
       out vec4 color;
+      uniform int planeCount, scene;
+      uniform vec3 views[7];
+      uniform vec3 subject;
+      vec4 matte(int i, vec2 p) {
+        vec2 scale=vec2(672.,378.);
+        vec2 q=clamp(p,.5/scale,1.-.5/scale);
+        q.y=(q.y+float(i-1))/float(planeCount-1);
+        return textureLod(depthMap,q,0.);
+      }
+      vec3 paperAt(vec2 p) { return textureLod(paper,p,lod).rgb; }
+      vec3 composite() {
+        vec2 center=(uv+subject.yz)/subject.x;
+        float separation=smoothstep(1.,scene<300 ? 1.036 : 1.048,subject.x);
+        if (separation==0.) return paperAt(center);
+        float left=1.;
+        vec3 result=vec3(0.);
+        for (int i=6;i>=0;i--) {
+          if (i>=planeCount) continue;
+          vec3 v=views[i];
+          if (scene==111 && i==1) v=mix(views[0],v,smoothstep(.321,.488,center.y));
+          vec2 p=(uv+v.yz)/v.x;
+          float a=i==0 ? 1. : matte(i,p).r;
+          if (a<.0001) continue;
+          vec3 paint=paperAt(p);
+          if (i+1<planeCount) {
+            vec4 cover=matte(i+1,p);
+            if (cover.a>0.) {
+              vec2 shift=(255.*cover.gb-128.)/vec2(672.,378.);
+              paint=mix(paint,textureLod(paper,p+shift,max(1.,lod)).rgb,cover.a);
+            }
+          }
+          result+=left*a*paint;
+          left*=1.-a;
+          if (left<.0001) break;
+        }
+        return mix(paperAt(center),result,separation);
+      }
       void main(){
+        if (planeCount>0) {
+          color=vec4(composite(),1.);
+          return;
+        }
         if (wide && (uv.y < .06 || uv.y >= .94)) {
           color=vec4(vec3(20.,26.,22.)/255.,1.);
           return;
@@ -816,7 +861,8 @@ window.createStoryDepth = function (changed) {
   }
   async function play(image, settings) {
     stop();
-    if (!on || !settings?.shot?.[6] || !settings.depth || !image) return;
+    const review=window.storyPlanes && settings?.review;
+    if (!on || (!review && !settings?.shot?.[6]) || !settings.depth || !image) return;
     const token = serial;
     const [za,xa,ya,targetZoom,xb,yb,shotSeconds] = settings.shot;
     let zb=targetZoom, seconds=shotSeconds;
@@ -854,8 +900,14 @@ window.createStoryDepth = function (changed) {
     }
     const start=endpoint(za,xa,ya), finish=endpoint(zb,xb,yb);
     const whole=endpoint(100,50,50);
-    const duration=seconds+(returnSeconds ? pause+returnSeconds : 0);
+    if (review) wait=review.wait;
+    const duration=review ? review.frames.at(-1)[0]/24 : seconds+(returnSeconds ? pause+returnSeconds : 0);
     function pose(elapsed) {
+      if (review) {
+        const values=window.storyPlanes.pose(review,elapsed);
+        const [zoom,x,y]=values.slice(3,6);
+        return {zoom,x,y,values};
+      }
       const t=Math.min(1,elapsed/seconds);
       if (token !== serial) return;
       const v = Math.min(1,Math.max(0,(t-.025)/.95));
@@ -872,7 +924,8 @@ window.createStoryDepth = function (changed) {
     }
     // Mirror the same timed camera path with compositor transforms only.
     // No second 4K texture, depth-map decode, canvas copy or per-frame JS.
-    if (settings.mirror && settings.fullFrame && image.animate) {
+    if (settings.mirror && settings.fullFrame) {
+      if (!image.animate) return;
       const steps=Math.ceil(duration*10);
       const keys=Array.from({length:steps+1},(_,i)=>{
         const {x,y,zoom}=pose(duration*i/steps);
@@ -884,9 +937,10 @@ window.createStoryDepth = function (changed) {
       return;
     }
     // Do not flash the answer (e.g. the globe) while the depth texture decodes.
-    if (settings.cue && settings.project && !wide) {
+    if (review || (settings.cue && settings.project && !wide)) {
+      const initial=pose(0);
       pending = image;
-      image.style.transform = `translate(${-100*start[1]}%,${-100*start[2]}%) scale(${start[0]})`;
+      image.style.transform = `translate(${-100*initial.x}%,${-100*initial.y}%) scale(${initial.zoom})`;
     }
     const map = new Image();
     map.src = settings.depth;
@@ -899,21 +953,38 @@ window.createStoryDepth = function (changed) {
       const dir = Math.abs(xb-xa)>20 ? Math.sign(xb-xa) : settings.sign;
       const cam = gl.getUniformLocation(program,'cam'), lod = gl.getUniformLocation(program,'lod');
       upload(0,image);
-      upload(1,map);
+      let weights;
+      if (review) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D,textures[1]);
+        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+        try { weights=window.storyPlanes.upload(gl,map,review); }
+        catch { stop(); return; }
+      } else upload(1,map);
+      const views=gl.getUniformLocation(program,'views[0]');
+      const subject=gl.getUniformLocation(program,'subject');
+      gl.uniform1i(gl.getUniformLocation(program,'planeCount'),weights?.length || 0);
+      gl.uniform1i(gl.getUniformLocation(program,'scene'),review?.id || 0);
       if (gl.getError() !== gl.NO_ERROR) return fail();
       let began, last = -100;
       function draw(elapsed) {
-        const {x,y,zoom,u,pull}=pose(elapsed);
-        const phase=za===100 ? u : zb===100 ? u-1 : u-.5;
-        const shift=dir*phase*(1-pull)*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
-        gl.uniform4f(cam,x,y,zoom,shift);
+        const {x,y,zoom,u,pull,values}=pose(elapsed);
+        if (weights) {
+          gl.uniform3fv(views,window.storyPlanes.transforms(weights,values));
+          gl.uniform3f(subject,zoom,x,y);
+        } else {
+          const phase=za===100 ? u : zb===100 ? u-1 : u-.5;
+          const shift=dir*phase*(1-pull)*Math.min(.045*(zoom-1),settings.deep ? .0035 : .002);
+          gl.uniform4f(cam,x,y,zoom,shift);
+        }
         gl.uniform1f(lod,Math.max(0,Math.log2(image.naturalWidth/(canvas.width*zoom))-.35));
         gl.drawArrays(gl.TRIANGLES,0,3);
       }
       function resize() {
         const box=image.parentElement.getBoundingClientRect();
         const pixels=Math.min(box.width,box.height*16/9)*devicePixelRatio;
-        const width=Math.max(1920,Math.min(3840,Math.ceil(pixels/16)*16));
+        const width=review ? Math.max(960,Math.min(1920,Math.ceil(pixels/16)*16))
+          : Math.max(1920,Math.min(3840,Math.ceil(pixels/16)*16));
         if (canvas.width!==width) {
           canvas.width=width;canvas.height=width*9/16;
           gl.viewport(0,0,width,canvas.height);
