@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronDown, Search } from 'lucide-react';
 import type { NextGenerationMember } from '../../../lib/nextGenerationAuth';
 import type { VirtualChildProfile } from '../../next-generation/virtualChildren';
 import { FamilyLinks } from '../../word-fruit/WordFruitSettings';
 import { HOMEROOM_IDS, GROUP_NAMES, type HomeroomId } from '../../../lib/schoolHomerooms';
 import { classRoster, matchesClass, type AssignmentRow, type RosterFilter } from './classAssignments';
+import SchoolRosterOverview from './SchoolRosterOverview';
 import RosterLinkDialog from './RosterLinkDialog';
 import { saveAssignment } from './saveAssignment';
 
@@ -16,7 +17,30 @@ export default function SchoolClassAssignments({ members, childrenList }: {
   childrenList: VirtualChildProfile[];
 }) {
   const roster = useMemo(() => classRoster(members, childrenList), [members, childrenList]);
-  const [filter, setFilter] = useState<RosterFilter>('all');
+  const [editing, setEditing] = useState<RosterFilter>();
+  const panel = useRef<HTMLDivElement>(null);
+
+  function switchView(filter?: RosterFilter) {
+    setEditing(filter);
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'start' });
+  }
+
+  return (
+    <div ref={panel} tabIndex={-1} className="scroll-mt-5 outline-none">
+      {editing
+        ? <ClassAssignmentEditor roster={roster} initialFilter={editing} onBack={() => switchView()} />
+        : <SchoolRosterOverview roster={roster} onEdit={switchView} />}
+    </div>
+  );
+}
+
+export function ClassAssignmentEditor({ roster, initialFilter, onBack }: {
+  roster: AssignmentRow[];
+  initialFilter: RosterFilter;
+  onBack: () => void;
+}) {
+  const [filter, setFilter] = useState<RosterFilter>(initialFilter);
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error?: boolean }>();
@@ -52,7 +76,13 @@ export default function SchoolClassAssignments({ members, childrenList }: {
   return (
     <section aria-label="주일학교 반 편성" className="space-y-5 text-sm">
       <header>
-        <h3 className="text-lg font-black text-emerald-950">반 편성</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-lg font-black text-emerald-950">배정 관리</h3>
+          <button type="button" disabled={saving} onClick={onBack}
+            className="flex min-h-11 items-center gap-1.5 rounded-xl border border-emerald-200 px-3 font-bold text-emerald-900 hover:bg-emerald-50 disabled:opacity-60">
+            <ArrowLeft size={16} aria-hidden />반별 명단
+          </button>
+        </div>
         <p className="mt-1 text-slate-600">교사는 여러 반에, 학생은 한 반에 배정할 수 있어요. 세움반과 디딤반은 1·2반의 출석을 따로 기록하고 공과와 교사용 가이드는 함께 씁니다.</p>
       </header>
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 sm:gap-2 xl:grid-cols-8" role="group" aria-label="반별 명단 보기">

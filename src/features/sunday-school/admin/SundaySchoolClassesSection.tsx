@@ -66,7 +66,7 @@ export default function SundaySchoolClassesSection({
         <button type="button" className={subtleButtonClass} disabled={busyId !== null} onClick={createGroups}>
           {busyId === 'groups' ? '만드는 중...' : '반 그룹 만들기'}
         </button>
-        <p className="mt-1 text-xs text-wood-500">주일학교에서 “관리” → “반 편성”을 열면 교사와 학생을 배정할 수 있습니다.</p>
+        <p className="mt-1 text-xs text-wood-500">주일학교에서 “관리” → “반 편성”에서 반별 명단을 확인하고 “배정 관리”에서 교사와 학생을 배정할 수 있습니다.</p>
       </div>
       <div className="mt-3 space-y-3">
         {[...classes].sort((a, b) => a.order - b.order).map((item) => {
