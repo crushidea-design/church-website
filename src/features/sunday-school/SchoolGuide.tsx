@@ -91,11 +91,15 @@ function schoolTopics({ teacher, parent, student, pastor, guest }: {
   topics.push({
     icon: HeartHandshake, title: student ? '이번 주 약속과 실천' : '가정예배와 문답 여정',
     steps: student ? ['“이번 주 약속과 실천”을 열고 예배드린 날과 약속을 확인하세요.'] : [
-      '이번 주 자료의 “가정예배지”와 부모 칼럼 “예배를 잇는 가정”을 확인하세요. 이번 주 예배지가 아직 없으면 “최근 가정예배지”에서 날짜를 확인하고 열어 보세요.',
+      '주일학교 첫 화면 그림 아래에서 “예배지 열기”를 누르세요. PDF를 저장하려면 “다운로드”, 이전 자료를 찾으려면 “지난 예배지”를 누르세요.',
+      '이번 주 예배지가 올라오기 전에는 “최근 가정예배지”와 해당 날짜가 표시됩니다. 부모 칼럼 “예배를 잇는 가정”은 강의자료에 있어요.',
       '자녀가 연결된 학부모는 “예배드린 날 기록하기”에서 날짜를 표시해요. 자녀 연결 전에는 “이번 주 문답 여정”으로 보일 수 있어요.',
       '“가정 이야기”는 선택 사항입니다. 새 글과 사진은 작성자, 교사, 관리자만 볼 수 있습니다. 승인된 다음세대 회원과 나누려면 “다른 가정에도 공개”를 선택하세요.',
     ],
-    links: [['문답 여정 열기', school + '?highlight=journey#school-journey']],
+    links: [
+      ...(!student && !guest ? [['가정예배지 보기', school + '#school-worship'] as [string, string]] : []),
+      ['문답 여정 열기', school + '?highlight=journey#school-journey'],
+    ],
   }, {
     icon: CalendarDays, title: '반별 장소와 주일 시간표',
     steps: ['“소개”에서 “우리 아이 반·장소”로 반을 찾고 “주일 시간표”에서 모임 시간을 확인하세요.'],

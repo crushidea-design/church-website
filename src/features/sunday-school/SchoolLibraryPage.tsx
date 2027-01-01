@@ -26,6 +26,7 @@ import ThisWeekMemory from './home/ThisWeekMemory';
 import CurriculumProgress from './home/CurriculumProgress';
 import ClassChips from './home/ClassChips';
 import SchoolWeekHero from './home/SchoolWeekHero';
+import FamilyWorshipCard from './home/FamilyWorshipCard';
 import ThisWeekMaterials, { UnpublishedBadge } from './home/ThisWeekMaterials';
 import { useSchoolDay } from './home/useSchoolDay';
 import { nextWeekKey } from './journey/journey';
@@ -201,8 +202,12 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   const weeklyOptions = { classFilter, allowedTabIds: weeklyAllowed, postLimit: isGuest ? guestPostLimit : undefined };
   const weeklyGroups = groupWeeklyMaterials({ posts, sundayKey, ...weeklyOptions });
   const links = currentWeekLinks(weeklyGroups, classFilter);
-  const lastWorship = !links.worship && weeklyAllowed.includes('family_worship')
+  const showWorship = hasAccess && !isRestricted && weeklyAllowed.includes('family_worship');
+  const currentSheet = weeklyGroups.find(group => group.tabId === 'family_worship')?.posts
+    .find(post => post.isPublished === true && !post.isArchived);
+  const previousSheet = showWorship
     ? mostRecentLessons(posts, sundayKey, new Set(['family_worship'])).published[0] : undefined;
+  const sheet = currentSheet ?? previousSheet;
   // Keep records and home worship on the real week. Only the lesson list can
   // roll back, as one complete week, after applying this viewer's class filter.
   const hasLessons = weeklyGroups.some(group => group.tabId !== 'family_worship' && group.posts.length);
@@ -304,6 +309,10 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
   return (
     <div>
       <SchoolWeekHero model={heroModel} sundayKey={sundayKey} isOverride={!!overrideKey} identity={identity} />
+      {showWorship && !loading && !error && (
+        <FamilyWorshipCard key={sheet?.id ?? sundayKey} sheet={sheet} sunday={sundayKey}
+          archive={previousSheet ? isPastMaterial(previousSheet) : sundayKey <= FIRST_RENEWED_WEEK} />
+      )}
       {isAdmin && isPastor && sundayKey >= '2027-01-03' && (
         <Suspense fallback={null}>
           <WeekPreparation key={sundayKey} sunday={sundayKey} catalog={catalog} tabIds={schoolTabs.map(tab => tab.id)} />
@@ -324,9 +333,9 @@ export default function SchoolLibraryPage({ tabs, guestPostLimit }: SchoolLibrar
         <p className="school-frame pt-3 text-sm font-semibold text-emerald-900">{missingClassHint}</p>
       )}
       <ThisWeekMaterials
-        groups={materialGroups} links={links} events={events} sundayKey={sundayKey}
+        groups={materialGroups.filter(group => group.tabId !== 'family_worship')} events={events} sundayKey={sundayKey}
         recentSunday={recent?.week} noClass={sundayKey === YEAR_END_BREAK || heroModel.tone === 'holiday'}
-        teacher={teacher} student={isRestricted} nextSunday={nextSunday} preparation={preparation} lastWorship={lastWorship}
+        teacher={teacher} student={isRestricted} nextSunday={nextSunday} preparation={preparation}
         loading={loading} error={error} guest={isGuest} guestMessage={accessHint} onRetry={retry}
       />
       {(hasAccess || isAdmin) && (!isRestricted || classFilter !== 'all') && <ThisWeekMemory entry={memoryEntry} classFilter={classFilter} />}
