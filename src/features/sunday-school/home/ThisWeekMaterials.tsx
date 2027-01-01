@@ -1,10 +1,10 @@
 import MaterialPlaceholder from '../../next-generation/MaterialPlaceholder';
 import NextPreparation from './NextPreparation';
 import { Link, useLocation } from 'react-router-dom';
-import { BookOpenText, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, HeartHandshake, HouseHeart, NotebookPen, Lock, RefreshCw } from 'lucide-react';
+import { BookOpenText, CalendarDays, ChevronDown, ClipboardCheck, ClipboardList, HeartHandshake, NotebookPen, Lock, RefreshCw } from 'lucide-react';
 import { NEXT_GENERATION_PATH } from '../../../lib/nextGenerationResources';
 import type { NextGenerationPost } from '../../next-generation/sharedConstants';
-import { guideClass, type WeekLinks, type WeeklyMaterialGroup } from './weeklyMaterials';
+import { guideClass, type WeeklyMaterialGroup } from './weeklyMaterials';
 import type { upcomingSchoolEvents } from './weekHero';
 
 export function UnpublishedBadge() {
@@ -17,19 +17,16 @@ const materials: Record<string, typeof workbook> = {
   elementary_script: { Icon: BookOpenText, color: 'bg-emerald-100 text-emerald-800' },
   elementary_guide: { Icon: ClipboardList, color: 'bg-emerald-100 text-emerald-800' },
   family_column: { Icon: HeartHandshake, color: 'bg-amber-100 text-amber-900' },
-  family_worship: { Icon: HouseHeart, color: 'bg-amber-100 text-amber-900' },
 };
 
-export default function ThisWeekMaterials({ groups, links, events, sundayKey, recentSunday, noClass, nextSunday, preparation, lastWorship, teacher, student, guest, guestMessage, loading, error, onRetry }: {
+export default function ThisWeekMaterials({ groups, events, sundayKey, recentSunday, noClass, nextSunday, preparation, teacher, student, guest, guestMessage, loading, error, onRetry }: {
   groups: Array<WeeklyMaterialGroup<NextGenerationPost>>;
-  links: WeekLinks;
   events: ReturnType<typeof upcomingSchoolEvents>;
   sundayKey: string;
   recentSunday?: string;
   noClass: boolean;
   nextSunday: string;
   preparation: Array<WeeklyMaterialGroup<NextGenerationPost>>;
-  lastWorship?: NextGenerationPost;
   teacher: boolean;
   student: boolean;
   guest: boolean;
@@ -48,17 +45,13 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
     ? new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' })
       .format(new Date(recentSunday + 'T12:00:00+09:00'))
     : date;
-  const family = !guest && !student;
   const items = groups.flatMap(group => group.posts.map(post => ({
-    post, tabId: group.tabId, name: group.tabId === 'family_worship' ? '가정예배지' : group.name,
+    post, tabId: group.tabId, name: group.name,
     title: post.title?.trim() ?? '', multiple: group.posts.length > 1,
   })));
-  // Only promote a title shared by the lesson materials. The worship sheet
-  // follows Sunday's sermon and can have a different title.
-  const lessons = items.filter(item => item.tabId !== 'family_worship');
-  const firstTitle = lessons[0]?.title;
-  const sharedTitle = firstTitle && !lessons[0].multiple &&
-    (lessons.length === 1 || lessons.slice(1).some(item => item.title === firstTitle))
+  const firstTitle = items[0]?.title;
+  const sharedTitle = firstTitle && !items[0].multiple &&
+    (items.length === 1 || items.slice(1).some(item => item.title === firstTitle))
     ? firstTitle : '';
   const params = new URLSearchParams(location.search);
   const classPath = NEXT_GENERATION_PATH + '/school/class' + (params.has('date') ? '?date=' + encodeURIComponent(params.get('date')!) : '');
@@ -71,7 +64,6 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
     </button>
   );
   const notice = noClass ? '' : showRecent ? '이번 주 수업 자료가 올라오면 여기에 표시됩니다.'
-    : family && !links.worship ? `${date} 주일 말씀으로 예배지를 준비하고 있어요.`
     : !items.length ? `${date} 주일 자료를 준비하고 있어요.` : '';
 
   return (
@@ -100,9 +92,8 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
           {items.length > 0 && (
             <ul className="mt-4 grid grid-cols-2 gap-px sm:flex sm:flex-wrap overflow-hidden rounded-2xl border border-[#dce9e1] bg-[#e7efe9] shadow-[0_3px_10px_rgba(16,78,55,0.04)]">
               {items.map(({ post, name, title, tabId, multiple }) => {
-                const worship = tabId === 'family_worship';
                 const { Icon, color } = materials[guideClass(tabId) ? 'elementary_guide' : tabId] ?? workbook;
-                const showTitle = title && (multiple || (title !== sharedTitle && (!worship || !post.isPublished)));
+                const showTitle = title && (multiple || title !== sharedTitle);
                 return (
                   <li key={post.id} className={`min-w-0 basis-full bg-white sm:flex-1 ${items.length % 2 === 1 ? 'first:col-span-2' : ''} ${items.length > 5 ? 'sm:basis-1/4 lg:basis-0' : ''}`}>
                     <Link state={state} to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(post.id)}
@@ -121,25 +112,10 @@ export default function ThisWeekMaterials({ groups, links, events, sundayKey, re
               })}
             </ul>
           )}
-          {showRecent && links.worship && (
-            <Link to={links.worship} state={state} className={secondary}>
-              <HouseHeart size={17} aria-hidden="true" />{date} 가정예배지
-            </Link>
-          )}
           {notice && (
             <div className="mt-2 flex flex-wrap items-center gap-x-3 text-sm text-slate-600">
               {notice}{retry}
             </div>
-          )}
-          {family && !links.worship && lastWorship && (
-            <Link to={NEXT_GENERATION_PATH + '/post/' + encodeURIComponent(lastWorship.id)} state={state}
-              className={`${secondary} mt-2 w-full rounded-xl bg-amber-50 px-3 py-2 text-emerald-900`}>
-              <HouseHeart size={18} aria-hidden="true" />최근 가정예배지
-              <time className="ml-auto font-medium" dateTime={lastWorship.nextGenerationWeekKey}>
-                {new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'Asia/Seoul' })
-                  .format(new Date(lastWorship.nextGenerationWeekKey + 'T12:00:00+09:00'))}
-              </time>
-            </Link>
           )}
           {teacher && <NextPreparation week={nextSunday} groups={preparation} />}
         </>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
+import { collection, doc, getDocFromServer, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../../../lib/firebase';
 import { fetchResourcePosts } from '../../../lib/nextGenerationPostQuery';
 import { NEXT_GENERATION_PATH, getResourceDepartmentPath } from '../../../lib/nextGenerationResources';
@@ -101,5 +101,42 @@ export function useSchoolPosts(tabIds: string[], includeUnpublished: boolean, us
 
   const current = result?.request === request ? result : null;
   const posts = current?.posts ?? request.initial;
+  // A Sunday tab may be open before the scheduled publisher runs. Check
+  // just its one document while waiting, then reload through the normal
+  // role-filtered list once so the card and journey change together.
+  const waitingForSheet = !archive && !!userId && request.ids.includes('family_worship') &&
+    !!posts && !current?.error && !posts.some(post => post.isPublished && post.nextGenerationWeekKey === sunday &&
+      (post.nextGenerationTabSlug || post.subCategory) === 'family_worship');
+  useEffect(() => {
+    if (!waitingForSheet) return;
+    let cancelled = false;
+    let checking = false;
+    const delay = 10 * 60_000;
+    let lastCheck = Date.now();
+    const check = async () => {
+      if (checking || document.hidden || Date.now() - lastCheck < delay) return;
+      checking = true;
+      lastCheck = Date.now();
+      try {
+        const post = (await getDocFromServer(doc(db, 'posts', 'family-worship-' + sunday))).data();
+        if (!cancelled && post?.isPublished === true && !post.isArchived &&
+            post.nextGenerationTabSlug === 'family_worship' && post.nextGenerationWeekKey === sunday) {
+          setAttempt(value => value + 1);
+        }
+      } catch {
+        // The unpublished document can be unreadable. Keep the last sheet.
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(check, delay);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [waitingForSheet, sunday, userId]);
+
   return { posts: posts ?? [], loading: !posts, error: current?.error ?? null, retry };
 }
