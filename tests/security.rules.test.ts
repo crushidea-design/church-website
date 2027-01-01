@@ -1050,7 +1050,11 @@ describe.skipIf(!enabled)('deployed security rule contracts (emulators only)', (
     }
   });
 
-  it('claims a scheduler slot once across concurrent providers and ownership changes', async () => {
+  it('claims a scheduler slot once across concurrent providers and ownership changes', async ({ onTestFinished }) => {
+    // Use an active Saturday slot even when CI runs during the 2027 program pause.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.setSystemTime(new Date('2026-10-17T14:00:00Z'));
     const db = getAppDb();
     const control = db.collection('_scheduler_control').doc('jobs');
     await control.set({ owners: { wordFruitAutoDraft: 'firebase' } });
